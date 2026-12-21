@@ -30,7 +30,7 @@ RUN make build
 # Build library (optional, for multi-language support)
 
 # Stage 2: Runtime
-FROM alpine:3.24.2@sha256:294b683cb724975bec92580e1e685676bd4b50bda910ddb8c51d4cabeaec77e6
+FROM alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 
 # Install runtime dependencies
 RUN apk add --no-cache \
