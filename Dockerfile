@@ -3,7 +3,7 @@
 
 # Stage 1: Builder
 # Base images are pinned by digest (multi-arch index); Dependabot keeps the tag and digest in step.
-FROM golang:1.26.11-alpine@sha256:ae52b5bc6ed045a9ed26ab03dc19327a802a9cc9aa8b27ed57f5c6b60579b0bb AS builder
+FROM golang:1.26.12-alpine@sha256:4d2cf55d41880773be5cf6ad35fbdd53d3555d44e476a7892594482eac973bbe AS builder
 
 # Install build dependencies
 RUN apk add --no-cache \
