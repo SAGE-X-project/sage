@@ -141,30 +141,30 @@ func (s *state) onTimer() {
 		return
 	}
 	now := time.Now()
-	left := min(s.cfg.Lifetime.MaxAge-elapsed(now, s.born), s.cfg.Lifetime.IdleTimeout-elapsed(now, s.touched))
-	if left > 0 {
+	if left := s.left(now, s.born, s.touched); left > 0 {
 		s.timer.Reset(left)
 		return
 	}
 	s.end(ErrExpired)
 }
 
-// elapsed is the time from since to now by the process clock: the larger of
-// the monotonic difference, which a change of the wall clock does not
-// shorten, and the wall difference, which counts the time asleep.
-func elapsed(now, since time.Time) time.Duration {
-	return max(now.Sub(since), now.Round(0).Sub(since.Round(0)))
+// left returns the time the session still has at now, for one clock's times
+// of its creation and last use.
+func (s *state) left(now, created, used time.Time) time.Duration {
+	return min(s.cfg.Lifetime.MaxAge-clock.Elapsed(now, created), s.cfg.Lifetime.IdleTimeout-clock.Elapsed(now, used))
 }
 
 // live returns why a Seal or Open at now is refused, or nil. It ends a
-// session whose time is over; a clock that failed refuses the call. The
+// session whose time is over by the configured clock or by the process
+// clock; the second is read here, so time that passed while the call waited
+// for mu counts too. A configured clock that failed refuses the call. The
 // caller holds mu.
 func (s *state) live(now time.Time, clockErr error) error {
 	switch {
 	case s.ended != nil:
 	case clockErr != nil:
 		return clockErr
-	case now.Sub(s.created) >= s.cfg.Lifetime.MaxAge || now.Sub(s.used) >= s.cfg.Lifetime.IdleTimeout:
+	case s.left(now, s.created, s.used) <= 0 || s.left(time.Now(), s.born, s.touched) <= 0:
 		s.end(ErrExpired)
 	}
 	return s.ended

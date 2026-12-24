@@ -515,7 +515,8 @@ func TestCopiedSessionSharesState(t *testing.T) {
 	if _, err := zero.Seal(nil, nil); !errors.Is(err, ErrNoSession) {
 		t.Fatal(err)
 	}
-	if _, err := zero.Open(nil, nil); !errors.Is(err, ErrNoSession) || zero.ID() != "" {
+	_, err = zero.Open(nil, nil)
+	if !errors.Is(err, ErrNoSession) || err.Error() != core.AuthenticationFailedText || zero.ID() != "" {
 		t.Fatal(err)
 	}
 }

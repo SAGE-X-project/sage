@@ -24,15 +24,16 @@ import (
 	"errors"
 	"fmt"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
-	"unsafe"
 
 	"github.com/sage-x-project/sage/core"
 	"github.com/sage-x-project/sage/core/clock"
+	"github.com/sage-x-project/sage/core/internal/clocktest"
 	"github.com/sage-x-project/sage/core/internal/peercap"
 	"github.com/sage-x-project/sage/core/obs"
 	"github.com/sage-x-project/sage/core/secret"
@@ -244,6 +245,10 @@ func TestClockFailureRefuses(t *testing.T) {
 	if _, err := r.Open(rec, nil); err != nil {
 		t.Fatalf("after the clock recovered: %v", err)
 	}
+	// Once the session has ended, that is the answer, whatever the clock does.
+	c.Set(time.Time{})
+	r.Close()
+	ended(t, r, ErrClosed)
 }
 
 // TestUnconfirmedResponder: the responder sends nothing before it has opened
@@ -344,53 +349,13 @@ func TestForgeryDoesNotFeedTheTimer(t *testing.T) {
 	})
 }
 
-func TestElapsed(t *testing.T) {
-	now := time.Now() // with a monotonic reading
-	later := now.Add(time.Minute)
-	if d := elapsed(later, now); d != time.Minute {
-		t.Fatalf("awake: %s", d)
-	}
-	if d := elapsed(asleep(now, 72*time.Hour), now); d != 72*time.Hour {
-		t.Fatalf("asleep: %s", d)
-	}
-	// A wall clock set back does not shorten the time awake.
-	if d := elapsed(asleep(later, -time.Hour), now); d != time.Minute {
-		t.Fatalf("set back: %s", d)
-	}
-}
-
-// asleep returns t as the system reports it after a sleep of d in which the
-// monotonic clock stood still: the wall seconds move, the monotonic reading
-// does not. The time package has no way to build such a value, so this
-// changes the seconds in place (bits 30 and up of its first word).
-func asleep(t time.Time, d time.Duration) time.Time {
-	*(*uint64)(unsafe.Pointer(&t)) += uint64(d/time.Second) << 30
-	return t
-}
-
-// sleeper is a clock whose system slept for d.
-type sleeper struct{ d time.Duration }
-
-func (s *sleeper) Now() (time.Time, error) { return asleep(time.Now(), s.d), nil }
-
 // TestSystemSleep: the time asleep counts, although Go's monotonic clock and
 // the runtime's timers stand still (05 §7: MaxAge MUST NOT exceed 24 hours).
 func TestSystemSleep(t *testing.T) {
-	c := &sleeper{}
+	c := &clocktest.Clock{}
 	i, r := pair(t, DefaultConfig(c))
 	rec := seal(t, i)
-	now, err := c.Now()
-	if err != nil {
-		t.Fatal(err)
-	}
-	c.d = 72 * time.Hour
-	later, err := c.Now()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if later.Sub(now) > time.Minute || later.Round(0).Sub(now.Round(0)) < 72*time.Hour {
-		t.Fatalf("the test clock does not model a sleep: %s and %s", later.Sub(now), later.Round(0).Sub(now.Round(0)))
-	}
+	c.D = 72 * time.Hour
 	if _, err := r.Open(rec, nil); !errors.Is(err, ErrExpired) {
 		t.Fatalf("Open after 72 h asleep: %v", err)
 	}
@@ -401,25 +366,70 @@ func TestSystemSleep(t *testing.T) {
 	ended(t, i, ErrExpired)
 }
 
+// TestProcessClock: the process clock ends a session too, whatever the
+// configured clock says: in a call, for time that passed while it waited for
+// the lock, and in the timer, for time asleep.
+func TestProcessClock(t *testing.T) {
+	for name, set := range map[string]func(*state){
+		"age":  func(s *state) { s.born = clocktest.Shift(s.born, -DefaultMaxAge) },
+		"idle": func(s *state) { s.touched = clocktest.Shift(s.touched, -DefaultIdleTimeout) },
+	} {
+		for how, use := range map[string]func(*Session){
+			"Seal":  func(s *Session) { _, _ = s.Seal([]byte("x"), nil) },
+			"Open":  func(s *Session) { _, _ = s.Open(make([]byte, MinRecordBytes), nil) },
+			"timer": func(s *Session) { s.st.onTimer() },
+		} {
+			s, err := NewLocal(randomSeed(t), Label, DefaultConfig(clock.NewFixed(t0)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			seal(t, s)
+			set(s.st)
+			use(s)
+			t.Run(name+" "+how, func(t *testing.T) { ended(t, s, ErrExpired) })
+		}
+	}
+}
+
+// TestClockSetBack: a clock that goes back does not move the last use back,
+// so the session does not end early once the clock is right again.
+func TestClockSetBack(t *testing.T) {
+	c := clock.NewFixed(t0)
+	i, _ := pair(t, DefaultConfig(c))
+	c.Advance(5 * time.Minute)
+	seal(t, i)
+	c.Set(t0)
+	seal(t, i)
+	c.Set(t0.Add(DefaultIdleTimeout))
+	seal(t, i)
+}
+
 // TestSlowClock: a configured clock that blocks holds up neither Close nor
 // the timer.
 func TestSlowClock(t *testing.T) {
-	b := &blockingClock{gate: make(chan struct{})}
-	s, err := NewLocal(randomSeed(t), Label, DefaultConfig(b))
-	if err != nil {
-		t.Fatal(err)
-	}
-	b.block()
-	done := make(chan error)
-	go func() { _, err := s.Seal([]byte("x"), nil); done <- err }()
-	b.wait()
-	s.Close()
-	if !erased(s) {
-		t.Fatal("Close waited for the clock")
-	}
-	close(b.gate)
-	if err := <-done; !errors.Is(err, ErrClosed) {
-		t.Fatalf("the call that waited for the clock: %v", err)
+	for name, call := range map[string]func(*Session) error{
+		"Seal": func(s *Session) error { _, err := s.Seal([]byte("x"), nil); return err },
+		"Open": func(s *Session) error { _, err := s.Open(make([]byte, MinRecordBytes), nil); return err },
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := &blockingClock{gate: make(chan struct{})}
+			s, err := NewLocal(randomSeed(t), Label, DefaultConfig(b))
+			if err != nil {
+				t.Fatal(err)
+			}
+			b.block()
+			done := make(chan error)
+			go func() { done <- call(s) }()
+			b.wait()
+			s.Close()
+			if !erased(s) {
+				t.Fatal("Close waited for the clock")
+			}
+			close(b.gate)
+			if err := <-done; !errors.Is(err, ErrClosed) {
+				t.Fatalf("the call that waited for the clock: %v", err)
+			}
+		})
 	}
 }
 
@@ -636,6 +646,8 @@ func TestConcurrentEnd(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
+				// In seq order, so that none falls behind the window here.
+				slices.SortFunc(recs, bytes.Compare)
 				for _, rec := range recs[max(0, len(recs)-Window/2):] {
 					if _, err := check.Open(rec, nil); err != nil {
 						t.Fatalf("a record sealed during the end does not open: %v", err)
