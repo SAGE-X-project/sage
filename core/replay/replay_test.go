@@ -21,6 +21,7 @@ package replay
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -538,30 +539,92 @@ func TestZeroClock(t *testing.T) {
 	}
 }
 
-// TestHPKEEntrySurvivesClockSteps: an init nonce is kept for its 600 s
-// (E04-14) although the wall clock is set forward and back meanwhile.
-func TestHPKEEntrySurvivesClockSteps(t *testing.T) {
+// TestClockStepsDoNotFillTheStore: an entry from before a step of the wall
+// clock does not keep later entries in the store. 100 senders send one
+// message per second in all, and the store has room for 1000.
+func TestClockStepsDoNotFillTheStore(t *testing.T) {
+	for name, scope := range map[string]Scope{"http": ScopeHTTPRequest, "envelope": ScopeWireEnvelope, "hpke": ScopeHPKEInit} {
+		for _, step := range []time.Duration{-time.Hour, time.Hour} {
+			t.Run(fmt.Sprint(name, " ", step), func(t *testing.T) {
+				now := time.Now()
+				c := clock.NewFixed(now.Add(-2 * time.Hour))
+				s, err := NewMemStore(c, Capacity{PerOwner: 100, PerScope: 1000, Total: 1000})
+				if err != nil {
+					t.Fatal(err)
+				}
+				c.Set(now)
+				send := func(owner, nonce string, at time.Time) {
+					t.Helper()
+					if err := s.Reserve(context.Background(), win(Reservation{Scope: scope, Owner: owner, ID: owner, Nonce: nonce, Created: at.Round(0)})); err != nil {
+						t.Fatalf("%v after the start: %v", at.Sub(now), err)
+					}
+				}
+				send("old", "x", now)
+				for n := 1; n < 5400; n++ {
+					at := clocktest.Shift(now.Add(time.Duration(n)*time.Second), step)
+					c.Set(at)
+					send(fmt.Sprint("o", n%100), fmt.Sprint(n), at)
+				}
+			})
+		}
+	}
+}
+
+// TestEntriesSurviveClockSteps: a nonce is kept for its whole window (E03-12,
+// E04-14, E08-01) although the wall clock is set forward and back, or back,
+// meanwhile, and goes once both clocks have passed it.
+func TestEntriesSurviveClockSteps(t *testing.T) {
 	now := time.Now()
-	c := clock.NewFixed(now.Add(-time.Hour))
-	s, err := NewMemStore(c, Capacity{PerOwner: 8, PerScope: 8, Total: 8})
-	if err != nil {
-		t.Fatal(err)
-	}
-	c.Set(now)
-	init := func(nonce string, ts time.Time) Reservation {
-		return Reservation{Scope: ScopeHPKEInit, Owner: "did:sage:ethereum:0x1", ID: "ctx", Nonce: nonce, Created: ts}
-	}
-	first := init("6f1d5f1e-3c0a-4a53-9a52-0d6f0f0a0b01", now)
-	if err := s.Reserve(context.Background(), first); err != nil {
-		t.Fatal(err)
-	}
-	jumped := clocktest.Shift(now.Add(5*time.Second), 11*time.Minute)
-	c.Set(jumped)
-	if err := s.Reserve(context.Background(), init("6f1d5f1e-3c0a-4a53-9a52-0d6f0f0a0b02", jumped)); err != nil {
-		t.Fatal(err)
-	}
-	c.Set(now.Add(10 * time.Second))
-	if err := s.Reserve(context.Background(), first); !errors.Is(err, ErrSeen) {
-		t.Fatalf("a replay 10 s after the original: %v", err)
+	for name, scope := range map[string]Scope{"http": ScopeHTTPRequest, "envelope": ScopeWireEnvelope, "hpke": ScopeHPKEInit} {
+		t.Run(name, func(t *testing.T) {
+			setup := func(t *testing.T) (*clock.Fixed, *MemStore, Reservation) {
+				c := clock.NewFixed(now.Add(-time.Hour))
+				s, err := NewMemStore(c, Capacity{PerOwner: 8, PerScope: 8, Total: 8})
+				if err != nil {
+					t.Fatal(err)
+				}
+				c.Set(now)
+				first := win(Reservation{Scope: scope, Owner: "a", ID: "a", Nonce: "first", Created: now.Round(0)})
+				if err := s.Reserve(context.Background(), first); err != nil {
+					t.Fatal(err)
+				}
+				return c, s, first
+			}
+			// other makes the store expire what it can at the clock's now.
+			other := func(t *testing.T, c *clock.Fixed, s *MemStore, nonce string) {
+				at, err := c.Now()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := s.Reserve(context.Background(), win(Reservation{Scope: scope, Owner: "a", ID: "a", Nonce: nonce, Created: at.Round(0)})); err != nil {
+					t.Fatal(err)
+				}
+			}
+			t.Run("forward and back", func(t *testing.T) {
+				c, s, first := setup(t)
+				c.Set(clocktest.Shift(now.Add(5*time.Second), 30*time.Minute))
+				other(t, c, s, "other")
+				c.Set(now.Add(10 * time.Second))
+				if err := s.Reserve(context.Background(), first); !errors.Is(err, ErrSeen) {
+					t.Fatalf("a replay 10 s after the original: %v", err)
+				}
+			})
+			t.Run("back", func(t *testing.T) {
+				c, s, first := setup(t)
+				c.Set(clocktest.Shift(now.Add(20*time.Minute), -20*time.Minute))
+				other(t, c, s, "other")
+				if err := s.Reserve(context.Background(), first); !errors.Is(err, ErrSeen) {
+					t.Fatalf("a replay that the clock made fresh again: %v", err)
+				}
+			})
+			t.Run("both passed", func(t *testing.T) {
+				c, s, _ := setup(t)
+				c.Set(now.Add(20 * time.Minute))
+				other(t, c, s, "other")
+				if s.Len() != 1 {
+					t.Fatalf("%d entries, want only the new one", s.Len())
+				}
+			})
+		})
 	}
 }

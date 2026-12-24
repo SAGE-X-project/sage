@@ -22,6 +22,7 @@ import (
 	"errors"
 
 	"github.com/sage-x-project/sage/core/crypto"
+	"github.com/sage-x-project/sage/core/internal/syntax"
 	"github.com/sage-x-project/sage/core/obs"
 )
 
@@ -217,14 +218,4 @@ const fieldContentDigestLower = "content-digest"
 
 // validNonce is the nonce syntax of 03 §5 (Replay): 16 to 64 characters of
 // ALPHA / DIGIT / "-" / "_". The signer and the verifier both apply it.
-func validNonce(n string) bool {
-	if len(n) < 16 || len(n) > 64 {
-		return false
-	}
-	for i := 0; i < len(n); i++ {
-		if c := n[i]; !isAlpha(c) && !isDigit(c) && c != '-' && c != '_' {
-			return false
-		}
-	}
-	return true
-}
+func validNonce(n string) bool { return syntax.Nonce(n) }

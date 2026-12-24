@@ -26,6 +26,7 @@ import (
 	"github.com/sage-x-project/sage/core"
 	"github.com/sage-x-project/sage/core/clock"
 	"github.com/sage-x-project/sage/core/did"
+	"github.com/sage-x-project/sage/core/internal/reservation"
 	"github.com/sage-x-project/sage/core/obs"
 	"github.com/sage-x-project/sage/core/replay"
 )
@@ -124,8 +125,9 @@ func checkTime(p Parsed, now time.Time, lim core.Limits) error {
 // before, or a signature dated before the store was restored plus
 // MaxClockSkew, is rejected with ReasonReplay; a full store with
 // ReasonReplayFull. Any other error, such as a cancelled context or
-// replay.ErrWindows for a store that serves other limits, is returned as it
-// is and must also be treated as a failure.
+// replay.ErrWindows for a store that serves other limits, must also be
+// treated as a failure. It has the generic text of a rejection; the host
+// finds the cause with errors.Is and errors.As.
 func (g *Guard) Reserve(ctx context.Context, s Signed) error {
 	if !g.ok() {
 		return ErrGuard
@@ -155,27 +157,14 @@ func (g *Guard) Reserve(ctx context.Context, s Signed) error {
 		return err
 	}
 	signer := ref.DID().String()
-	err = g.store.Reserve(ctx, replay.Reservation{
+	return reservation.Do(ctx, g.store, replay.Reservation{
 		Scope: replay.ScopeHTTPRequest, Owner: signer, ID: signer, Nonce: nonce,
 		Created: time.Unix(created, 0), MaxAge: g.lim.MaxAge, Skew: g.lim.MaxClockSkew,
-	})
-	switch {
-	case err == nil:
-		return nil
-	case errors.Is(err, replay.ErrSeen):
-		return reject(obs.ReasonReplay, "nonce already used by this signer")
-	case errors.Is(err, replay.ErrRestored):
-		return reject(obs.ReasonReplay, "signature predates the replay store")
-	case errors.Is(err, replay.ErrFull):
-		return reject(obs.ReasonReplayFull, "replay store full")
-	case errors.Is(err, replay.ErrInvalid):
-		// The store reads its clock after ours: at the MaxAge boundary the
-		// signature may have become stale in between.
-		if now, cerr := clock.Read(g.clock); cerr == nil {
-			if terr := checkTime(p, now, g.lim); terr != nil {
-				return terr
-			}
+	}, func() error {
+		now, err := clock.Read(g.clock)
+		if err != nil {
+			return nil
 		}
-	}
-	return err
+		return checkTime(p, now, g.lim)
+	})
 }

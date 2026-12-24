@@ -191,13 +191,67 @@ func TestVerifyRequest(t *testing.T) {
 		!vr.Key().Equal(cs.Public()) || vr.Created().Unix() != tVerify || vr.Label() != Label {
 		t.Fatal("verified request")
 	}
+	// The provenance names the key, the times and the signed bytes, and no
+	// recipient: RFC 9421 has none.
+	r := signedAt(t, s, nonce(0))
+	parsed, err := Parse(r.Header, "", core.DefaultLimits())
+	if err != nil {
+		t.Fatal(err)
+	}
+	base, err := RequestBase(parsed, r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := vr.Provenance(); !p.Signer().Equal(vr.Signer()) || p.KeyID() != crypto.KeyIDOf(cs.Public()) || p.Alg() != crypto.AlgEd25519 ||
+		!p.Recipient().IsZero() || !p.Created().Equal(vr.Created()) || p.VerifiedAt().Unix() != tVerify || p.Digest() != sha256.Sum256(base.Bytes()) {
+		t.Fatalf("provenance %+v", p)
+	}
 	var zero VerifiedRequest
-	if zero.Valid() || zero.Key() != nil || !zero.Signer().IsZero() || !zero.Created().IsZero() {
+	if !zero.Provenance().Signer().IsZero() || zero.Valid() || zero.Key() != nil || !zero.Signer().IsZero() || !zero.Created().IsZero() {
 		t.Fatal("zero VerifiedRequest")
 	}
 	// The same request again is a replay (step 8).
 	_, err = f.v.VerifyRequest(context.Background(), signedAt(t, s, nonce(0)), Expect{})
 	wantReason(t, err, obs.ReasonReplay)
+}
+
+// skippingClock fails on one read only.
+type skippingClock struct {
+	clock.Clock
+	reads, failAt int
+}
+
+func (c *skippingClock) Now() (time.Time, error) {
+	c.reads++
+	if c.reads == c.failAt {
+		return time.Time{}, errors.New("no time")
+	}
+	return c.Clock.Now()
+}
+
+// TestClockFailsOnce: a request is not accepted when any single read of the
+// verifier's clock fails, and it can be sent again.
+func TestClockFailsOnce(t *testing.T) {
+	s, cs := testSigner(t, 1, vecDID+"#key-1")
+	for failAt := 1; ; failAt++ {
+		f := newFixture(t, recordFor(t, cs, vecDID))
+		c := &skippingClock{Clock: f.clock, failAt: failAt}
+		v, err := NewVerifier(c, settings(t), f.v.guard.store, f.res)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = v.VerifyRequest(context.Background(), signedAt(t, s, nonce(0)), Expect{})
+		if c.reads < failAt { // no read failed
+			if err != nil || failAt < 4 {
+				t.Fatalf("%d reads: %v", c.reads, err)
+			}
+			return
+		}
+		wantReason(t, err, obs.ReasonClock)
+		if _, err := v.VerifyRequest(context.Background(), signedAt(t, s, nonce(0)), Expect{}); err != nil {
+			t.Fatalf("read %d failed and the nonce is gone: %v", failAt, err)
+		}
+	}
 }
 
 func mustDID(t *testing.T, s string) did.DID {
@@ -521,6 +575,9 @@ func TestVerifyResponse(t *testing.T) {
 	if !vr.Valid() || !vr.Signer().Equal(mustDID(t, respDID)) || !vr.Key().Equal(respKey.Public()) || vr.KeyID().Fragment() != "key-1" ||
 		vr.Created().Unix() != tVerify || vr.Label() != Label {
 		t.Fatal("verified response")
+	}
+	if p := vr.Provenance(); !p.Signer().Equal(vr.Signer()) || p.KeyID() != crypto.KeyIDOf(respKey.Public()) || p.VerifiedAt().Unix() != tVerify {
+		t.Fatalf("provenance %+v", p)
 	}
 	var zero VerifiedResponse
 	if zero.Valid() || zero.Key() != nil || zero.Label() != "" || !zero.Signer().IsZero() || !zero.KeyID().DID().IsZero() || !zero.Created().IsZero() {

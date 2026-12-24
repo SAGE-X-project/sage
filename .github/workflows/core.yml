@@ -50,8 +50,9 @@ jobs:
       # -fuzztime=<duration> Go 1.26 can report the end of its own deadline
       # as a failure (internal/fuzz: the deadline context and the worker
       # context race in stop). A count sets no deadline. The counts are the
-      # fewest executions seen in 30 s on ubuntu-latest, except the two of the
-      # proof of possession and the session record, which were set by hand.
+      # fewest executions seen in 30 s on ubuntu-latest, except those of the
+      # proof of possession, the session record and the transport envelope,
+      # which were set by hand.
       - name: Fuzz the log detail escaping
         run: go test -run='^$' -fuzz=FuzzUnverified -fuzztime=2000000x ./obs
       - name: Fuzz the vector file reader
@@ -68,6 +69,8 @@ jobs:
         run: go test -run='^$' -fuzz=FuzzVerifyPoP -fuzztime=1000000x ./crypto
       - name: Fuzz the DID and keyid parser
         run: go test -run='^$' -fuzz='^FuzzParse$' -fuzztime=2000000x ./did
+      - name: Fuzz the transport envelope parser
+        run: go test -run='^$' -fuzz='^FuzzParse$' -fuzztime=1000000x ./wire
       - name: Fuzz the HTTP signature field parser
         run: go test -run='^$' -fuzz='^FuzzParse$' -fuzztime=1000000x ./httpsig
       # A session sets a timer, so the coverage of one input varies and the

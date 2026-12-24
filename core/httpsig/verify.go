@@ -20,6 +20,7 @@ package httpsig
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"net/http"
 	"time"
@@ -28,6 +29,7 @@ import (
 	"github.com/sage-x-project/sage/core/clock"
 	"github.com/sage-x-project/sage/core/crypto"
 	"github.com/sage-x-project/sage/core/did"
+	"github.com/sage-x-project/sage/core/internal/seal"
 	"github.com/sage-x-project/sage/core/obs"
 	"github.com/sage-x-project/sage/core/replay"
 )
@@ -64,8 +66,11 @@ type Expect struct {
 //
 // It returns a *core.Rejection whose Error text is generic. The caller must
 // answer every rejection with the same result (WriteAuthenticationFailure,
-// E03-17) and may log the reason locally. Other errors (a cancelled context,
-// a replay store that serves other limits) must be treated as failures too.
+// E03-17) and may log the reason locally. A failure of the replay store
+// (a cancelled context, a store that serves other limits or cannot be
+// reached) has the same Error text and wraps core.ErrAuthentication, but is
+// not a *core.Rejection; it must be treated as a failure too. The host finds
+// the cause with errors.Is and errors.As.
 type Verifier struct {
 	guard    *Guard
 	resolver did.KeyResolver
@@ -176,13 +181,22 @@ func (v *Verifier) verify(ctx context.Context, p Parsed, base Base, ref did.KeyR
 	if err := CheckDigest(h, body, v.lim); err != nil { // step 7
 		return nil, err
 	}
+	now, err := clock.Read(v.policy.Clock)
+	if err != nil {
+		return nil, reject(obs.ReasonClock, "the clock failed")
+	}
 	if err := v.guard.Reserve(ctx, signed); err != nil { // step 8, last
 		return nil, err
 	}
 	created, _ := p.Created()
+	key := agent.SigningKey().PublicKey()
 	return &verified{
-		signer: agent.DID(), keyID: ref, key: agent.SigningKey().PublicKey(),
+		signer: agent.DID(), keyID: ref, key: key,
 		created: time.Unix(created, 0), label: p.Label(),
+		provenance: seal.New(seal.Claims{
+			Signer: agent.DID(), Key: key, Created: time.Unix(created, 0),
+			VerifiedAt: now, Digest: sha256.Sum256(base.Bytes()),
+		}),
 	}, nil
 }
 
@@ -239,7 +253,19 @@ type verified struct {
 	key     crypto.PublicKey
 	created time.Time
 	label   string
+
+	provenance Provenance
 }
+
+// Provenance says who signed a verified message, with which key and when. It
+// names no recipient: an RFC 9421 signature carries none.
+type Provenance = seal.Provenance
+
+// Provenance returns who signed the request, with which key and when.
+func (r VerifiedRequest) Provenance() Provenance { return r.m.get().provenance }
+
+// Provenance returns who signed the response, with which key and when.
+func (r VerifiedResponse) Provenance() Provenance { return r.m.get().provenance }
 
 // VerifiedRequest is a request whose signature passed every step of 03 §5.
 // Only VerifyRequest makes one; the zero value is not verified, and its
