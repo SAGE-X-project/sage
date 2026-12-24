@@ -1,0 +1,190 @@
+// SAGE - Secure Agent Guarantee Engine
+// Copyright (C) 2025 SAGE-X-project
+//
+// This file is part of SAGE.
+//
+// SAGE is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Lesser General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// SAGE is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU Lesser General Public License for more details.
+//
+// You should have received a copy of the GNU Lesser General Public License
+// along with SAGE. If not, see <https://www.gnu.org/licenses/>.
+
+package wire
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+	"unicode/utf8"
+
+	"github.com/sage-x-project/sage/core"
+	"github.com/sage-x-project/sage/core/crypto"
+	"github.com/sage-x-project/sage/core/did"
+	"github.com/sage-x-project/sage/core/internal/syntax"
+	"github.com/sage-x-project/sage/core/jcs"
+)
+
+// ErrSigner is returned by NewSigner for a zero DID, a nil signer, or a key
+// that a registry record cannot list for signing (06 §3: only Ed25519 and
+// secp256k1).
+var ErrSigner = errors.New("wire: a signer needs a DID and an Ed25519 or secp256k1 crypto.Signer")
+
+// ErrMessage is returned for a message a receiver would have to reject.
+var ErrMessage = errors.New("wire: message cannot be signed")
+
+// Message is what an application sends. ContextID, TaskID, Role and Metadata
+// are optional. They are signed, but they are only what the sender says:
+// they grant no authority (E08-04).
+type Message struct {
+	ID        string
+	ContextID string
+	TaskID    string
+	Recipient did.DID
+	Role      string
+	Metadata  map[string]string
+	Payload   []byte
+}
+
+// Params are the values that make one envelope unique. Created is sent in
+// whole seconds. Nonce is 16 to 64 characters of ALPHA, DIGIT, "-" and "_"
+// that the sender never uses again, for example a random UUID.
+type Params struct {
+	Created time.Time
+	Nonce   string
+}
+
+// Signer signs envelopes as one agent. It emits only what a Verifier
+// accepts.
+type Signer struct {
+	did    did.DID
+	signer crypto.Signer
+}
+
+// NewSigner returns a signer for the agent d, whose signing key (06 §3.1) s
+// holds. The core cannot check that the registry lists this key for d; if it
+// does not, every receiver rejects the messages.
+func NewSigner(d did.DID, s crypto.Signer) (*Signer, error) {
+	if d.IsZero() || s == nil || s.Public() == nil {
+		return nil, ErrSigner
+	}
+	if a := s.Public().Alg(); a != crypto.AlgEd25519 && a != crypto.AlgES256K {
+		return nil, ErrSigner
+	}
+	return &Signer{did: d, signer: s}, nil
+}
+
+// SignedMessage is an envelope that is ready to send. Nothing can be added
+// to it.
+type SignedMessage struct {
+	data []byte
+	p    Parsed
+}
+
+// Bytes returns the JSON text of the envelope, in canonical form.
+func (m SignedMessage) Bytes() []byte { return bytes.Clone(m.data) }
+
+// Digest returns SHA-256 of the bytes that were signed, which the response
+// must name (08 §2, request_hash).
+func (m SignedMessage) Digest() [32]byte { return sha256.Sum256(m.p.input) }
+
+// ID returns the message id.
+func (m SignedMessage) ID() string { return m.p.id }
+
+// Recipient returns the DID the message is addressed to.
+func (m SignedMessage) Recipient() did.DID { return m.p.recipient }
+
+// SignMessage builds the envelope of m and signs it: the DIDs in canonical
+// form (06 §2), absent optional members left out, and the signature over
+// RequestLabel || JCS(envelope without signature) (E08-01).
+func (s *Signer) SignMessage(ctx context.Context, m Message, p Params) (SignedMessage, error) {
+	if s == nil || s.signer == nil {
+		return SignedMessage{}, ErrSigner
+	}
+	created := p.Created.UTC().Truncate(time.Second)
+	if p.Created.IsZero() || created.Year() < 0 || created.Year() > 9999 {
+		return SignedMessage{}, fmt.Errorf("%w: created", ErrMessage)
+	}
+	if !syntax.Nonce(p.Nonce) {
+		return SignedMessage{}, fmt.Errorf("%w: nonce is not 16 to 64 characters of ALPHA, DIGIT, - and _", ErrMessage)
+	}
+	if m.Recipient.IsZero() {
+		return SignedMessage{}, fmt.Errorf("%w: no recipient", ErrMessage)
+	}
+	env := map[string]any{
+		memberID: m.ID, memberPayload: base64.StdEncoding.EncodeToString(m.Payload),
+		memberDID: s.did.String(), memberRecipient: m.Recipient.String(),
+		memberCreated: created.Format(createdLayout), memberNonce: p.Nonce,
+	}
+	for name, v := range map[string]string{memberContextID: m.ContextID, memberTaskID: m.TaskID, memberRole: m.Role} {
+		if v != "" {
+			env[name] = v
+		}
+	}
+	if len(m.Metadata) > 0 {
+		for _, v := range m.Metadata {
+			if !utf8.ValidString(v) { // json.Marshal would replace the bytes
+				return SignedMessage{}, fmt.Errorf("%w: metadata value is not UTF-8", ErrMessage)
+			}
+		}
+		env[memberMetadata] = m.Metadata
+	}
+	body, err := canonical(env)
+	if err != nil {
+		return SignedMessage{}, err
+	}
+	sig, err := s.signer.Sign(ctx, crypto.PurposeWireRequest, append([]byte(RequestLabel), body...))
+	if err != nil {
+		return SignedMessage{}, err
+	}
+	env[memberSignature] = base64.StdEncoding.EncodeToString(sig.Bytes())
+	data, err := canonical(env)
+	if err != nil {
+		return SignedMessage{}, err
+	}
+	// The envelope goes through the checks of a receiver, so a value out of
+	// its limit or a signer that signed other bytes never leaves the agent.
+	parsed, err := Parse(data, core.DefaultLimits())
+	if err != nil {
+		return SignedMessage{}, fmt.Errorf("%w: %s", ErrMessage, detail(err))
+	}
+	if err := verifySignature(parsed, s.signer.Public()); err != nil {
+		return SignedMessage{}, fmt.Errorf("%w: the signer's signature does not verify", ErrMessage)
+	}
+	return SignedMessage{data: data, p: parsed}, nil
+}
+
+// canonical returns the JCS form of an envelope the sender builds.
+func canonical(env map[string]any) ([]byte, error) {
+	raw, err := json.Marshal(env)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrMessage, err)
+	}
+	lim := jcs.TransportLimits()
+	lim.MaxBytes = max(lim.MaxBytes, len(raw)) // Parse applies the limit to the result
+	out, err := jcs.Canonicalize(raw, lim)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %s", ErrMessage, detail(err))
+	}
+	return out, nil
+}
+
+// detail returns the text of a rejection for the sender's own error.
+func detail(err error) string {
+	var r *core.Rejection
+	if errors.As(err, &r) {
+		return r.Detail().String()
+	}
+	return err.Error()
+}

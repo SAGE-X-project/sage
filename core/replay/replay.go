@@ -230,6 +230,7 @@ func (s *MemStore) Reserve(ctx context.Context, r Reservation) error {
 	if until.Before(now) || until.After(now.Add(core.SpecMaxAge+2*core.SpecMaxClockSkew)) {
 		return ErrInvalid
 	}
+	until = now.Add(until.Sub(now)) // the same time, with now's monotonic reading
 	s.expire(now)
 	if _, seen := s.entries[key]; seen {
 		return ErrSeen
@@ -261,8 +262,14 @@ func rules(r Reservation, now time.Time) (until time.Time, restoreWindow time.Du
 // expire removes the entries whose until has passed. An entry is live up
 // to and including its until (E03-12: "at least until"). Each entry is
 // removed once, so the cost is O(log n) per entry over its lifetime.
+//
+// An entry goes only when both the monotonic and the wall clock have passed
+// its until. With the wall clock alone, one that is set forward and back
+// again would drop entries whose messages are still fresh; with the monotonic
+// clock alone, one that is set back would make old messages fresh again after
+// their entries are gone.
 func (s *MemStore) expire(now time.Time) {
-	for s.expiry.Len() > 0 && now.After(s.expiry[0].until) {
+	for s.expiry.Len() > 0 && now.After(s.expiry[0].until) && now.Round(0).After(s.expiry[0].until.Round(0)) {
 		it := heap.Pop(&s.expiry).(item)
 		delete(s.entries, it.key)
 		owner := ownerKey{scope: it.key.scope, owner: it.owner}
