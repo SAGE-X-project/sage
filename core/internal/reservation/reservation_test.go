@@ -66,6 +66,9 @@ func TestDo(t *testing.T) {
 			case !errors.Is(err, c.want) || (c.want == nil) != (err == nil):
 				t.Fatalf("%v, want %v", err, c.want)
 			}
+			if err != nil && (err.Error() != core.AuthenticationFailedText || !errors.Is(err, core.ErrAuthentication)) {
+				t.Fatalf("the error says %q", err)
+			}
 		})
 	}
 }

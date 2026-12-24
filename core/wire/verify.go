@@ -22,6 +22,8 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"fmt"
+	"io"
 	"maps"
 	"time"
 
@@ -50,8 +52,10 @@ type Provenance = seal.Provenance
 //
 // A failed check is a *core.Rejection whose Error text is generic, and is
 // reported once to the tracer of the settings. The component that answers
-// the peer sends the same answer for every failure (08 §2). Other errors (a
-// cancelled context, a store that serves other limits) are failures too.
+// the peer sends the same answer for every failure (08 §2). A failure of the
+// replay store (a cancelled context, a store that serves other limits or
+// cannot be reached) is reported the same way: it has the same Error text and
+// wraps core.ErrAuthentication, but it is not a *core.Rejection.
 type Verifier struct {
 	clock    clock.Clock
 	settings core.Settings
@@ -82,7 +86,7 @@ func NewVerifier(c clock.Clock, s core.Settings, store replay.Store, r did.KeyRe
 type VerifiedMessage struct{ v *verified }
 
 type verified struct {
-	p          Parsed
+	p          *envelope
 	payload    []byte
 	provenance Provenance
 }
@@ -100,8 +104,8 @@ func (v *Verifier) VerifyMessage(ctx context.Context, data []byte) (VerifiedMess
 	return VerifiedMessage{v: m}, nil
 }
 
-func (v *Verifier) verify(ctx context.Context, data []byte) (*verified, Parsed, error) {
-	p, err := Parse(data, v.settings.Limits())
+func (v *Verifier) verify(ctx context.Context, data []byte) (*verified, *envelope, error) {
+	p, err := parse(data, v.settings.Limits())
 	if err != nil {
 		return nil, p, err
 	}
@@ -142,7 +146,7 @@ func (v *Verifier) verify(ctx context.Context, data []byte) (*verified, Parsed, 
 
 // fresh returns the current time when created is in
 // [now - 300 s, now + MaxClockSkew] (08 §1).
-func (v *Verifier) fresh(p Parsed) (time.Time, error) {
+func (v *Verifier) fresh(p *envelope) (time.Time, error) {
 	now, err := clock.Read(v.clock)
 	if err != nil {
 		return time.Time{}, reject(obs.ReasonClock, "the clock failed")
@@ -158,7 +162,7 @@ func (v *Verifier) fresh(p Parsed) (time.Time, error) {
 
 // verifySignature checks the signature of p over its signing input with key,
 // in the one encoding key's algorithm has (E08-16, 01 §2).
-func verifySignature(p Parsed, key crypto.PublicKey) error {
+func verifySignature(p *envelope, key crypto.PublicKey) error {
 	raw, ok := syntax.DecodeBase64(p.signature)
 	if !ok || key == nil {
 		return reject(obs.ReasonSignature, "no signature or key")
@@ -172,20 +176,21 @@ func verifySignature(p Parsed, key crypto.PublicKey) error {
 
 // trace reports a refused message once. What the message says about itself
 // is marked as unverified (00 §7.6).
-func (v *Verifier) trace(ctx context.Context, p Parsed, err error) {
-	e := obs.Event{Outcome: obs.OutcomeRejected, Detail: obs.Known("the verification did not finish")}
+func (v *Verifier) trace(ctx context.Context, p *envelope, err error) {
+	e := obs.Event{Outcome: obs.OutcomeRejected, Stage: obs.StageReplay, Detail: obs.Known("the replay store failed")}
 	var r *core.Rejection
 	if errors.As(err, &r) {
 		e = r.Event(v.settings.Spec())
 	}
-	if !p.did.IsZero() {
+	if p != nil {
 		e.Subject = obs.Unverified(p.did.AsSent())
-	}
-	if p.id != "" {
 		e.MessageID = obs.Unverified(p.id)
 	}
 	v.settings.Trace(ctx, e)
 }
+
+// Format prints no content, with any verb (00 §7.6).
+func (VerifiedMessage) Format(f fmt.State, _ rune) { _, _ = io.WriteString(f, "wire.VerifiedMessage") }
 
 // Valid reports whether m was made by VerifyMessage.
 func (m VerifiedMessage) Valid() bool { return m.v != nil }
@@ -215,7 +220,7 @@ func (m VerifiedMessage) Provenance() Provenance { return m.get().provenance }
 
 func (m VerifiedMessage) get() verified {
 	if m.v == nil {
-		return verified{}
+		return verified{p: &envelope{}}
 	}
 	return *m.v
 }

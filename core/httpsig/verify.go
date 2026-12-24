@@ -66,8 +66,10 @@ type Expect struct {
 //
 // It returns a *core.Rejection whose Error text is generic. The caller must
 // answer every rejection with the same result (WriteAuthenticationFailure,
-// E03-17) and may log the reason locally. Other errors (a cancelled context,
-// a replay store that serves other limits) must be treated as failures too.
+// E03-17) and may log the reason locally. A failure of the replay store
+// (a cancelled context, a store that serves other limits or cannot be
+// reached) has the same Error text and wraps core.ErrAuthentication, but is
+// not a *core.Rejection; it must be treated as a failure too.
 type Verifier struct {
 	guard    *Guard
 	resolver did.KeyResolver

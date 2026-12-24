@@ -576,6 +576,9 @@ func TestVerifyResponse(t *testing.T) {
 		vr.Created().Unix() != tVerify || vr.Label() != Label {
 		t.Fatal("verified response")
 	}
+	if p := vr.Provenance(); !p.Signer().Equal(vr.Signer()) || p.KeyID() != crypto.KeyIDOf(respKey.Public()) || p.VerifiedAt().Unix() != tVerify {
+		t.Fatalf("provenance %+v", p)
+	}
 	var zero VerifiedResponse
 	if zero.Valid() || zero.Key() != nil || zero.Label() != "" || !zero.Signer().IsZero() || !zero.KeyID().DID().IsZero() || !zero.Created().IsZero() {
 		t.Fatal("zero VerifiedResponse")

@@ -23,8 +23,11 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"log/slog"
 	"strings"
 	"sync"
 	"testing"
@@ -202,7 +205,7 @@ func sign(t testing.TB, k crypto.Signer, from string, m Message, p Params) Signe
 	return out
 }
 
-func envelope(t testing.TB, data []byte) map[string]any {
+func members(t testing.TB, data []byte) map[string]any {
 	t.Helper()
 	var m map[string]any
 	if err := json.Unmarshal(data, &m); err != nil {
@@ -292,7 +295,7 @@ func TestRoundTrip(t *testing.T) {
 				t.Fatalf("provenance %+v", p)
 			}
 			// The digest is of the signing input of 08 §1, built here by hand.
-			env := envelope(t, sm.Bytes())
+			env := members(t, sm.Bytes())
 			delete(env, "signature")
 			body, err := jcs.Canonicalize(marshal(t, env), jcs.TransportLimits())
 			if err != nil {
@@ -319,7 +322,7 @@ func TestRoundTrip(t *testing.T) {
 func TestOptionalMembers(t *testing.T) {
 	k := edKey(t, 1)
 	sm := sign(t, k, aliceDID, Message{ID: "m", Recipient: parseDID(t, bobDID)}, Params{Created: t0(), Nonce: nonce1})
-	env := envelope(t, sm.Bytes())
+	env := members(t, sm.Bytes())
 	if len(env) != 7 || env["payload"] != "" {
 		t.Fatalf("envelope %v", env)
 	}
@@ -343,7 +346,7 @@ func TestEveryMemberIsSigned(t *testing.T) {
 		"metadata": map[string]any{"trace-id": "a1", "lang": "en"},
 	}
 	for name, v := range changed {
-		env := envelope(t, full)
+		env := members(t, full)
 		if name == "created" {
 			v = t0().Add(time.Second).Format(createdLayout)
 		}
@@ -351,14 +354,14 @@ func TestEveryMemberIsSigned(t *testing.T) {
 		refused(t, f, marshal(t, env), obs.ReasonSignature)
 	}
 	for _, name := range []string{"context_id", "task_id", "role", "metadata"} {
-		env := envelope(t, full)
+		env := members(t, full)
 		delete(env, name)
 		refused(t, f, marshal(t, env), obs.ReasonSignature)
-		env = envelope(t, bare)
+		env = members(t, bare)
 		env[name] = changed[name]
 		refused(t, f, marshal(t, env), obs.ReasonSignature)
 	}
-	env := envelope(t, full)
+	env := members(t, full)
 	env["recipient"] = carolDID
 	refused(t, f, marshal(t, env), obs.ReasonRecipient)
 	accepted(t, f, full) // none of the above took the nonce
@@ -371,7 +374,7 @@ func TestSignatureForms(t *testing.T) {
 	k, k1 := edKey(t, 1), k1Key(t, 3)
 	f := bob(t, record(t, k, aliceDID, true), record(t, k1, carolDID, true))
 	full := sign(t, k, aliceDID, message(t), Params{Created: t0(), Nonce: nonce1}).Bytes()
-	unsigned := envelope(t, full)
+	unsigned := members(t, full)
 	delete(unsigned, "signature")
 	body, err := jcs.Canonicalize(marshal(t, unsigned), jcs.TransportLimits())
 	if err != nil {
@@ -385,11 +388,11 @@ func TestSignatureForms(t *testing.T) {
 		return sig.Bytes()
 	}
 	with := func(sig []byte) []byte {
-		env := envelope(t, full)
+		env := members(t, full)
 		env["signature"] = base64.StdEncoding.EncodeToString(sig)
 		return marshal(t, env)
 	}
-	empty := envelope(t, full)
+	empty := members(t, full)
 	empty["signature"] = ""
 	withEmpty, err := jcs.Canonicalize(marshal(t, empty), jcs.TransportLimits())
 	if err != nil {
@@ -414,7 +417,7 @@ func TestSignatureForms(t *testing.T) {
 	// The same for a secp256k1 sender: H3 was a panic on a DER signature
 	// whose integers are longer than 32 bytes.
 	k1Full := sign(t, k1, carolDID, message(t), Params{Created: t0(), Nonce: nonce1}).Bytes()
-	raw, err := base64.StdEncoding.DecodeString(envelope(t, k1Full)["signature"].(string))
+	raw, err := base64.StdEncoding.DecodeString(members(t, k1Full)["signature"].(string))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -422,7 +425,7 @@ func TestSignatureForms(t *testing.T) {
 	der := append([]byte{0x30, 0x44, 0x02, 0x20}, append(bytes.Clone(raw[:32]), append([]byte{0x02, 0x20}, raw[32:64]...)...)...)
 	for name, sig := range map[string][]byte{"oversize DER": long, "DER": der, "r || s": raw[:64], "empty DER": {0x30, 0x00}} {
 		t.Run("secp256k1 "+name, func(t *testing.T) {
-			env := envelope(t, k1Full)
+			env := members(t, k1Full)
 			env["signature"] = base64.StdEncoding.EncodeToString(sig)
 			refused(t, f, marshal(t, env), obs.ReasonSignature)
 		})
@@ -494,7 +497,7 @@ func TestSyntax(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := bob(t, record(t, k, aliceDID, true))
-			env := envelope(t, full)
+			env := members(t, full)
 			c.edit(env)
 			refused(t, f, resign(t, k, env), c.want)
 			if f.reg.calls != 0 || f.store.Len() != 0 {
@@ -507,7 +510,7 @@ func TestSyntax(t *testing.T) {
 	delete(many, "ka")
 	many[strings.Repeat("b", 64)] = strings.Repeat("é", 512)
 	delete(many, "kaa")
-	env := envelope(t, full)
+	env := members(t, full)
 	env["id"], env["role"], env["metadata"], env["nonce"] = strings.Repeat("~", 128), strings.Repeat(" ", 32), many, strings.Repeat("a", 64)
 	if m := accepted(t, f, resign(t, k, env)); len(m.Metadata()) != MaxMetadataEntries {
 		t.Fatalf("%d metadata entries", len(m.Metadata()))
@@ -520,6 +523,7 @@ func TestSyntax(t *testing.T) {
 		"duplicate member": {strings.Replace(string(full), `"role":"agent"`, `"role":"agent","role":"agent"`, 1), obs.ReasonDuplicate},
 		"no signature":     {string(resignless(t, full)), obs.ReasonMalformed},
 		"empty signature":  {string(resignless(t, full, "")), obs.ReasonMalformed},
+		"signature form":   {string(resignless(t, full, "AAA")), obs.ReasonNonCanonical},
 		"array":            {"[]", obs.ReasonMalformed},
 		"nothing":          {"", obs.ReasonMalformed},
 		"trailing data":    {string(full) + "{}", obs.ReasonMalformed},
@@ -531,7 +535,7 @@ func TestSyntax(t *testing.T) {
 }
 
 func resignless(t *testing.T, data []byte, sig ...string) []byte {
-	env := envelope(t, data)
+	env := members(t, data)
 	delete(env, "signature")
 	if len(sig) > 0 {
 		env["signature"] = sig[0]
@@ -554,7 +558,7 @@ func TestOrder(t *testing.T) {
 
 	old := message(t)
 	old.Recipient = parseDID(t, carolDID)
-	env := envelope(t, sign(t, k, aliceDID, old, Params{Created: t0().Add(-301 * time.Second), Nonce: nonce1}).Bytes())
+	env := members(t, sign(t, k, aliceDID, old, Params{Created: t0().Add(-301 * time.Second), Nonce: nonce1}).Bytes())
 	env["signature"] = base64.StdEncoding.EncodeToString(make([]byte, 64))
 	env["role"] = strings.Repeat("a", 33)
 	refused(t, f, marshal(t, env), obs.ReasonMalformed)
@@ -638,7 +642,7 @@ func TestReplay(t *testing.T) {
 	other := message(t)
 	other.ID, other.Payload = "msg-2", []byte("other")
 	refused(t, f, sign(t, alice, aliceDID, other, p).Bytes(), obs.ReasonReplay)
-	env := envelope(t, first)
+	env := members(t, first)
 	env["did"] = strings.Replace(aliceDID, "ethereum", "eth", 1)
 	refused(t, f, resign(t, alice, env), obs.ReasonReplay)
 	accepted(t, f, sign(t, carol, carolDID, message(t), p).Bytes())
@@ -700,7 +704,7 @@ func TestConcurrentReplay(t *testing.T) {
 func TestEvents(t *testing.T) {
 	k := edKey(t, 1)
 	f := bob(t, record(t, k, aliceDID, true))
-	env := envelope(t, sign(t, k, aliceDID, message(t), Params{Created: t0(), Nonce: nonce1}).Bytes())
+	env := members(t, sign(t, k, aliceDID, message(t), Params{Created: t0(), Nonce: nonce1}).Bytes())
 	env["role"] = "admin"
 	if _, err := f.v.VerifyMessage(ctx, marshal(t, env)); err == nil {
 		t.Fatal("accepted")
@@ -709,20 +713,121 @@ func TestEvents(t *testing.T) {
 	if len(ev) != 1 || ev[0].Subject != obs.Unverified(aliceDID) || ev[0].MessageID != obs.Unverified("msg-1") {
 		t.Fatalf("%+v", ev)
 	}
+	for _, secret := range []string{"hello, bob", members(t, marshal(t, env))["payload"].(string), "한국어", nonce1} {
+		if strings.Contains(fmt.Sprintf("%+v", ev), secret) {
+			t.Fatalf("the event holds %q: %+v", secret, ev)
+		}
+	}
 	good := sign(t, k, aliceDID, message(t), Params{Created: t0(), Nonce: nonce1}).Bytes()
 	cancelled, cancel := context.WithCancel(ctx)
 	f.reg.hook = cancel // cancelled after the resolution: the store returns it
 	_, err := f.v.VerifyMessage(cancelled, good)
-	if !errors.Is(err, context.Canceled) {
+	if !errors.Is(err, context.Canceled) || !errors.Is(err, core.ErrAuthentication) || err.Error() != core.AuthenticationFailedText {
 		t.Fatal(err)
 	}
-	if ev := f.ev.take(); len(ev) != 1 || ev[0].Outcome != obs.OutcomeRejected {
+	if ev := f.ev.take(); len(ev) != 1 || ev[0].Outcome != obs.OutcomeRejected || ev[0].Stage != obs.StageReplay {
 		t.Fatalf("%+v", ev)
 	}
 	accepted(t, f, good)
 	if ev := f.ev.take(); len(ev) != 0 {
 		t.Fatalf("%+v", ev)
 	}
+}
+
+// TestPrintsNoContent: fmt and slog print neither the payload nor the
+// metadata of a message, whatever the verb (00 §7.6).
+func TestPrintsNoContent(t *testing.T) {
+	k := edKey(t, 1)
+	m := message(t)
+	m.Metadata = map[string]string{"cookie": "c00k1e-value"}
+	sm := sign(t, k, aliceDID, m, Params{Created: t0(), Nonce: nonce1})
+	p, err := Parse(sm.Bytes(), core.DefaultLimits())
+	if err != nil {
+		t.Fatal(err)
+	}
+	vm := accepted(t, bob(t, record(t, k, aliceDID, true)), sm.Bytes())
+	var out strings.Builder
+	text, js := slog.New(slog.NewTextHandler(&out, nil)), slog.New(slog.NewJSONHandler(&out, nil))
+	// A host's own struct with unexported fields: fmt cannot call Format there.
+	type host struct {
+		p  Parsed
+		sm SignedMessage
+		vm VerifiedMessage
+	}
+	fmt.Fprintf(&out, "%v %+v %#v\n", host{p, sm, vm}, host{p, sm, vm}, &host{p, sm, vm})
+	text.Info("m", "v", host{p, sm, vm})
+	for _, v := range []any{p, &p, sm, &sm, vm, &vm, []any{p, sm, vm}, struct{ P Parsed }{p}} {
+		for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%q", "%x", "%d"} {
+			fmt.Fprintf(&out, verb+"\n", v)
+		}
+		text.Info("m", "v", v)
+		js.Info("m", "v", v)
+	}
+	for _, s := range []string{"c00k1e", "hello, bob", base64.StdEncoding.EncodeToString(m.Payload), hex.EncodeToString([]byte("c00k1e")), hex.EncodeToString(m.Payload),
+		strings.Trim(fmt.Sprintf("%d", []byte("c00k1e")), "[]"), strings.Trim(fmt.Sprintf("%d", m.Payload), "[]")} {
+		if strings.Contains(out.String(), s) {
+			t.Fatalf("%q is printed:\n%s", s, out.String())
+		}
+	}
+}
+
+// spySigner records what it is asked to sign.
+type spySigner struct {
+	crypto.Signer
+	purposes []crypto.Purpose
+	inputs   [][]byte
+}
+
+func (s *spySigner) Sign(ctx context.Context, p crypto.Purpose, in []byte) (crypto.Signature, error) {
+	s.purposes, s.inputs = append(s.purposes, p), append(s.inputs, bytes.Clone(in))
+	return s.Signer.Sign(ctx, p, in)
+}
+
+// TestSignerSees: the host's key is asked once, with the purpose of a
+// request and the signing input, and never for a message out of its limits.
+// The DIDs are sent in canonical form (06 §2).
+func TestSignerSees(t *testing.T) {
+	spy := &spySigner{Signer: k1Key(t, 1)}
+	alias := func(s string) did.DID { return parseDID(t, strings.Replace(s, "ethereum", "eth", 1)) }
+	s, err := NewSigner(alias(aliceDID), spy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := message(t)
+	m.Recipient = alias(bobDID)
+	for name, edit := range map[string]func(*Message){
+		"id":       func(m *Message) { m.ID = strings.Repeat("a", 129) },
+		"role":     func(m *Message) { m.Role = "é" },
+		"metadata": func(m *Message) { m.Metadata = map[string]string{"a": strings.Repeat("v", 1025)} },
+		"payload":  func(m *Message) { m.Payload = make([]byte, 1<<20) },
+		"envelope": func(m *Message) { m.Payload = make([]byte, (1<<20)*3/4-100) },
+	} {
+		bad := m
+		edit(&bad)
+		if _, err := s.SignMessage(ctx, bad, Params{Created: t0(), Nonce: nonce1}); !errors.Is(err, ErrMessage) || len(spy.inputs) != 0 {
+			t.Fatalf("%s: %v, the key was asked %d times", name, err, len(spy.inputs))
+		}
+	}
+	sm, err := s.SignMessage(ctx, m, Params{Created: t0(), Nonce: nonce1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(spy.inputs) != 1 || spy.purposes[0] != crypto.PurposeWireRequest || sha256.Sum256(spy.inputs[0]) != sm.Digest() {
+		t.Fatalf("purposes %v, %d inputs", spy.purposes, len(spy.inputs))
+	}
+	if env := members(t, sm.Bytes()); env["did"] != aliceDID || env["recipient"] != bobDID {
+		t.Fatalf("did %v, recipient %v", env["did"], env["recipient"])
+	}
+	// The envelope is exactly what a receiver parses.
+	p, err := Parse(sm.Bytes(), core.DefaultLimits())
+	if err != nil || !bytes.Equal(p.e.input, sm.s.p.input) || p.e.signature != sm.s.p.signature {
+		t.Fatalf("the envelope parses differently: %v", err)
+	}
+	accepted(t, bob(t, record(t, spy.Signer, aliceDID, true)), sm.Bytes())
+	// The largest payload that fits is signed and accepted.
+	overhead := len(sign(t, spy.Signer, aliceDID, Message{ID: "m", Recipient: m.Recipient}, Params{Created: t0(), Nonce: nonce1}).Bytes())
+	big := Message{ID: "m", Recipient: m.Recipient, Payload: make([]byte, (1<<20-overhead)/4*3)}
+	accepted(t, bob(t, record(t, spy.Signer, aliceDID, true)), sign(t, spy.Signer, aliceDID, big, Params{Created: t0(), Nonce: nonce1}).Bytes())
 }
 
 // lyingSigner has the key of its embedded signer but signs other bytes.
@@ -818,6 +923,10 @@ func TestConfig(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	var none Parsed
+	if _, ok := none.Metadata("a"); ok || none.ID() != "" || !none.DID().IsZero() || len((SignedMessage{}).Bytes()) != 0 || (SignedMessage{}).ID() != "" {
+		t.Fatal("zero Parsed or SignedMessage")
+	}
 	var zero VerifiedMessage
 	if zero.Valid() || zero.ID() != "" || len(zero.Payload()) != 0 || zero.Metadata() != nil || !zero.Provenance().Signer().IsZero() ||
 		zero.Provenance().Alg() != crypto.AlgUnknown || zero.Provenance().Digest() != [32]byte{} {
@@ -873,7 +982,7 @@ func FuzzParse(f *testing.F) {
 			}
 			return
 		}
-		body, ok := bytes.CutPrefix(p.input, []byte(RequestLabel))
+		body, ok := bytes.CutPrefix(p.e.input, []byte(RequestLabel))
 		if !ok {
 			t.Fatal("the signing input does not start with the label")
 		}
@@ -882,13 +991,13 @@ func FuzzParse(f *testing.F) {
 		} else if _, has := v.Get("signature"); has {
 			t.Fatal("the signing input holds the signature")
 		}
-		if _, err := base64.StdEncoding.Strict().DecodeString(p.payload); err != nil {
+		if _, err := base64.StdEncoding.Strict().DecodeString(p.e.payload); err != nil {
 			t.Fatalf("payload: %v", err)
 		}
 		// The canonical text with the signature put back is the same message.
-		again := append([]byte(`{"signature":"`+p.signature+`",`), body[1:]...)
+		again := append([]byte(`{"signature":"`+p.e.signature+`",`), body[1:]...)
 		q, err := Parse(again, lim)
-		if err != nil || !bytes.Equal(q.input, p.input) || q.signature != p.signature {
+		if err != nil || !bytes.Equal(q.e.input, p.e.input) || q.e.signature != p.e.signature {
 			t.Fatalf("the canonical form parses differently: %v", err)
 		}
 	})

@@ -27,6 +27,8 @@
 package wire
 
 import (
+	"fmt"
+	"io"
 	"time"
 
 	"github.com/sage-x-project/sage/core"
@@ -68,7 +70,12 @@ const (
 // Parsed is a WireMessage whose size and syntax are correct. Nothing in it
 // is verified: anyone can have written it. It has no accessor for the
 // payload, which only a VerifiedMessage gives (E08-04).
-type Parsed struct {
+type Parsed struct{ e *envelope }
+
+// envelope is the content of a WireMessage. The exported types hold it
+// behind a pointer, so that fmt does not reach it either when a host prints
+// a struct of its own that has one of them in an unexported field.
+type envelope struct {
 	input     []byte // RequestLabel || JCS(envelope without signature)
 	signature string // canonical base64
 
@@ -80,24 +87,35 @@ type Parsed struct {
 	metadata              map[string]string
 }
 
+// Format prints no content, with any verb: the payload and the metadata, a
+// cookie among them, must not reach a log (00 §7.6).
+func (Parsed) Format(f fmt.State, _ rune) { _, _ = io.WriteString(f, "wire.Parsed(unverified)") }
+
 // ID returns the message id. It is unverified.
-func (p Parsed) ID() string { return p.id }
+func (p Parsed) ID() string { return p.get().id }
 
 // ContextID returns the context id, or "". It is unverified.
-func (p Parsed) ContextID() string { return p.contextID }
+func (p Parsed) ContextID() string { return p.get().contextID }
 
 // TaskID returns the task id, or "". It is unverified.
-func (p Parsed) TaskID() string { return p.taskID }
+func (p Parsed) TaskID() string { return p.get().taskID }
 
 // DID returns the DID the message claims to come from. It is unverified.
-func (p Parsed) DID() did.DID { return p.did }
+func (p Parsed) DID() did.DID { return p.get().did }
 
 // Metadata returns the metadata value of key. It is unverified; its one use
 // before verification is a check that can only reject, such as the cookie of
 // 04 §7.
 func (p Parsed) Metadata(key string) (string, bool) {
-	v, ok := p.metadata[key]
+	v, ok := p.get().metadata[key]
 	return v, ok
+}
+
+func (p Parsed) get() envelope {
+	if p.e == nil {
+		return envelope{}
+	}
+	return *p.e
 }
 
 // Parse checks the size and the syntax of a WireMessage (08 §1, the first
@@ -106,20 +124,28 @@ func (p Parsed) Metadata(key string) (string, bool) {
 // the one form of created, the nonce syntax of 03 §5, and canonical base64.
 // It verifies nothing.
 func Parse(data []byte, lim core.Limits) (Parsed, error) {
-	if err := lim.Validate(); err != nil {
-		return Parsed{}, err
-	}
-	if int64(len(data)) > lim.MaxBodyBytes {
-		return Parsed{}, reject(obs.ReasonTooLarge, "envelope exceeds the transport limit")
-	}
-	root, err := jcs.Parse(data, jcs.TransportLimits())
+	e, err := parse(data, lim)
 	if err != nil {
 		return Parsed{}, err
 	}
-	if root.Kind() != jcs.KindObject {
-		return Parsed{}, reject(obs.ReasonMalformed, "envelope is not an object")
+	return Parsed{e: e}, nil
+}
+
+func parse(data []byte, lim core.Limits) (*envelope, error) {
+	if err := lim.Validate(); err != nil {
+		return nil, err
 	}
-	var p Parsed
+	if int64(len(data)) > lim.MaxBodyBytes {
+		return nil, reject(obs.ReasonTooLarge, "envelope exceeds the transport limit")
+	}
+	root, err := jcs.Parse(data, jcs.TransportLimits())
+	if err != nil {
+		return nil, err
+	}
+	if root.Kind() != jcs.KindObject {
+		return nil, reject(obs.ReasonMalformed, "envelope is not an object")
+	}
+	p := &envelope{}
 	var didText, recipientText, createdText string
 	texts := map[string]*string{
 		memberID: &p.id, memberContextID: &p.contextID, memberTaskID: &p.taskID, memberPayload: &p.payload,
@@ -130,58 +156,58 @@ func Parse(data []byte, lim core.Limits) (Parsed, error) {
 		v, _ := root.Get(name)
 		if name == memberMetadata {
 			if p.metadata, err = parseMetadata(v); err != nil {
-				return Parsed{}, err
+				return nil, err
 			}
 			continue
 		}
 		dst, known := texts[name]
 		if !known {
-			return Parsed{}, reject(obs.ReasonUnknownMember, "unknown envelope member")
+			return nil, reject(obs.ReasonUnknownMember, "unknown envelope member")
 		}
 		s, ok := v.Str()
 		if !ok {
-			return Parsed{}, reject(obs.ReasonMalformed, "envelope member is not a string")
+			return nil, reject(obs.ReasonMalformed, "envelope member is not a string")
 		}
 		// An absent optional member is omitted, never "". An empty payload is
 		// a payload of no bytes.
 		if s == "" && name != memberPayload {
-			return Parsed{}, reject(obs.ReasonMalformed, "empty envelope member")
+			return nil, reject(obs.ReasonMalformed, "empty envelope member")
 		}
 		*dst = s
 	}
 	for _, name := range []string{memberID, memberPayload, memberDID, memberRecipient, memberCreated, memberNonce, memberSignature} {
 		if _, ok := root.Get(name); !ok {
-			return Parsed{}, reject(obs.ReasonMalformed, "missing envelope member")
+			return nil, reject(obs.ReasonMalformed, "missing envelope member")
 		}
 	}
 	for _, id := range []string{p.id, p.contextID, p.taskID} {
 		if len(id) > MaxIDBytes || !syntax.Printable(id) {
-			return Parsed{}, reject(obs.ReasonIdentifier, "id, context_id or task_id is not at most 128 bytes of printable ASCII")
+			return nil, reject(obs.ReasonIdentifier, "id, context_id or task_id is not at most 128 bytes of printable ASCII")
 		}
 	}
 	if len(p.role) > MaxRoleBytes || !syntax.Printable(p.role) {
-		return Parsed{}, reject(obs.ReasonMalformed, "role is not at most 32 bytes of printable ASCII")
+		return nil, reject(obs.ReasonMalformed, "role is not at most 32 bytes of printable ASCII")
 	}
 	if !syntax.Nonce(p.nonce) {
-		return Parsed{}, reject(obs.ReasonIdentifier, "nonce is not 16 to 64 characters of ALPHA, DIGIT, - and _")
+		return nil, reject(obs.ReasonIdentifier, "nonce is not 16 to 64 characters of ALPHA, DIGIT, - and _")
 	}
 	if !syntax.CanonicalBase64(p.payload) || !syntax.CanonicalBase64(p.signature) {
-		return Parsed{}, reject(obs.ReasonNonCanonical, "payload or signature is not canonical standard base64")
+		return nil, reject(obs.ReasonNonCanonical, "payload or signature is not canonical standard base64")
 	}
 	if p.did, err = did.Parse(didText); err != nil {
-		return Parsed{}, err
+		return nil, err
 	}
 	if p.recipient, err = did.Parse(recipientText); err != nil {
-		return Parsed{}, err
+		return nil, err
 	}
 	if p.created, err = parseCreated(createdText); err != nil {
-		return Parsed{}, err
+		return nil, err
 	}
 	// The input comes from the same parse as the values above (02 §2).
 	unsigned, _, _ := root.Without(memberSignature)
 	body, err := jcs.Canonical(unsigned)
 	if err != nil {
-		return Parsed{}, err
+		return nil, err
 	}
 	p.input = append([]byte(RequestLabel), body...)
 	return p, nil

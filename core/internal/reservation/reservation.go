@@ -35,8 +35,8 @@ import (
 // full store with ReasonReplayFull. The store reads its clock after the
 // caller, so a message at the edge of its window may have become stale in
 // between; fresh repeats the caller's timing check for that case. Any other
-// error, such as a cancelled context or replay.ErrWindows, is returned as it
-// is and is a failure too.
+// error, such as a cancelled context, replay.ErrWindows or that of a store
+// whose database is down, is a failure too, returned as a Failure.
 func Do(ctx context.Context, store replay.Store, r replay.Reservation, fresh func() error) error {
 	err := store.Reserve(ctx, r)
 	switch {
@@ -53,5 +53,16 @@ func Do(ctx context.Context, store replay.Store, r replay.Reservation, fresh fun
 			return ferr
 		}
 	}
-	return err
+	return Failure{err}
 }
+
+// Failure is an error of the store that says nothing about the message. Its
+// text is the generic one, so a host that sends err.Error() to the peer
+// discloses nothing about the store (00 §7.5); errors.Is and errors.As find
+// core.ErrAuthentication and the cause.
+type Failure struct{ cause error }
+
+func (Failure) Error() string { return core.AuthenticationFailedText }
+
+// Unwrap returns core.ErrAuthentication and the cause.
+func (f Failure) Unwrap() []error { return []error{core.ErrAuthentication, f.cause} }

@@ -26,6 +26,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"time"
 	"unicode/utf8"
 
@@ -65,8 +66,8 @@ type Params struct {
 	Nonce   string
 }
 
-// Signer signs envelopes as one agent. It emits only what a Verifier
-// accepts.
+// Signer signs envelopes as one agent. It signs only what has the form 08 §1
+// requires. Whether created is recent enough is for the receiver's clock.
 type Signer struct {
 	did    did.DID
 	signer crypto.Signer
@@ -87,23 +88,35 @@ func NewSigner(d did.DID, s crypto.Signer) (*Signer, error) {
 
 // SignedMessage is an envelope that is ready to send. Nothing can be added
 // to it.
-type SignedMessage struct {
+type SignedMessage struct{ s *signed }
+
+type signed struct {
 	data []byte
-	p    Parsed
+	p    *envelope
 }
 
+// Format prints no content, with any verb (00 §7.6).
+func (SignedMessage) Format(f fmt.State, _ rune) { _, _ = io.WriteString(f, "wire.SignedMessage") }
+
 // Bytes returns the JSON text of the envelope, in canonical form.
-func (m SignedMessage) Bytes() []byte { return bytes.Clone(m.data) }
+func (m SignedMessage) Bytes() []byte { return bytes.Clone(m.get().data) }
 
 // Digest returns SHA-256 of the bytes that were signed, which the response
 // must name (08 §2, request_hash).
-func (m SignedMessage) Digest() [32]byte { return sha256.Sum256(m.p.input) }
+func (m SignedMessage) Digest() [32]byte { return sha256.Sum256(m.get().p.input) }
 
 // ID returns the message id.
-func (m SignedMessage) ID() string { return m.p.id }
+func (m SignedMessage) ID() string { return m.get().p.id }
 
 // Recipient returns the DID the message is addressed to.
-func (m SignedMessage) Recipient() did.DID { return m.p.recipient }
+func (m SignedMessage) Recipient() did.DID { return m.get().p.recipient }
+
+func (m SignedMessage) get() signed {
+	if m.s == nil {
+		return signed{p: &envelope{}}
+	}
+	return *m.s
+}
 
 // SignMessage builds the envelope of m and signs it: the DIDs in canonical
 // form (06 §2), absent optional members left out, and the signature over
@@ -118,6 +131,9 @@ func (s *Signer) SignMessage(ctx context.Context, m Message, p Params) (SignedMe
 	}
 	if !syntax.Nonce(p.Nonce) {
 		return SignedMessage{}, fmt.Errorf("%w: nonce is not 16 to 64 characters of ALPHA, DIGIT, - and _", ErrMessage)
+	}
+	if base64.StdEncoding.EncodedLen(len(m.Payload)) > jcs.MaxTransportBytes {
+		return SignedMessage{}, fmt.Errorf("%w: payload exceeds the transport limit", ErrMessage)
 	}
 	if m.Recipient.IsZero() {
 		return SignedMessage{}, fmt.Errorf("%w: no recipient", ErrMessage)
@@ -140,29 +156,31 @@ func (s *Signer) SignMessage(ctx context.Context, m Message, p Params) (SignedMe
 		}
 		env[memberMetadata] = m.Metadata
 	}
-	body, err := canonical(env)
-	if err != nil {
-		return SignedMessage{}, err
-	}
-	sig, err := s.signer.Sign(ctx, crypto.PurposeWireRequest, append([]byte(RequestLabel), body...))
-	if err != nil {
-		return SignedMessage{}, err
-	}
-	env[memberSignature] = base64.StdEncoding.EncodeToString(sig.Bytes())
+	// The envelope goes through a receiver's Parse before the key is used,
+	// with a placeholder as long as the signature, so nothing out of its
+	// limit is ever signed. 64 and 65 bytes have base64 of the same length.
+	env[memberSignature] = base64.StdEncoding.EncodeToString(make([]byte, 64))
 	data, err := canonical(env)
 	if err != nil {
 		return SignedMessage{}, err
 	}
-	// The envelope goes through the checks of a receiver, so a value out of
-	// its limit or a signer that signed other bytes never leaves the agent.
-	parsed, err := Parse(data, core.DefaultLimits())
+	parsed, err := parse(data, core.DefaultLimits())
 	if err != nil {
 		return SignedMessage{}, fmt.Errorf("%w: %s", ErrMessage, detail(err))
 	}
+	sig, err := s.signer.Sign(ctx, crypto.PurposeWireRequest, bytes.Clone(parsed.input))
+	if err != nil {
+		return SignedMessage{}, err
+	}
+	parsed.signature = base64.StdEncoding.EncodeToString(sig.Bytes())
 	if err := verifySignature(parsed, s.signer.Public()); err != nil {
 		return SignedMessage{}, fmt.Errorf("%w: the signer's signature does not verify", ErrMessage)
 	}
-	return SignedMessage{data: data, p: parsed}, nil
+	env[memberSignature] = parsed.signature
+	if data, err = canonical(env); err != nil {
+		return SignedMessage{}, err
+	}
+	return SignedMessage{s: &signed{data: data, p: parsed}}, nil
 }
 
 // canonical returns the JCS form of an envelope the sender builds.
