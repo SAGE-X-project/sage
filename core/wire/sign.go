@@ -21,6 +21,7 @@ package wire
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
@@ -31,6 +32,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/sage-x-project/sage/core"
+	"github.com/sage-x-project/sage/core/clock"
 	"github.com/sage-x-project/sage/core/crypto"
 	"github.com/sage-x-project/sage/core/did"
 	"github.com/sage-x-project/sage/core/internal/syntax"
@@ -60,10 +62,22 @@ type Message struct {
 
 // Params are the values that make one envelope unique. Created is sent in
 // whole seconds. Nonce is 16 to 64 characters of ALPHA, DIGIT, "-" and "_"
-// that the sender never uses again, for example a random UUID.
+// that the sender never uses again. NewParams makes both; setting them by
+// hand is for fixed values, such as those of a test vector.
 type Params struct {
 	Created time.Time
 	Nonce   string
+}
+
+// NewParams returns the parameters of one new message: the time of c and a
+// random nonce of at least 128 bits. Every message needs its own: a receiver
+// refuses a second one with the same nonce.
+func NewParams(c clock.Clock) (Params, error) {
+	now, err := clock.Read(c)
+	if err != nil {
+		return Params{}, fmt.Errorf("wire: no time for created: %w", err)
+	}
+	return Params{Created: now, Nonce: rand.Text()}, nil
 }
 
 // Signer signs envelopes as one agent. It signs only what has the form 08 §1

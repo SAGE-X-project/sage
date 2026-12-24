@@ -37,6 +37,7 @@ import (
 	"github.com/sage-x-project/sage/core/clock"
 	"github.com/sage-x-project/sage/core/crypto"
 	"github.com/sage-x-project/sage/core/did"
+	"github.com/sage-x-project/sage/core/internal/syntax"
 	"github.com/sage-x-project/sage/core/jcs"
 	"github.com/sage-x-project/sage/core/obs"
 	"github.com/sage-x-project/sage/core/replay"
@@ -830,6 +831,35 @@ func TestSignerSees(t *testing.T) {
 	overhead := len(sign(t, spy.Signer, aliceDID, Message{ID: "m", Recipient: m.Recipient}, Params{Created: t0(), Nonce: nonce1}).Bytes())
 	big := Message{ID: "m", Recipient: m.Recipient, Payload: make([]byte, (1<<20-overhead)/4*3)}
 	accepted(t, bob(t, record(t, spy.Signer, aliceDID, true)), sign(t, spy.Signer, aliceDID, big, Params{Created: t0(), Nonce: nonce1}).Bytes())
+}
+
+// TestNewParams: the parameters carry the clock's time and a nonce of the
+// 03 §5 syntax that no other call returns, and a receiver accepts messages
+// signed with them.
+func TestNewParams(t *testing.T) {
+	k := edKey(t, 1)
+	f := bob(t, record(t, k, aliceDID, true))
+	seen := map[string]bool{}
+	for i := range 1000 {
+		p, err := NewParams(f.clock)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !p.Created.Equal(t0()) || !syntax.Nonce(p.Nonce) || len(p.Nonce) < 26 || seen[p.Nonce] {
+			t.Fatalf("call %d: %+v", i, p)
+		}
+		seen[p.Nonce] = true
+		if i < 3 {
+			accepted(t, f, sign(t, k, aliceDID, message(t), p).Bytes())
+		}
+	}
+	noTime := errors.New("no time")
+	if p, err := NewParams(clock.Failing(noTime)); !errors.Is(err, noTime) || p != (Params{}) {
+		t.Fatalf("%+v, %v", p, err)
+	}
+	if _, err := NewParams(nil); err == nil {
+		t.Fatal("no clock")
+	}
 }
 
 // meddlingSigner changes the caller's metadata and its input while it signs.
