@@ -29,6 +29,7 @@ import (
 
 	"github.com/sage-x-project/sage/core"
 	"github.com/sage-x-project/sage/core/clock"
+	"github.com/sage-x-project/sage/core/internal/clocktest"
 )
 
 var start = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -534,5 +535,33 @@ func TestZeroClock(t *testing.T) {
 	r := httpRes(clock.NewFixed(time.Unix(1788609600, 0)), "did:sage:ethereum:0x1", "n-0123456789abcdef")
 	if err := s.Reserve(context.Background(), r); !errors.Is(err, clock.ErrNoTime) {
 		t.Fatal(err)
+	}
+}
+
+// TestHPKEEntrySurvivesClockSteps: an init nonce is kept for its 600 s
+// (E04-14) although the wall clock is set forward and back meanwhile.
+func TestHPKEEntrySurvivesClockSteps(t *testing.T) {
+	now := time.Now()
+	c := clock.NewFixed(now.Add(-time.Hour))
+	s, err := NewMemStore(c, Capacity{PerOwner: 8, PerScope: 8, Total: 8})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Set(now)
+	init := func(nonce string, ts time.Time) Reservation {
+		return Reservation{Scope: ScopeHPKEInit, Owner: "did:sage:ethereum:0x1", ID: "ctx", Nonce: nonce, Created: ts}
+	}
+	first := init("6f1d5f1e-3c0a-4a53-9a52-0d6f0f0a0b01", now)
+	if err := s.Reserve(context.Background(), first); err != nil {
+		t.Fatal(err)
+	}
+	jumped := clocktest.Shift(now.Add(5*time.Second), 11*time.Minute)
+	c.Set(jumped)
+	if err := s.Reserve(context.Background(), init("6f1d5f1e-3c0a-4a53-9a52-0d6f0f0a0b02", jumped)); err != nil {
+		t.Fatal(err)
+	}
+	c.Set(now.Add(10 * time.Second))
+	if err := s.Reserve(context.Background(), first); !errors.Is(err, ErrSeen) {
+		t.Fatalf("a replay 10 s after the original: %v", err)
 	}
 }

@@ -20,9 +20,12 @@ package clock
 
 import (
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/sage-x-project/sage/core/internal/clocktest"
 )
 
 func TestSystem(t *testing.T) {
@@ -83,7 +86,35 @@ func TestRead(t *testing.T) {
 	if _, err := Read(NewFixed(time.Time{})); !errors.Is(err, ErrNoTime) {
 		t.Fatal("zero time")
 	}
-	if _, err := Read(System()); err != nil {
+	got, err := Read(System())
+	if err != nil {
 		t.Fatal(err)
+	}
+	// String shows a monotonic reading as "m=". Without it, a clock that is
+	// set back would make old things look fresh.
+	if !strings.Contains(got.String(), " m=") {
+		t.Fatalf("Read dropped the monotonic reading: %s", got)
+	}
+}
+
+func TestElapsed(t *testing.T) {
+	then := time.Now()
+	now := then.Add(time.Minute)
+	for name, c := range map[string]struct {
+		now  time.Time
+		want time.Duration
+	}{
+		"awake":                {now, time.Minute},
+		"asleep for 72 h":      {clocktest.Shift(now, 72*time.Hour), 72*time.Hour + time.Minute},
+		"set back by 1 h":      {clocktest.Shift(now, -time.Hour), time.Minute},
+		"no monotonic reading": {now.Round(0), time.Minute},
+		"before":               {then.Add(-time.Minute), -time.Minute},
+	} {
+		if got := Elapsed(c.now, then); got != c.want {
+			t.Errorf("%s: %s, want %s", name, got, c.want)
+		}
+	}
+	if asleep := clocktest.Shift(now, 72*time.Hour); asleep.Sub(then) != time.Minute {
+		t.Fatalf("clocktest does not model a sleep: %s", asleep.Sub(then))
 	}
 }

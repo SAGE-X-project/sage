@@ -38,6 +38,9 @@ type Clock interface {
 
 // Read returns c.Now() and fails for a nil clock, a clock error and the zero
 // time, so every check that reads the time fails closed the same way.
+//
+// The result keeps its monotonic reading, if the clock gives one. Use
+// Elapsed, not Sub, to check how old something is.
 func Read(c Clock) (time.Time, error) {
 	if c == nil {
 		return time.Time{}, ErrNoTime
@@ -50,6 +53,17 @@ func Read(c Clock) (time.Time, error) {
 		return time.Time{}, ErrNoTime
 	}
 	return t, nil
+}
+
+// Elapsed returns how much time has passed from since to now, for a check
+// that something is not too old. It is the larger of two differences: the
+// monotonic one, which does not shrink when the wall clock is set back but
+// may not count the time the system was asleep, and the wall one, which
+// counts sleep. Time.Sub alone uses only the first when both times have a
+// monotonic reading, and would accept something hours too old after a laptop
+// or a virtual machine resumed.
+func Elapsed(now, since time.Time) time.Duration {
+	return max(now.Sub(since), now.Round(0).Sub(since.Round(0)))
 }
 
 // System returns the system clock.

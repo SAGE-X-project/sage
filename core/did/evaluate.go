@@ -159,7 +159,7 @@ func checkFresh(o Observation, p Policy) error {
 	switch {
 	case o.At.After(now):
 		return core.Reject(obs.ReasonResolutionStale, obs.Known("observation is dated in the future"))
-	case now.Sub(o.At) > p.Settings.Limits().MaxResolutionAge:
+	case clock.Elapsed(now, o.At) > p.Settings.Limits().MaxResolutionAge:
 		return core.Reject(obs.ReasonResolutionStale, obs.Known("observation is older than MaxResolutionAge"))
 	}
 	return nil

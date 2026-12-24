@@ -27,7 +27,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/sage-x-project/sage/core"
+	"github.com/sage-x-project/sage/core/clock"
 	"github.com/sage-x-project/sage/core/secret"
 	"github.com/sage-x-project/sage/core/session"
 	"github.com/sage-x-project/sage/core/vectors"
@@ -134,5 +134,5 @@ func newLocalFromHex(seedHex string) (*session.Session, error) {
 	if err != nil {
 		return nil, err
 	}
-	return session.NewLocal(secret.From(b), session.Label, core.DefaultLimits())
+	return session.NewLocal(secret.From(b), session.Label, session.DefaultConfig(clock.System()))
 }

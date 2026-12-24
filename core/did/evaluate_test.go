@@ -37,6 +37,7 @@ import (
 	"github.com/sage-x-project/sage/core"
 	"github.com/sage-x-project/sage/core/clock"
 	"github.com/sage-x-project/sage/core/crypto"
+	"github.com/sage-x-project/sage/core/internal/clocktest"
 	"github.com/sage-x-project/sage/core/obs"
 	"github.com/sage-x-project/sage/core/secret"
 )
@@ -530,5 +531,35 @@ func TestResolveAgent(t *testing.T) {
 	calls := r.calls
 	if _, err := ResolveAgent(ctx, r, wantDID(t), Policy{}); !errors.Is(err, ErrPolicy) || r.calls != calls {
 		t.Fatalf("%v, %d calls", err, r.calls-calls)
+	}
+}
+
+// TestFreshnessAcrossClockChanges: a resolution result stays too old when
+// the system was asleep, where Go's monotonic clock may stand still, and when
+// the wall clock was set back (E06-12).
+func TestFreshnessAcrossClockChanges(t *testing.T) {
+	k := newEvalKeys(t)
+	rec := activeRecord(t, entry(t, k.k1, evalDID, nil))
+	now := time.Now()
+	for name, c := range map[string]struct {
+		read  time.Time // when the registry was read
+		shift time.Duration
+		ok    bool
+	}{
+		"fresh":                             {now.Add(-time.Second), 0, true},
+		"20 min old":                        {now.Add(-20 * time.Minute), 0, false},
+		"read 1 s before a sleep of 1 h":    {now.Add(-time.Second), time.Hour, false},
+		"20 min old, clock set back 19 min": {now.Add(-20 * time.Minute), -19 * time.Minute, false},
+		"fresh, clock set back 1 min":       {now.Add(-time.Second), -time.Minute, true},
+	} {
+		p := policy(t)
+		p.Clock = clock.NewFixed(clocktest.Shift(now, c.shift))
+		_, err := Evaluate(context.Background(), wantDID(t), rec, Observation{At: c.read, Source: "test"}, p)
+		if c.ok != (err == nil) {
+			t.Errorf("%s: %v", name, err)
+		}
+		if err != nil {
+			wantRejection(t, err, obs.ReasonResolutionStale)
+		}
 	}
 }
