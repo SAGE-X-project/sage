@@ -27,6 +27,7 @@ import (
 	"testing"
 
 	"github.com/sage-x-project/sage/core"
+	"github.com/sage-x-project/sage/core/clock"
 	"github.com/sage-x-project/sage/core/internal/peercap"
 	"github.com/sage-x-project/sage/core/obs"
 	"github.com/sage-x-project/sage/core/secret"
@@ -75,13 +76,21 @@ func vecSeedSecret(t *testing.T) secret.Bytes {
 	return seed
 }
 
+// cfg is the default configuration with room for the tests that seal more
+// than 1000 records.
+func cfg() Config {
+	c := DefaultConfig(clock.System())
+	c.Lifetime.MaxMessages = 1 << 20
+	return c
+}
+
 func peers(t *testing.T, seed secret.Bytes) (initiator, responder *Session) {
 	t.Helper()
-	i, err := NewPeer(peercap.Grant(), seed, true, core.DefaultLimits())
+	i, err := NewPeer(peercap.Grant(), seed, true, cfg())
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := NewPeer(peercap.Grant(), seed, false, core.DefaultLimits())
+	r, err := NewPeer(peercap.Grant(), seed, false, cfg())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,7 +124,7 @@ func TestPublishedSeedAndID(t *testing.T) {
 // TestPublishedEncryptDecrypt: the shared-key records at seq 0 and seq 256
 // (generation 1, rekeyed with "single", E05-03) open with a local session.
 func TestPublishedEncryptDecrypt(t *testing.T) {
-	s, err := NewLocal(vecSeedSecret(t), Label, core.DefaultLimits())
+	s, err := NewLocal(vecSeedSecret(t), Label, cfg())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +156,7 @@ func TestPublishedDirectional(t *testing.T) {
 	// inbound (reflection, E05-04, H5).
 	_, err := i.Open(unhex(t, vecC2S), nil)
 	wantReason(t, err, obs.ReasonSignature)
-	l, err := NewLocal(vecSeedSecret(t), Label, core.DefaultLimits())
+	l, err := NewLocal(vecSeedSecret(t), Label, cfg())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -297,9 +306,7 @@ func TestSeqExhausted(t *testing.T) {
 	if _, err := i.Seal(nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := i.Seal(nil, nil); !errors.Is(err, ErrExhausted) {
-		t.Fatal(err)
-	}
+	ended(t, i, ErrExhausted)
 }
 
 func TestReplayWindow(t *testing.T) {
@@ -379,23 +386,23 @@ func TestDeriveSeedRefuses(t *testing.T) {
 
 func TestConstructorsRefuse(t *testing.T) {
 	seed := randomSeed(t)
-	if _, err := NewPeer(peercap.Token{}, seed, true, core.DefaultLimits()); !errors.Is(err, ErrCapability) {
+	if _, err := NewPeer(peercap.Token{}, seed, true, cfg()); !errors.Is(err, ErrCapability) {
 		t.Fatal(err)
 	}
 	for _, bad := range []secret.Bytes{{}, secret.From(make([]byte, 31)), secret.From(make([]byte, 33))} {
-		if _, err := NewPeer(peercap.Grant(), bad, true, core.DefaultLimits()); !errors.Is(err, ErrSeed) {
+		if _, err := NewPeer(peercap.Grant(), bad, true, cfg()); !errors.Is(err, ErrSeed) {
 			t.Fatal(err)
 		}
-		if _, err := NewLocal(bad, Label, core.DefaultLimits()); !errors.Is(err, ErrSeed) {
+		if _, err := NewLocal(bad, Label, cfg()); !errors.Is(err, ErrSeed) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := NewLocal(seed, Label, core.Limits{}); !errors.Is(err, ErrLimits) {
+	if _, err := NewLocal(seed, Label, Config{Clock: clock.System(), Lifetime: DefaultLifetime()}); !errors.Is(err, ErrConfig) {
 		t.Fatal(err)
 	}
 	// The session keeps its own copy: destroying the caller's seed does not
 	// affect it.
-	l, err := NewLocal(seed, Label, core.DefaultLimits())
+	l, err := NewLocal(seed, Label, cfg())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -411,7 +418,7 @@ func TestConstructorsRefuse(t *testing.T) {
 
 // TestLocalRekey: a local session rotates with "single" across seq 256.
 func TestLocalRekey(t *testing.T) {
-	l, err := NewLocal(randomSeed(t), Label, core.DefaultLimits())
+	l, err := NewLocal(randomSeed(t), Label, cfg())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -469,10 +476,11 @@ func FuzzOpen(f *testing.F) {
 	f.Add(make([]byte, 36), []byte(nil))
 	f.Add([]byte{0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff}, []byte("a"))
 	f.Fuzz(func(t *testing.T, rec, a []byte) {
-		r, err := NewPeer(peercap.Grant(), seed, false, core.DefaultLimits())
+		r, err := NewPeer(peercap.Grant(), seed, false, cfg())
 		if err != nil {
 			t.Fatal(err)
 		}
+		defer r.Close()
 		if _, err := r.Open(rec, a); err != nil {
 			var rej *core.Rejection
 			if !errors.As(err, &rej) {
@@ -539,7 +547,7 @@ func TestLocalLabel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	l, err := NewLocal(seed, "my-local-label", core.DefaultLimits())
+	l, err := NewLocal(seed, "my-local-label", cfg())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -547,7 +555,7 @@ func TestLocalLabel(t *testing.T) {
 		t.Fatalf("%s != %s", l.ID(), sid)
 	}
 	for _, label := range []string{"", "sage/hpke v1", "a2a/handshake v1"} {
-		_, err := NewLocal(seed, label, core.DefaultLimits())
+		_, err := NewLocal(seed, label, cfg())
 		wantReason(t, err, obs.ReasonParameters)
 	}
 }

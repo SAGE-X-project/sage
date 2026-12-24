@@ -29,7 +29,7 @@ import (
 
 	"golang.org/x/crypto/chacha20poly1305"
 
-	"github.com/sage-x-project/sage/core"
+	"github.com/sage-x-project/sage/core/clock"
 	"github.com/sage-x-project/sage/core/internal/peercap"
 	"github.com/sage-x-project/sage/core/obs"
 	"github.com/sage-x-project/sage/core/secret"
@@ -67,7 +67,7 @@ func newPeer(seed secret.Bytes, initiator bool) (*session.Session, error) {
 	if !known {
 		return nil, errors.New("the vector checks create peer sessions only for the published seeds")
 	}
-	return session.NewPeer(peercap.Grant(), seed, initiator, core.DefaultLimits())
+	return session.NewPeer(peercap.Grant(), seed, initiator, session.DefaultConfig(clock.System()))
 }
 
 // Session returns the session suite: the three published vectors and the
@@ -278,6 +278,7 @@ func openInput(in map[string]any) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	defer s.Close()
 	aad := ""
 	if v, ok := in["aad"]; ok {
 		if aad, ok = v.(string); !ok {
@@ -363,10 +364,11 @@ func produceEncryptDecrypt(in map[string]any) (map[string]any, error) {
 		return nil, err
 	}
 	plaintext, _ := in["plaintext"].(string)
-	s, err := session.NewLocal(seed, session.Label, core.DefaultLimits())
+	s, err := session.NewLocal(seed, session.Label, session.DefaultConfig(clock.System()))
 	if err != nil {
 		return nil, err
 	}
+	defer s.Close()
 	var seq0, seq256 []byte
 	for i := 0; i <= session.RekeyInterval; i++ {
 		rec, err := s.Seal([]byte(plaintext), nil)
@@ -395,10 +397,11 @@ func verifyEncryptDecrypt(in, out map[string]any) error {
 		return errors.New("rekey_interval must be 256 (E05-06)")
 	}
 	plaintext, _ := in["plaintext"].(string)
-	s, err := session.NewLocal(seed, session.Label, core.DefaultLimits())
+	s, err := session.NewLocal(seed, session.Label, session.DefaultConfig(clock.System()))
 	if err != nil {
 		return err
 	}
+	defer s.Close()
 	seq0, err := hexField(out, "seq0")
 	if err != nil {
 		return err
@@ -429,6 +432,7 @@ func produceDirectional(in map[string]any) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	defer s.Close()
 	c2s, err := s.Seal([]byte(plaintext), nil)
 	if err != nil {
 		return nil, err
@@ -454,6 +458,7 @@ func verifyDirectional(in, out map[string]any) error {
 	if err != nil {
 		return err
 	}
+	defer r.Close()
 	aad, _ := out["aad"].(string)
 	for _, f := range []struct {
 		name, aad string
@@ -490,6 +495,7 @@ func produceHandshakeSeed(in map[string]any) (map[string]any, error) {
 		if err != nil {
 			return nil, err
 		}
+		defer s.Close()
 		if s.ID() != string(b.sid) {
 			return nil, errors.New("session id differs from the key schedule")
 		}

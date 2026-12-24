@@ -20,6 +20,7 @@ package clock
 
 import (
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -83,7 +84,13 @@ func TestRead(t *testing.T) {
 	if _, err := Read(NewFixed(time.Time{})); !errors.Is(err, ErrNoTime) {
 		t.Fatal("zero time")
 	}
-	if _, err := Read(System()); err != nil {
+	got, err := Read(System())
+	if err != nil {
 		t.Fatal(err)
+	}
+	// String shows a monotonic reading as "m=". Without one, a check counts
+	// the time the system was asleep.
+	if raw, _ := System().Now(); !strings.Contains(raw.String(), " m=") || strings.Contains(got.String(), " m=") {
+		t.Fatalf("clock %s, Read %s", raw, got)
 	}
 }

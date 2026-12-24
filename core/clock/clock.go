@@ -38,6 +38,11 @@ type Clock interface {
 
 // Read returns c.Now() and fails for a nil clock, a clock error and the zero
 // time, so every check that reads the time fails closed the same way.
+//
+// The result has no monotonic clock reading, so the time between two reads
+// is wall-clock time. With monotonic readings Go would not count the time
+// the system was asleep, and a freshness or lifetime check would accept
+// something hours too old after a laptop or a virtual machine resumed.
 func Read(c Clock) (time.Time, error) {
 	if c == nil {
 		return time.Time{}, ErrNoTime
@@ -49,7 +54,7 @@ func Read(c Clock) (time.Time, error) {
 	if t.IsZero() {
 		return time.Time{}, ErrNoTime
 	}
-	return t, nil
+	return t.Round(0), nil
 }
 
 // System returns the system clock.

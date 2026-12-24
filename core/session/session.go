@@ -27,6 +27,12 @@
 // peercap; D37). NewLocal makes a single-party session with the shared
 // keys, which must never be used between peers. No message of
 // 0.9.0-draft.1.1 carries records (E08-15).
+//
+// Every session has a Lifetime. When it ends, by Close, age, idle time or
+// message count, its seed and keys are erased, also when nobody calls the
+// session again. The cipher.AEAD of a call keeps its own copy of the record
+// key until the garbage collector reuses the memory; the core cannot
+// overwrite that copy.
 package session
 
 import (
@@ -40,10 +46,12 @@ import (
 	"io"
 	"math"
 	"sync"
+	"time"
 
 	"golang.org/x/crypto/chacha20poly1305"
 
 	"github.com/sage-x-project/sage/core"
+	"github.com/sage-x-project/sage/core/clock"
 	"github.com/sage-x-project/sage/core/internal/peercap"
 	"github.com/sage-x-project/sage/core/obs"
 	"github.com/sage-x-project/sage/core/secret"
@@ -83,17 +91,14 @@ const (
 // Inbound records are rejected with a *core.Rejection instead.
 var ErrSeed = errors.New("session: the seed must be 32 bytes")
 
-// ErrLimits is returned for limits outside the spec ranges.
-var ErrLimits = errors.New("session: invalid limits")
-
 // ErrAAD is returned by Seal for caller AAD over the limit.
 var ErrAAD = errors.New("session: AAD exceeds its limit")
 
 // ErrPlaintext is returned by Seal for a record that would exceed the limit.
 var ErrPlaintext = errors.New("session: plaintext exceeds the record limit")
 
-// ErrExhausted is returned by Seal when seq would reach 2^64 - 1: the
-// session must end (E05-09).
+// ErrExhausted is returned once seq would reach 2^64 - 1: the session has
+// ended (E05-09).
 var ErrExhausted = errors.New("session: sequence numbers exhausted")
 
 // ErrRandom is returned by Seal when the nonce cannot be drawn.
@@ -124,17 +129,28 @@ type Session struct{ st *state }
 // state is a session's keys, counters and window. A Session holds it by
 // pointer, so a copied Session value shares one state (one seq counter, one
 // window) and never duplicates the keys.
+//
+// mu guards the state and every use of the keys, so a session never ends in
+// the middle of a Seal or Open.
 type state struct {
-	mu     sync.Mutex
-	seed   secret.Bytes
-	sid    string
-	lim    core.Limits
-	out    direction
-	in     direction
-	outKey [32]byte
-	inKey  [32]byte
-	next   uint64 // seq of the next sealed record
-	window replayWindow
+	sid string
+	cfg Config
+	out direction
+	in  direction
+
+	mu          sync.Mutex
+	seed        secret.Bytes
+	outKey      secret.Bytes // secret.Bytes, so that fmt never prints a key
+	inKey       secret.Bytes
+	next        uint64 // seq of the next sealed record
+	window      replayWindow
+	unconfirmed bool // responder side, before the first inbound record (04 §6)
+
+	created, used time.Time // by cfg.Clock
+	born, touched time.Time // by the process, for the timer
+	messages      uint64
+	timer         *time.Timer
+	ended         error // why the session has ended, nil while it is live
 }
 
 // SessionID returns sid = base64url-raw(SHA-256(label || seed)[0:16]).
@@ -151,7 +167,11 @@ func SessionID(label string, seed []byte) string {
 // the capability of core/internal/peercap, which only the core's handshake
 // (and its vector checks) can obtain; a host cannot create a peer session
 // from a seed of its own.
-func NewPeer(c peercap.Token, seed secret.Bytes, initiator bool, lim core.Limits) (*Session, error) {
+//
+// The responder's session is unconfirmed until it opens a record of the
+// initiator, which proves that the initiator holds the keys; Seal refuses
+// before that (04 §6, E04-13).
+func NewPeer(c peercap.Token, seed secret.Bytes, initiator bool, cfg Config) (*Session, error) {
 	if !c.Granted() {
 		return nil, ErrCapability
 	}
@@ -159,7 +179,7 @@ func NewPeer(c peercap.Token, seed secret.Bytes, initiator bool, lim core.Limits
 	if initiator {
 		out, in = dirC2S, dirS2C
 	}
-	return newSession(seed, Label, out, in, lim)
+	return newSession(seed, Label, out, in, cfg)
 }
 
 // NewLocal returns a single-party session for the 32-byte seed and the
@@ -167,29 +187,35 @@ func NewPeer(c peercap.Token, seed secret.Bytes, initiator bool, lim core.Limits
 // || seed)[0:16]) as in 05 §1.2, the shared keys of 05 §2 in both
 // directions, rekeyed with "single" (E05-03). It is never used between
 // peers (E05-04). The label is checked as DeriveSeed checks it.
-func NewLocal(seed secret.Bytes, label string, lim core.Limits) (*Session, error) {
+func NewLocal(seed secret.Bytes, label string, cfg Config) (*Session, error) {
 	if err := checkLabel(label); err != nil {
 		return nil, err
 	}
-	return newSession(seed, label, dirSingle, dirSingle, lim)
+	return newSession(seed, label, dirSingle, dirSingle, cfg)
 }
 
-func newSession(seed secret.Bytes, label string, out, in direction, lim core.Limits) (*Session, error) {
-	st, err := newState(seed, label, out, in, lim)
+func newSession(seed secret.Bytes, label string, out, in direction, cfg Config) (*Session, error) {
+	if err := cfg.validate(); err != nil {
+		return nil, err
+	}
+	// The clock is read before any key exists, so a failure leaves none.
+	now, err := clock.Read(cfg.Clock)
+	if err != nil {
+		return nil, errors.Join(ErrConfig, err)
+	}
+	st, err := newState(seed, label, out, in, cfg)
 	if err != nil {
 		return nil, err
 	}
+	st.start(now)
 	return &Session{st: st}, nil
 }
 
-func newState(seed secret.Bytes, label string, out, in direction, lim core.Limits) (*state, error) {
-	if err := lim.Validate(); err != nil {
-		return nil, errors.Join(ErrLimits, err)
-	}
+func newState(seed secret.Bytes, label string, out, in direction, cfg Config) (*state, error) {
 	if seed.Len() != 32 {
 		return nil, ErrSeed
 	}
-	s := &state{lim: lim, out: out, in: in}
+	s := &state{cfg: cfg, out: out, in: in, unconfirmed: out == dirS2C}
 	err := seed.Use(func(b []byte) error {
 		s.seed = secret.From(b)
 		s.sid = SessionID(label, b)
@@ -198,8 +224,7 @@ func newState(seed secret.Bytes, label string, out, in direction, lim core.Limit
 			if err != nil {
 				return err
 			}
-			copy(s.outKey[:], k[:32])
-			copy(s.inKey[:], k[:32])
+			s.outKey, s.inKey = secret.From(k[:32]), secret.From(k[:32])
 			clear(k)
 			return nil
 		}
@@ -209,16 +234,15 @@ func newState(seed secret.Bytes, label string, out, in direction, lim core.Limit
 		}
 		c2s, s2c := k[0:32], k[64:96] // the signing keys are not used (E05-05)
 		if out == dirC2S {
-			copy(s.outKey[:], c2s)
-			copy(s.inKey[:], s2c)
+			s.outKey, s.inKey = secret.From(c2s), secret.From(s2c)
 		} else {
-			copy(s.outKey[:], s2c)
-			copy(s.inKey[:], c2s)
+			s.outKey, s.inKey = secret.From(s2c), secret.From(c2s)
 		}
 		clear(k)
 		return nil
 	})
 	if err != nil {
+		s.seed.Destroy()
 		return nil, err
 	}
 	return s, nil
@@ -243,10 +267,15 @@ func expand(seed []byte, sid, info string, n int) ([]byte, error) {
 // else the key derived with info "sage-session-rekey-v1" || dir ||
 // be64(g), g = seq / R (05 §5). It is derived on demand, so records across
 // a generation boundary open in any order.
-func (s *state) key(dir direction, base *[32]byte, seq uint64) ([]byte, error) {
+func (s *state) key(dir direction, base secret.Bytes, seq uint64) ([]byte, error) {
 	g := seq / RekeyInterval
 	if g == 0 {
-		return append([]byte(nil), base[:]...), nil
+		var k []byte
+		err := base.Use(func(b []byte) error {
+			k = append(k, b...)
+			return nil
+		})
+		return k, err
 	}
 	info := make([]byte, 0, len(infoRekey)+len(dir)+8)
 	info = append(append(info, infoRekey...), dir...)
@@ -262,7 +291,9 @@ func (s *state) key(dir direction, base *[32]byte, seq uint64) ([]byte, error) {
 
 // Seal encrypts plaintext as the next record of the outbound direction:
 // be64(seq) || nonce || ChaCha20-Poly1305(key, nonce, plaintext,
-// be64(seq) || aad), with a random nonce (05 §3).
+// be64(seq) || aad), with a random nonce (05 §3). It fails once the session
+// has ended (ErrClosed, ErrExpired, ErrExhausted) and on the responder's
+// side before the session is confirmed (ErrUnconfirmed).
 func (s *Session) Seal(plaintext, aad []byte) ([]byte, error) {
 	if s == nil || s.st == nil {
 		return nil, ErrNoSession
@@ -271,19 +302,22 @@ func (s *Session) Seal(plaintext, aad []byte) ([]byte, error) {
 }
 
 func (s *state) seal(plaintext, aad []byte) ([]byte, error) {
-	if len(aad) > s.lim.MaxAADBytes {
-		return nil, ErrAAD
-	}
-	if int64(len(plaintext))+MinRecordBytes > s.lim.MaxRecordBytes {
-		return nil, ErrPlaintext
-	}
+	now, clockErr := clock.Read(s.cfg.Clock) // outside mu: a slow clock must not hold up Close or the timer
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.next == lastSeq {
-		return nil, ErrExhausted
+	if err := s.live(now, clockErr); err != nil {
+		return nil, err
+	}
+	switch {
+	case s.unconfirmed:
+		return nil, ErrUnconfirmed
+	case len(aad) > s.cfg.Limits.MaxAADBytes:
+		return nil, ErrAAD
+	case int64(len(plaintext))+MinRecordBytes > s.cfg.Limits.MaxRecordBytes:
+		return nil, ErrPlaintext
 	}
 	seq := s.next
-	key, err := s.key(s.out, &s.outKey, seq)
+	key, err := s.key(s.out, s.outKey, seq)
 	if err != nil {
 		return nil, err
 	}
@@ -299,6 +333,10 @@ func (s *state) seal(plaintext, aad []byte) ([]byte, error) {
 	}
 	out = aead.Seal(out, out[seqSize:headerSize], plaintext, recordAAD(out[:seqSize], aad))
 	s.next++
+	if s.next == lastSeq {
+		s.end(ErrExhausted)
+	}
+	s.count(now)
 	return out, nil
 }
 
@@ -307,18 +345,33 @@ func (s *state) seal(plaintext, aad []byte) ([]byte, error) {
 // MaxRecordBytes or AAD over MaxAADBytes (E05-08), seq = 2^64 - 1 (E05-09),
 // a seq the replay window holds as stale or already seen (E05-11), and a
 // record that does not open; the window moves only after the AEAD opens.
+// Those are *core.Rejection values, as is a clock that fails.
+//
+// Once the session has ended, errors.Is reports ErrClosed, ErrExpired or
+// ErrExhausted. Every error of Open is a core.ErrAuthentication and prints
+// only its generic text, so a host that echoes it to the peer does not
+// reveal the state of the session (00 §7.5).
 func (s *Session) Open(record, aad []byte) ([]byte, error) {
 	if s == nil || s.st == nil {
-		return nil, ErrNoSession
+		return nil, refusal{ErrNoSession}
 	}
 	return s.st.open(record, aad)
 }
 
 func (s *state) open(record, aad []byte) ([]byte, error) {
+	now, clockErr := clock.Read(s.cfg.Clock) // outside mu, as in seal
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.live(now, clockErr); err != nil {
+		if clockErr != nil && s.ended == nil {
+			return nil, reject(obs.ReasonClock, "the clock failed")
+		}
+		return nil, refusal{err}
+	}
 	switch {
-	case int64(len(record)) > s.lim.MaxRecordBytes:
+	case int64(len(record)) > s.cfg.Limits.MaxRecordBytes:
 		return nil, reject(obs.ReasonTooLarge, "record exceeds its limit")
-	case len(aad) > s.lim.MaxAADBytes:
+	case len(aad) > s.cfg.Limits.MaxAADBytes:
 		return nil, reject(obs.ReasonTooLarge, "AAD exceeds its limit")
 	case len(record) < MinRecordBytes:
 		return nil, reject(obs.ReasonMalformed, "record shorter than 36 bytes")
@@ -327,12 +380,10 @@ func (s *state) open(record, aad []byte) ([]byte, error) {
 	if seq == lastSeq {
 		return nil, reject(obs.ReasonMalformed, "seq 2^64 - 1")
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	if err := s.window.check(seq); err != nil {
 		return nil, err
 	}
-	key, err := s.key(s.in, &s.inKey, seq)
+	key, err := s.key(s.in, s.inKey, seq)
 	if err != nil {
 		return nil, err
 	}
@@ -346,8 +397,17 @@ func (s *state) open(record, aad []byte) ([]byte, error) {
 		return nil, reject(obs.ReasonSignature, "record does not open")
 	}
 	s.window.mark(seq)
+	s.unconfirmed = false
+	s.count(now)
 	return plaintext, nil
 }
+
+// refusal is an inbound failure that no reason of obs describes: the session
+// has ended. It prints the generic text and unwraps to its cause.
+type refusal struct{ cause error }
+
+func (refusal) Error() string     { return core.AuthenticationFailedText }
+func (r refusal) Unwrap() []error { return []error{core.ErrAuthentication, r.cause} }
 
 func openRecord(aead cipher.AEAD, record, aad []byte) ([]byte, error) {
 	return aead.Open(nil, record[seqSize:headerSize], record[headerSize:], recordAAD(record[:seqSize], aad))
