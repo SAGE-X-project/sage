@@ -27,8 +27,6 @@
 package wire
 
 import (
-	"fmt"
-	"io"
 	"time"
 
 	"github.com/sage-x-project/sage/core"
@@ -70,11 +68,14 @@ const (
 // Parsed is a WireMessage whose size and syntax are correct. Nothing in it
 // is verified: anyone can have written it. It has no accessor for the
 // payload, which only a VerifiedMessage gives (E08-04).
-type Parsed struct{ e *envelope }
+type Parsed struct{ e **envelope }
 
-// envelope is the content of a WireMessage. The exported types hold it
-// behind a pointer, so that fmt does not reach it either when a host prints
-// a struct of its own that has one of them in an unexported field.
+// envelope is the content of a WireMessage. The payload and the metadata, a
+// cookie among them, must not reach a log (00 §7.6), so the exported types
+// hold their content behind two pointers, as secret.Bytes does. fmt then
+// prints an address, with every verb (for one such as %s it follows the first
+// pointer) and also when a host prints a struct that has one of them in an
+// unexported field, where a Format method would not be called.
 type envelope struct {
 	input     []byte // RequestLabel || JCS(envelope without signature)
 	signature string // canonical base64
@@ -86,10 +87,6 @@ type envelope struct {
 	nonce, role           string
 	metadata              map[string]string
 }
-
-// Format prints no content, with any verb: the payload and the metadata, a
-// cookie among them, must not reach a log (00 §7.6).
-func (Parsed) Format(f fmt.State, _ rune) { _, _ = io.WriteString(f, "wire.Parsed(unverified)") }
 
 // ID returns the message id. It is unverified.
 func (p Parsed) ID() string { return p.get().id }
@@ -115,7 +112,7 @@ func (p Parsed) get() envelope {
 	if p.e == nil {
 		return envelope{}
 	}
-	return *p.e
+	return **p.e
 }
 
 // Parse checks the size and the syntax of a WireMessage (08 §1, the first
@@ -128,7 +125,7 @@ func Parse(data []byte, lim core.Limits) (Parsed, error) {
 	if err != nil {
 		return Parsed{}, err
 	}
-	return Parsed{e: e}, nil
+	return Parsed{e: &e}, nil
 }
 
 func parse(data []byte, lim core.Limits) (*envelope, error) {

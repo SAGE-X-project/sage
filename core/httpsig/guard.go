@@ -125,8 +125,9 @@ func checkTime(p Parsed, now time.Time, lim core.Limits) error {
 // before, or a signature dated before the store was restored plus
 // MaxClockSkew, is rejected with ReasonReplay; a full store with
 // ReasonReplayFull. Any other error, such as a cancelled context or
-// replay.ErrWindows for a store that serves other limits, is returned as it
-// is and must also be treated as a failure.
+// replay.ErrWindows for a store that serves other limits, must also be
+// treated as a failure. It has the generic text of a rejection; the host
+// finds the cause with errors.Is and errors.As.
 func (g *Guard) Reserve(ctx context.Context, s Signed) error {
 	if !g.ok() {
 		return ErrGuard

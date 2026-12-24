@@ -748,13 +748,15 @@ func TestPrintsNoContent(t *testing.T) {
 	vm := accepted(t, bob(t, record(t, k, aliceDID, true)), sm.Bytes())
 	var out strings.Builder
 	text, js := slog.New(slog.NewTextHandler(&out, nil)), slog.New(slog.NewJSONHandler(&out, nil))
-	// A host's own struct with unexported fields: fmt cannot call Format there.
+	// A host's own struct with unexported fields.
 	type host struct {
 		p  Parsed
 		sm SignedMessage
 		vm VerifiedMessage
 	}
-	fmt.Fprintf(&out, "%v %+v %#v\n", host{p, sm, vm}, host{p, sm, vm}, &host{p, sm, vm})
+	for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%q", "%x", "%X", "%d", "%t", "%c"} {
+		fmt.Fprintf(&out, verb+"\n"+verb+"\n", host{p, sm, vm}, &host{p, sm, vm})
+	}
 	text.Info("m", "v", host{p, sm, vm})
 	for _, v := range []any{p, &p, sm, &sm, vm, &vm, []any{p, sm, vm}, struct{ P Parsed }{p}} {
 		for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%q", "%x", "%d"} {
@@ -820,7 +822,7 @@ func TestSignerSees(t *testing.T) {
 	}
 	// The envelope is exactly what a receiver parses.
 	p, err := Parse(sm.Bytes(), core.DefaultLimits())
-	if err != nil || !bytes.Equal(p.e.input, sm.s.p.input) || p.e.signature != sm.s.p.signature {
+	if err != nil || !bytes.Equal(p.get().input, sm.get().p.input) || p.get().signature != sm.get().p.signature {
 		t.Fatalf("the envelope parses differently: %v", err)
 	}
 	accepted(t, bob(t, record(t, spy.Signer, aliceDID, true)), sm.Bytes())
@@ -828,6 +830,32 @@ func TestSignerSees(t *testing.T) {
 	overhead := len(sign(t, spy.Signer, aliceDID, Message{ID: "m", Recipient: m.Recipient}, Params{Created: t0(), Nonce: nonce1}).Bytes())
 	big := Message{ID: "m", Recipient: m.Recipient, Payload: make([]byte, (1<<20-overhead)/4*3)}
 	accepted(t, bob(t, record(t, spy.Signer, aliceDID, true)), sign(t, spy.Signer, aliceDID, big, Params{Created: t0(), Nonce: nonce1}).Bytes())
+}
+
+// meddlingSigner changes the caller's metadata and its input while it signs.
+type meddlingSigner struct {
+	crypto.Signer
+	metadata map[string]string
+}
+
+func (s meddlingSigner) Sign(ctx context.Context, p crypto.Purpose, in []byte) (crypto.Signature, error) {
+	sig, err := s.Signer.Sign(ctx, p, in)
+	s.metadata["a"], s.metadata["b c"] = "changed", "added"
+	clear(in)
+	return sig, err
+}
+
+// TestSentIsWhatWasSigned: what the host changes while its key signs does
+// not get into the envelope.
+func TestSentIsWhatWasSigned(t *testing.T) {
+	k := edKey(t, 1)
+	m := message(t)
+	m.Metadata = map[string]string{"a": "signed"}
+	sm := sign(t, meddlingSigner{k, m.Metadata}, aliceDID, m, Params{Created: t0(), Nonce: nonce1})
+	vm := accepted(t, bob(t, record(t, k, aliceDID, true)), sm.Bytes())
+	if got := vm.Metadata(); len(got) != 1 || got["a"] != "signed" || vm.Provenance().Digest() != sm.Digest() {
+		t.Fatalf("metadata %v", got)
+	}
 }
 
 // lyingSigner has the key of its embedded signer but signs other bytes.
@@ -982,7 +1010,7 @@ func FuzzParse(f *testing.F) {
 			}
 			return
 		}
-		body, ok := bytes.CutPrefix(p.e.input, []byte(RequestLabel))
+		body, ok := bytes.CutPrefix(p.get().input, []byte(RequestLabel))
 		if !ok {
 			t.Fatal("the signing input does not start with the label")
 		}
@@ -991,13 +1019,13 @@ func FuzzParse(f *testing.F) {
 		} else if _, has := v.Get("signature"); has {
 			t.Fatal("the signing input holds the signature")
 		}
-		if _, err := base64.StdEncoding.Strict().DecodeString(p.e.payload); err != nil {
+		if _, err := base64.StdEncoding.Strict().DecodeString(p.get().payload); err != nil {
 			t.Fatalf("payload: %v", err)
 		}
 		// The canonical text with the signature put back is the same message.
-		again := append([]byte(`{"signature":"`+p.e.signature+`",`), body[1:]...)
+		again := append([]byte(`{"signature":"`+p.get().signature+`",`), body[1:]...)
 		q, err := Parse(again, lim)
-		if err != nil || !bytes.Equal(q.e.input, p.e.input) || q.e.signature != p.e.signature {
+		if err != nil || !bytes.Equal(q.get().input, p.get().input) || q.get().signature != p.get().signature {
 			t.Fatalf("the canonical form parses differently: %v", err)
 		}
 	})

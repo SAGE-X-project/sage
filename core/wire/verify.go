@@ -22,8 +22,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
-	"fmt"
-	"io"
 	"maps"
 	"time"
 
@@ -55,7 +53,8 @@ type Provenance = seal.Provenance
 // the peer sends the same answer for every failure (08 §2). A failure of the
 // replay store (a cancelled context, a store that serves other limits or
 // cannot be reached) is reported the same way: it has the same Error text and
-// wraps core.ErrAuthentication, but it is not a *core.Rejection.
+// wraps core.ErrAuthentication, but it is not a *core.Rejection. The host
+// finds the cause with errors.Is and errors.As.
 type Verifier struct {
 	clock    clock.Clock
 	settings core.Settings
@@ -83,7 +82,7 @@ func NewVerifier(c clock.Clock, s core.Settings, store replay.Store, r did.KeyRe
 //
 // The payload, the metadata and the role are what the sender says. The
 // signature proves who said it, not that it is true or safe to act on.
-type VerifiedMessage struct{ v *verified }
+type VerifiedMessage struct{ v **verified }
 
 type verified struct {
 	p          *envelope
@@ -101,7 +100,7 @@ func (v *Verifier) VerifyMessage(ctx context.Context, data []byte) (VerifiedMess
 		v.trace(ctx, p, err)
 		return VerifiedMessage{}, err
 	}
-	return VerifiedMessage{v: m}, nil
+	return VerifiedMessage{v: &m}, nil
 }
 
 func (v *Verifier) verify(ctx context.Context, data []byte) (*verified, *envelope, error) {
@@ -189,9 +188,6 @@ func (v *Verifier) trace(ctx context.Context, p *envelope, err error) {
 	v.settings.Trace(ctx, e)
 }
 
-// Format prints no content, with any verb (00 §7.6).
-func (VerifiedMessage) Format(f fmt.State, _ rune) { _, _ = io.WriteString(f, "wire.VerifiedMessage") }
-
 // Valid reports whether m was made by VerifyMessage.
 func (m VerifiedMessage) Valid() bool { return m.v != nil }
 
@@ -222,5 +218,5 @@ func (m VerifiedMessage) get() verified {
 	if m.v == nil {
 		return verified{p: &envelope{}}
 	}
-	return *m.v
+	return **m.v
 }

@@ -69,7 +69,8 @@ type Expect struct {
 // E03-17) and may log the reason locally. A failure of the replay store
 // (a cancelled context, a store that serves other limits or cannot be
 // reached) has the same Error text and wraps core.ErrAuthentication, but is
-// not a *core.Rejection; it must be treated as a failure too.
+// not a *core.Rejection; it must be treated as a failure too. The host finds
+// the cause with errors.Is and errors.As.
 type Verifier struct {
 	guard    *Guard
 	resolver did.KeyResolver

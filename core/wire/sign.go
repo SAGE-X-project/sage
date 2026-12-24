@@ -26,7 +26,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
+	"maps"
 	"time"
 	"unicode/utf8"
 
@@ -88,15 +88,12 @@ func NewSigner(d did.DID, s crypto.Signer) (*Signer, error) {
 
 // SignedMessage is an envelope that is ready to send. Nothing can be added
 // to it.
-type SignedMessage struct{ s *signed }
+type SignedMessage struct{ s **signed }
 
 type signed struct {
 	data []byte
 	p    *envelope
 }
-
-// Format prints no content, with any verb (00 §7.6).
-func (SignedMessage) Format(f fmt.State, _ rune) { _, _ = io.WriteString(f, "wire.SignedMessage") }
 
 // Bytes returns the JSON text of the envelope, in canonical form.
 func (m SignedMessage) Bytes() []byte { return bytes.Clone(m.get().data) }
@@ -115,7 +112,7 @@ func (m SignedMessage) get() signed {
 	if m.s == nil {
 		return signed{p: &envelope{}}
 	}
-	return *m.s
+	return **m.s
 }
 
 // SignMessage builds the envelope of m and signs it: the DIDs in canonical
@@ -148,13 +145,15 @@ func (s *Signer) SignMessage(ctx context.Context, m Message, p Params) (SignedMe
 			env[name] = v
 		}
 	}
-	if len(m.Metadata) > 0 {
-		for _, v := range m.Metadata {
+	// A copy: the envelope is written before and after the signer runs, and
+	// the host may change its map meanwhile.
+	if meta := maps.Clone(m.Metadata); len(meta) > 0 {
+		for _, v := range meta {
 			if !utf8.ValidString(v) { // json.Marshal would replace the bytes
 				return SignedMessage{}, fmt.Errorf("%w: metadata value is not UTF-8", ErrMessage)
 			}
 		}
-		env[memberMetadata] = m.Metadata
+		env[memberMetadata] = meta
 	}
 	// The envelope goes through a receiver's Parse before the key is used,
 	// with a placeholder as long as the signature, so nothing out of its
@@ -180,7 +179,8 @@ func (s *Signer) SignMessage(ctx context.Context, m Message, p Params) (SignedMe
 	if data, err = canonical(env); err != nil {
 		return SignedMessage{}, err
 	}
-	return SignedMessage{s: &signed{data: data, p: parsed}}, nil
+	out := &signed{data: data, p: parsed}
+	return SignedMessage{s: &out}, nil
 }
 
 // canonical returns the JCS form of an envelope the sender builds.
