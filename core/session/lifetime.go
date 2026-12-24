@@ -149,9 +149,12 @@ func (s *state) onTimer() {
 }
 
 // left returns the time the session still has at now, for one clock's times
-// of its creation and last use.
+// of its creation and last use. A now before one of them, as a concurrent
+// call or a clock that was set back gives, counts as no time passed: a
+// negative difference would overflow with a very long IdleTimeout.
 func (s *state) left(now, created, used time.Time) time.Duration {
-	return min(s.cfg.Lifetime.MaxAge-clock.Elapsed(now, created), s.cfg.Lifetime.IdleTimeout-clock.Elapsed(now, used))
+	age, idle := max(0, clock.Elapsed(now, created)), max(0, clock.Elapsed(now, used))
+	return min(s.cfg.Lifetime.MaxAge-age, s.cfg.Lifetime.IdleTimeout-idle)
 }
 
 // live returns why a Seal or Open at now is refused, or nil. It ends a

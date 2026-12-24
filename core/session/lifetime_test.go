@@ -23,6 +23,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"math"
 	"runtime"
 	"slices"
 	"strings"
@@ -402,6 +403,25 @@ func TestClockSetBack(t *testing.T) {
 	seal(t, i)
 	c.Set(t0.Add(DefaultIdleTimeout))
 	seal(t, i)
+}
+
+// TestHugeIdleTimeout: an idle timeout as long as a Duration can be does not
+// end the session when a call reads the clock before the last use.
+func TestHugeIdleTimeout(t *testing.T) {
+	c := clock.NewFixed(t0)
+	conf := DefaultConfig(c)
+	conf.Lifetime.IdleTimeout = math.MaxInt64
+	i, _ := pair(t, conf)
+	c.Advance(time.Nanosecond)
+	seal(t, i)
+	c.Set(t0)
+	seal(t, i)
+	c.Set(t0.AddDate(-400, 0, 0)) // Sub saturates at the least Duration
+	seal(t, i)
+	c.Set(t0.Add(DefaultMaxAge)) // MaxAge still binds
+	if _, err := i.Seal(nil, nil); !errors.Is(err, ErrExpired) {
+		t.Fatal(err)
+	}
 }
 
 // TestSlowClock: a configured clock that blocks holds up neither Close nor
