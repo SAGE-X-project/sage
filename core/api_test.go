@@ -61,6 +61,10 @@ var privateKeyTypes = map[string]bool{
 var allowedByteResults = map[string]string{
 	modulePath + "/crypto.x25519Key.ECDH":   "shared secret; required by crypto/ecdh.KeyExchanger for crypto/hpke",
 	modulePath + "/crypto.x25519Key.Public": "public key",
+	modulePath + "/session.DeriveSeed":      "the 05 §1.2 local seed as a redacted secret handle for NewLocal, never raw bytes",
+	modulePath + "/session.Session.ID":      "the session id, public by 05 §1 (a hash of the seed)",
+	modulePath + "/session.Session.Seal":    "the sealed record, ciphertext for the wire",
+	modulePath + "/session.Session.Open":    "the opened plaintext, the caller's data, not key material",
 }
 
 // allowedMethodNames return fixed redacted text on every type.
