@@ -481,7 +481,9 @@ func FuzzOpen(f *testing.F) {
 			return
 		}
 		// Only the published c2s records open.
-		if !(bytes.Equal(rec, valid) && string(a) == aad) && !(bytes.Equal(rec, unhex(t, vecC2S)) && len(a) == 0) {
+		isWithAAD := bytes.Equal(rec, valid) && string(a) == aad
+		isC2S := bytes.Equal(rec, unhex(t, vecC2S)) && len(a) == 0
+		if !isWithAAD && !isC2S {
 			t.Fatalf("a mutated record opened: %x", rec)
 		}
 	})
