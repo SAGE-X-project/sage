@@ -1,0 +1,249 @@
+{
+  "suite": "session",
+  "spec_version": "0.9.0-draft.1.1",
+  "generator": "sage-core-vectors 0.9.0-draft.1.1",
+  "description": "Session layer: seed and id derivation, ChaCha20-Poly1305 with the wire format seq(8, big-endian) || nonce(12) || ciphertext, AAD = seq || caller AAD, 1024-entry replay window, key rotation every RekeyInterval messages (HKDF info \"sage-session-rekey-v1\" || direction || be64(generation)). Nonces are random, so ciphertext vectors are verify-only: the check decrypts them with a fresh session built from the same seed.",
+  "vectors": [
+    {
+      "name": "seed-and-id",
+      "mode": "deterministic",
+      "description": "seed = HKDF-Extract(SHA-256, sharedSecret, salt = SHA256(label || ctx || lo || hi)) with (lo, hi) the byte-sorted ephemeral keys; id = base64url-raw(SHA256(label || seed)[:16]).",
+      "input": {
+        "context_id": "ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f",
+        "eph_a": "af050e4773e1617586f1e07f7556c769863e14531c1948c3b55ee64a575d7c98",
+        "eph_b": "89a26d9b344558ee06fde0efa430ffefc961980cbd547234df1a7d95fdb99a0e",
+        "label": "sage/hpke+e2e v1",
+        "shared_secret": "d64d6cac9a6ff4de309891d78f08135531917fecb4fbc84e5dd5a630b2f95aa5"
+      },
+      "output": {
+        "seed": "d2e14f1d46fe6caee00e70f816f0607ff617920ba987374fff4738f7d7241887",
+        "session_id": "GelgDHw0KS4rTteOoVwsNg"
+      }
+    },
+    {
+      "name": "encrypt-decrypt",
+      "mode": "verify",
+      "description": "Encrypt/Decrypt with the shared (non-directional) key at seq 0 and, after 256 messages, at seq 256 (generation 1, rotated key). The check builds a receiver from the same seed and id and decrypts both records in order.",
+      "input": {
+        "context_id": "ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f",
+        "eph_a": "af050e4773e1617586f1e07f7556c769863e14531c1948c3b55ee64a575d7c98",
+        "eph_b": "89a26d9b344558ee06fde0efa430ffefc961980cbd547234df1a7d95fdb99a0e",
+        "label": "sage/hpke+e2e v1",
+        "plaintext": "hello from agent A",
+        "rekey_interval": 256,
+        "shared_secret": "d64d6cac9a6ff4de309891d78f08135531917fecb4fbc84e5dd5a630b2f95aa5"
+      },
+      "output": {
+        "seq0": "0000000000000000cf531e6185e18849006070e86f25ac5fd1723a2a2987172e554ac37736a225aba1d0790ed47068174843226f6a59",
+        "seq0_header": "0000000000000000cf531e6185e18849006070e8",
+        "seq256": "0000000000000100524679f06f463f6a1fdeac15b9b2acf18ab2687619ea1ff52574d46ee77b2a0311fa8e6406b23feefabf4c4abbea",
+        "seq256_seq": 256
+      }
+    },
+    {
+      "name": "directional-with-aad",
+      "mode": "verify",
+      "description": "EncryptOutbound/DecryptInbound with directional keys (initiator sends on c2s) and EncryptWithAAD/DecryptWithAAD binding caller AAD after the seq header.",
+      "input": {
+        "context_id": "ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f",
+        "eph_a": "af050e4773e1617586f1e07f7556c769863e14531c1948c3b55ee64a575d7c98",
+        "eph_b": "89a26d9b344558ee06fde0efa430ffefc961980cbd547234df1a7d95fdb99a0e",
+        "label": "sage/hpke+e2e v1",
+        "plaintext": "hello from agent B",
+        "rekey_interval": 0,
+        "shared_secret": "d64d6cac9a6ff4de309891d78f08135531917fecb4fbc84e5dd5a630b2f95aa5"
+      },
+      "output": {
+        "aad": "aad:message-1",
+        "c2s": "0000000000000000582f16f7135ce49952ac28062ca4425cce2233b9924bfc7b279187ba314ebb1fdec998af63e3913e07178c76d992",
+        "with_aad": "00000000000000017ffc53565a0da022edee719be09e5244558fb4d8dd67ad031fc23ad81499972301987233e84709cfaf609f0f4d38"
+      }
+    },
+    {
+      "name": "handshake-seed-and-id",
+      "mode": "deterministic",
+      "description": "E05-01 §1.1: the seed of hpke/combine-secrets used as is; sid = base64url-raw(SHA-256(\"sage/hpke+e2e v1\" || seed)[0:16]) and the directional keys (HKDF-SHA256, salt = the 22 ASCII bytes of sid, info sage-directional-keys-v1). The c2s record opens for the responder and the s2c record for the initiator.",
+      "input": {
+        "c2s_record": "00000000000000001e003f45d6ad1c2f5cb8c3482e1fc7af52090695b83108eeb152031758650a6387",
+        "s2c_record": "000000000000000098d2a2331f4ec6970ac7da8a6b1ac2401feecd573595a602a1c617b048d4d0bc45",
+        "seed": "9cd088d0a498d8b4273ce5b9dfa10f7f5e7ba39a57a9020b5aa601b02e4fe939"
+      },
+      "output": {
+        "c2s_key": "d6db5fda266bab9b9f82fd4f4d02c7fec9ebe5312f8ddad3630f7e0562862152",
+        "c2s_sign": "7f2a13ed9b451aa5874e2a6366632df1af1b4fa1ebb52215bbff7e26761cb28d",
+        "s2c_key": "94ef8d90e2d29d412f13aff1ec621e36292e8130708d186725935d5dc16cc1ea",
+        "s2c_sign": "6ea6ae5fb1e8758e3b6256b3b0bd73f269d37f10c544c90c4ff0722d6e0fd240",
+        "session_id": "xfLqWlvoIRbSEgGg1mQdWw"
+      }
+    },
+    {
+      "name": "directional-s2c",
+      "mode": "deterministic",
+      "description": "05 §2: a responder-to-initiator record (s2c key, seq 0) opens for the initiator.",
+      "input": {
+        "receiver": "initiator",
+        "record": "0000000000000000584645bd2831ecc75c11e8f0c18a5d3ce4834202582a40a0c67fc534ae6adc0b0024ee4b9be6bc650481",
+        "seed": "9cd088d0a498d8b4273ce5b9dfa10f7f5e7ba39a57a9020b5aa601b02e4fe939"
+      },
+      "output": {
+        "plaintext": "from responder"
+      }
+    },
+    {
+      "name": "generation-boundary-out-of-order",
+      "mode": "deterministic",
+      "description": "05 §5: seq 256 (generation 1, rekeyed key) opens before seq 255 (generation 0); each record's key is derived from its seq.",
+      "input": {
+        "prior": [
+          "00000000000001003f666656dcc0a8631c8d59042c7e07387f83fdee91829d619834f25bf42e45a43d74b4"
+        ],
+        "receiver": "responder",
+        "record": "00000000000000ff19b8e20ff0848e772adcf708224cc637bf9c4a78aaf93c6a0fbe557fab0e4acb8847fe",
+        "seed": "9cd088d0a498d8b4273ce5b9dfa10f7f5e7ba39a57a9020b5aa601b02e4fe939"
+      },
+      "output": {
+        "plaintext": "seq 255"
+      }
+    },
+    {
+      "name": "record-35-bytes",
+      "mode": "reject",
+      "description": "E05-07: a valid c2s record truncated to 35 bytes, rejected before any AEAD operation; the seed is that of hpke/combine-secrets.",
+      "input": {
+        "aad": "aad:message-1",
+        "receiver": "responder",
+        "record": "00000000000000002ae0a3fd40f229b8e2be8e3058bc7ec5ac643f2a33c77b24ca78f0",
+        "seed": "9cd088d0a498d8b4273ce5b9dfa10f7f5e7ba39a57a9020b5aa601b02e4fe939"
+      },
+      "output": {
+        "code": "malformed",
+        "reject": true
+      }
+    },
+    {
+      "name": "tag-bitflip",
+      "mode": "reject",
+      "description": "05 §3: the last tag bit of a valid c2s record flipped; the seed is that of hpke/combine-secrets.",
+      "input": {
+        "aad": "aad:message-1",
+        "receiver": "responder",
+        "record": "00000000000000002ae0a3fd40f229b8e2be8e3058bc7ec5ac643f2a33c77b24ca78f07725b5beedf7bfd6",
+        "seed": "9cd088d0a498d8b4273ce5b9dfa10f7f5e7ba39a57a9020b5aa601b02e4fe939"
+      },
+      "output": {
+        "code": "signature",
+        "reject": true
+      }
+    },
+    {
+      "name": "seq-header-changed",
+      "mode": "reject",
+      "description": "05 §3: the seq header of a valid c2s record changed from 0 to 1 (it is authenticated as AAD); the seed is that of hpke/combine-secrets.",
+      "input": {
+        "aad": "aad:message-1",
+        "receiver": "responder",
+        "record": "00000000000000012ae0a3fd40f229b8e2be8e3058bc7ec5ac643f2a33c77b24ca78f07725b5beedf7bfd7",
+        "seed": "9cd088d0a498d8b4273ce5b9dfa10f7f5e7ba39a57a9020b5aa601b02e4fe939"
+      },
+      "output": {
+        "code": "signature",
+        "reject": true
+      }
+    },
+    {
+      "name": "aad-changed",
+      "mode": "reject",
+      "description": "05 §3: a valid c2s record opened with the caller AAD aad:message-2 instead of aad:message-1; the seed is that of hpke/combine-secrets.",
+      "input": {
+        "aad": "aad:message-2",
+        "receiver": "responder",
+        "record": "00000000000000002ae0a3fd40f229b8e2be8e3058bc7ec5ac643f2a33c77b24ca78f07725b5beedf7bfd7",
+        "seed": "9cd088d0a498d8b4273ce5b9dfa10f7f5e7ba39a57a9020b5aa601b02e4fe939"
+      },
+      "output": {
+        "code": "signature",
+        "reject": true
+      }
+    },
+    {
+      "name": "replayed-seq",
+      "mode": "reject",
+      "description": "E05-11: a valid c2s record opened again after it was accepted (prior); the seed is that of hpke/combine-secrets.",
+      "input": {
+        "aad": "aad:message-1",
+        "prior": [
+          "00000000000000002ae0a3fd40f229b8e2be8e3058bc7ec5ac643f2a33c77b24ca78f07725b5beedf7bfd7"
+        ],
+        "receiver": "responder",
+        "record": "00000000000000002ae0a3fd40f229b8e2be8e3058bc7ec5ac643f2a33c77b24ca78f07725b5beedf7bfd7",
+        "seed": "9cd088d0a498d8b4273ce5b9dfa10f7f5e7ba39a57a9020b5aa601b02e4fe939"
+      },
+      "output": {
+        "code": "replay",
+        "reject": true
+      }
+    },
+    {
+      "name": "stale-seq",
+      "mode": "reject",
+      "description": "E05-11: after seq 1024 was accepted (prior), a valid record at seq 0 = top - 1024 is stale; the seed is that of hpke/combine-secrets.",
+      "input": {
+        "prior": [
+          "00000000000004007ac2602761fe0bbce525f7834bceb1c0ea2018149f7042598bb3d247f231d0"
+        ],
+        "receiver": "responder",
+        "record": "0000000000000000e69c62a6dc2cbd5bc246d813334f80eb24547a4ad3e33b90b6c58c07e18d54",
+        "seed": "9cd088d0a498d8b4273ce5b9dfa10f7f5e7ba39a57a9020b5aa601b02e4fe939"
+      },
+      "output": {
+        "code": "replay",
+        "reject": true
+      }
+    },
+    {
+      "name": "reflected-record",
+      "mode": "reject",
+      "description": "E05-04: a valid c2s record presented to its own sender, the initiator, as an inbound (s2c) record; the seed is that of hpke/combine-secrets.",
+      "input": {
+        "aad": "aad:message-1",
+        "receiver": "initiator",
+        "record": "00000000000000002ae0a3fd40f229b8e2be8e3058bc7ec5ac643f2a33c77b24ca78f07725b5beedf7bfd7",
+        "seed": "9cd088d0a498d8b4273ce5b9dfa10f7f5e7ba39a57a9020b5aa601b02e4fe939"
+      },
+      "output": {
+        "code": "signature",
+        "reject": true
+      }
+    },
+    {
+      "name": "shared-key-on-peer-session",
+      "mode": "reject",
+      "description": "E05-04: a record under the shared key (direction single) presented to a directional session; the seed is that of hpke/combine-secrets.",
+      "input": {
+        "receiver": "responder",
+        "record": "00000000000000005d99e187183e7c249f42e8da508984f371704c148737316c6c5551d5e6052bec4e04c9",
+        "seed": "9cd088d0a498d8b4273ce5b9dfa10f7f5e7ba39a57a9020b5aa601b02e4fe939"
+      },
+      "output": {
+        "code": "signature",
+        "reject": true
+      }
+    },
+    {
+      "name": "empty-label",
+      "mode": "reject",
+      "description": "E05-02: the seed of 05 §1.2 with the label \"\"; an empty label is rejected and there is no default.",
+      "input": {
+        "context_id": "ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f",
+        "eph_a": "af050e4773e1617586f1e07f7556c769863e14531c1948c3b55ee64a575d7c98",
+        "eph_b": "89a26d9b344558ee06fde0efa430ffefc961980cbd547234df1a7d95fdb99a0e",
+        "label": "",
+        "shared_secret": "d64d6cac9a6ff4de309891d78f08135531917fecb4fbc84e5dd5a630b2f95aa5"
+      },
+      "output": {
+        "code": "parameters",
+        "reject": true
+      }
+    }
+  ]
+}
