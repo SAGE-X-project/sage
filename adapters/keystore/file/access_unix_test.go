@@ -23,8 +23,10 @@ package file
 import (
 	"os"
 	"path/filepath"
+	"sync"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/sage-x-project/sage/core/secret"
 )
@@ -106,7 +108,7 @@ func everyMethodRefuses(t *testing.T, s *Store, id ID, what string) {
 	wantErr(t, "Open "+what, err, ErrAccess)
 	_, err = s.Signer(id, pass("p"))
 	wantErr(t, "Signer "+what, err, ErrAccess)
-	_, err = s.KEMKey(id.DID, pass("p"))
+	_, err = s.KEMKey(ID{DID: id.DID, Role: RoleKEM}, pass("p"))
 	wantErr(t, "KEMKey "+what, err, ErrAccess)
 	_, err = s.ListUnverified()
 	wantErr(t, "ListUnverified "+what, err, ErrAccess)
@@ -282,15 +284,62 @@ func TestSwapBetweenCheckAndUse(t *testing.T) {
 
 	// The same for the directory.
 	_, err = openDir(s.dir, func(name string) (*os.Root, error) {
-		if err := os.Rename(name, name+"-moved"); err != nil {
+		if err := os.Rename(s.dir, s.dir+"-moved"); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.Symlink(other.dir, name); err != nil {
+		if err := os.Symlink(other.dir, s.dir); err != nil {
 			t.Fatal(err)
 		}
 		return os.OpenRoot(name)
 	})
 	wantErr(t, "a link put in place of the directory", err, ErrAccess)
+}
+
+// TestPipePutInPlace: opening a pipe waits for a writer unless it is told
+// not to.
+func TestPipePutInPlace(t *testing.T) {
+	s := newStore(t)
+	id := signing(t, alice)
+	mustImport(t, s, id, KeyTypeEd25519, 1, "p")
+	path := filepath.Join(s.dir, id.fileName())
+	root, err := openDir(s.dir, os.OpenRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = root.Close() }()
+	pipe := func(name string) {
+		if err := os.Rename(name, name+".kept"); err != nil {
+			t.Error(err)
+		}
+		if err := syscall.Mkfifo(name, 0o600); err != nil {
+			t.Error(err)
+		}
+	}
+	within := func(what string, open func() error) {
+		t.Helper()
+		done := make(chan error, 1)
+		go func() { done <- open() }()
+		select {
+		case err := <-done:
+			if err == nil {
+				t.Errorf("%s: a pipe was accepted", what)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("%s: blocked on a pipe", what)
+		}
+	}
+	swap := sync.OnceFunc(func() { pipe(path) })
+	within("entry", func() error {
+		_, err := readEntry(swapping{root, swap}, id.fileName())
+		return err
+	})
+	within("directory", func() error {
+		_, err := openDir(s.dir, func(name string) (*os.Root, error) {
+			pipe(s.dir)
+			return os.OpenRoot(name)
+		})
+		return err
+	})
 }
 
 func TestPrivateToTheUser(t *testing.T) {

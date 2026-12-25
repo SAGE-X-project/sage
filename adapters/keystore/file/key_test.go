@@ -27,6 +27,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -43,6 +44,12 @@ func TestInvalidID(t *testing.T) {
 	for name, id := range map[string]ID{
 		"empty": {}, "no DID": {Role: RoleSigning}, "no role": {DID: d}, "undefined role": {DID: d, Role: RoleRegistryTx + 1},
 		"canonical DID too long": {DID: alias, Role: RoleSigning},
+		"long name":              {DID: d, Role: RoleSigning, Name: strings.Repeat("a", 33)},
+		"upper case":             {DID: d, Role: RoleSigning, Name: "New"},
+		"other character":        {DID: d, Role: RoleSigning, Name: "a_b"},
+		"separator":              {DID: d, Role: RoleSigning, Name: "a/b"},
+		"control character":      {DID: d, Role: RoleSigning, Name: "a\x00"},
+		"not ASCII":              {DID: d, Role: RoleSigning, Name: "\u00e9"},
 	} {
 		wantErr(t, name+" Create", s.Create(id, KeyTypeEd25519, pass("p"), WriteOptions{}), ErrID)
 		wantErr(t, name+" Import", s.Import(id, KeyTypeEd25519, secret.From(testKey(1)), pass("p"), WriteOptions{}), ErrID)
@@ -50,11 +57,18 @@ func TestInvalidID(t *testing.T) {
 		wantErr(t, name+" Signer", err, ErrID)
 		wantErr(t, name+" Delete", s.Delete(id), ErrID)
 	}
-	_, err := s.KEMKey(did.DID{}, pass("p"))
+	_, err := s.KEMKey(ID{DID: did.DID{}, Role: RoleKEM}, pass("p"))
 	wantErr(t, "KEMKey without a DID", err, ErrID)
 	// A KEM key has no signer.
-	_, err = s.Signer(ID{d, RoleKEM}, pass("p"))
+	_, err = s.Signer(ID{DID: d, Role: RoleKEM}, pass("p"))
 	wantErr(t, "Signer of a KEM key", err, ErrID)
+	_, err = s.KEMKey(signing(t, alice), pass("p"))
+	wantErr(t, "KEMKey of a signing key", err, ErrID)
+	for _, name := range []string{"", "a", "0", "-", "abcdefghijklmnopqrstuvwxyz-01234", "56789"} {
+		if err := (ID{DID: d, Role: RoleSigning, Name: name}).check(); err != nil {
+			t.Errorf("name %q refused", name)
+		}
+	}
 	if names := fileNames(t, s); len(names) != 0 {
 		t.Fatalf("files written: %v", names)
 	}
@@ -73,7 +87,7 @@ func TestKeyTypeOfRole(t *testing.T) {
 			for _, a := range types {
 				want = want || a == k
 			}
-			err := s.Create(ID{mustDID(t, alice), role}, k, pass("p"), WriteOptions{Replace: true})
+			err := s.Create(ID{DID: mustDID(t, alice), Role: role}, k, pass("p"), WriteOptions{Replace: true})
 			if want && err != nil {
 				t.Errorf("%v %v: %v", role, k, err)
 			}
@@ -107,7 +121,7 @@ func TestFileNames(t *testing.T) {
 	}
 	for i, identifier := range ids {
 		for _, role := range []Role{RoleSigning, RoleKEM, RoleRegistryTx} {
-			id := ID{mustDID(t, "did:sage:ethereum:"+identifier), role}
+			id := ID{DID: mustDID(t, "did:sage:ethereum:"+identifier), Role: role}
 			name := id.fileName()
 			if !pattern.MatchString(name) {
 				t.Errorf("%s: file name %q", identifier, name)
@@ -119,6 +133,14 @@ func TestFileNames(t *testing.T) {
 			folded[key] = identifier
 		}
 		mustImport(t, s, signing(t, "did:sage:ethereum:"+identifier), KeyTypeEd25519, i, "p")
+	}
+	// A name does not run into the role or the DID.
+	d := mustDID(t, alice)
+	for _, id := range []ID{{DID: d, Role: RoleKEM}, {DID: d, Role: RoleKEM, Name: "a"}, {DID: d, Role: RoleKEM, Name: "kem"}, {DID: d, Role: RoleSigning, Name: "a"}} {
+		if other, ok := folded[id.fileName()]; ok {
+			t.Errorf("%v and %s share a file", id, other)
+		}
+		folded[id.fileName()] = "a named key"
 	}
 	for i, identifier := range ids {
 		wantPublic(t, s, signing(t, "did:sage:ethereum:"+identifier), "p", edPublic(i))
@@ -166,16 +188,23 @@ func (r *recorder) Sign(context.Context, crypto.Purpose, []byte) (crypto.Signatu
 	return crypto.Signature{}, nil
 }
 
-// TestPurposes: a message key signs messages only, and the key of the
-// registry transactions never signs a message.
+// TestPurposes goes through every value of the type, with a signer below that
+// refuses none. So a purpose that the core adds later stays refused until a
+// role lists it.
 func TestPurposes(t *testing.T) {
 	ctx := context.Background()
-	const future = crypto.PurposePoP + 1 // a purpose that the core may add
-	for p := crypto.PurposeUnknown; p <= future; p++ {
-		message := p >= crypto.PurposeHTTPRequest && p <= crypto.PurposePoP
-		for role, want := range map[Role]bool{RoleSigning: message, RoleRegistryTx: !message} {
+	allowed := map[Role][]crypto.Purpose{
+		RoleSigning: {
+			crypto.PurposeHTTPRequest, crypto.PurposeHTTPResponse, crypto.PurposeWireRequest, crypto.PurposeWireResponse,
+			crypto.PurposeHPKEResponse, crypto.PurposeCardProof, crypto.PurposePoP,
+		},
+		RoleRegistryTx: {crypto.PurposeRegistryTx},
+	}
+	for role := RoleUnknown; role <= RoleRegistryTx+1; role++ {
+		for p := range 256 {
+			want := slices.Contains(allowed[role], crypto.Purpose(p))
 			r := &recorder{}
-			_, err := roleSigner{r, role}.Sign(ctx, p, []byte("m"))
+			_, err := roleSigner{r, role}.Sign(ctx, crypto.Purpose(p), nil)
 			if want && (err != nil || r.calls != 1) {
 				t.Errorf("%v key, purpose %d: refused: %v", role, p, err)
 			}
@@ -185,22 +214,32 @@ func TestPurposes(t *testing.T) {
 		}
 	}
 
+	// The same with stored keys.
 	s := newStore(t)
-	tx := ID{mustDID(t, alice), RoleRegistryTx}
-	mustImport(t, s, tx, KeyTypeSecp256k1, 1, "p")
-	h, err := s.Signer(tx, pass("p"))
-	if err != nil {
-		t.Fatal(err)
+	tx := []byte{2, 0xc0}
+	for _, tc := range []struct {
+		role Role
+		good crypto.Purpose
+		msg  []byte
+		bad  crypto.Purpose
+	}{
+		{RoleSigning, crypto.PurposeWireRequest, []byte("m"), crypto.PurposeRegistryTx},
+		{RoleRegistryTx, crypto.PurposeRegistryTx, tx, crypto.PurposeWireRequest},
+	} {
+		id := ID{DID: mustDID(t, alice), Role: tc.role}
+		mustImport(t, s, id, KeyTypeSecp256k1, 1+int(tc.role), "p")
+		h, err := s.Signer(id, pass("p"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := h.Sign(ctx, tc.good, tc.msg); err != nil {
+			t.Errorf("%v key, %v: %v", tc.role, tc.good, err)
+		}
+		for _, msg := range [][]byte{[]byte("m"), tx} {
+			_, err = h.Sign(ctx, tc.bad, msg)
+			wantErr(t, tc.role.String()+" key, "+tc.bad.String(), err, crypto.ErrPurpose)
+		}
 	}
-	_, err = h.Sign(ctx, crypto.PurposeWireRequest, []byte("m"))
-	wantErr(t, "a transaction key on a message", err, crypto.ErrPurpose)
-	id := signing(t, alice)
-	mustImport(t, s, id, KeyTypeSecp256k1, 1, "p")
-	if h, err = s.Signer(id, pass("p")); err != nil {
-		t.Fatal(err)
-	}
-	_, err = h.Sign(ctx, future, []byte("m"))
-	wantErr(t, "a message key on another purpose", err, crypto.ErrPurpose)
 }
 
 // TestNothingLeaks prints handles, stores and errors and looks for the key
@@ -210,12 +249,12 @@ func TestNothingLeaks(t *testing.T) {
 	id := signing(t, alice)
 	const passphrase = "correct horse battery staple"
 	mustImport(t, s, id, KeyTypeEd25519, 1, passphrase)
-	mustImport(t, s, ID{id.DID, RoleKEM}, KeyTypeX25519, 1, passphrase)
+	mustImport(t, s, ID{DID: id.DID, Role: RoleKEM}, KeyTypeX25519, 1, passphrase)
 	signer, err := s.Signer(id, pass(passphrase))
 	if err != nil {
 		t.Fatal(err)
 	}
-	kem, err := s.KEMKey(id.DID, pass(passphrase))
+	kem, err := s.KEMKey(ID{DID: id.DID, Role: RoleKEM}, pass(passphrase))
 	if err != nil {
 		t.Fatal(err)
 	}

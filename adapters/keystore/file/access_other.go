@@ -22,6 +22,8 @@ package file
 
 import "os"
 
+const readFlags = os.O_RDONLY
+
 // private checks nothing: on these systems the mode is made up and there is
 // no owner to compare. The package comment tells the host so.
 func private(os.FileInfo, int) bool { return true }

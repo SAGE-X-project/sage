@@ -22,17 +22,31 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"strings"
 
 	"github.com/sage-x-project/sage/core/crypto"
 	"github.com/sage-x-project/sage/core/did"
 	"github.com/sage-x-project/sage/core/secret"
 )
 
-// ID names a key: whose it is and what it is for. The store has at most one
-// key for each ID. It compares DIDs in their canonical form (E06-04).
+// ID names a key: whose it is, what it is for and, if there are several, which
+// of them. The store has at most one key for each ID. It compares DIDs in
+// their canonical form (E06-04).
 type ID struct {
 	DID  did.DID
 	Role Role
+
+	// Name tells the keys of one DID and role apart: up to 32 of the
+	// characters a-z, 0-9 and "-", or empty. The host picks it, such as
+	// "2027-01". Do not use the KeyID, which is for logs only (E01-13).
+	//
+	// It makes rotation possible. Create the new key under another name,
+	// register it, and wait until the registry lists it. Then revoke the old
+	// key there. Peers may use a record for 300 s (06-did-sage.md §3), so
+	// delete the old entry only after that. A listed key is not yet a used
+	// one: a peer takes a single signing key and a single KEM key from a
+	// record (§3.1), which can be the old one until it is revoked.
+	Name string
 }
 
 // Role is what a key is for.
@@ -40,10 +54,16 @@ type Role uint8
 
 // Roles, with the key types that each allows.
 const (
-	RoleUnknown    Role = iota
-	RoleSigning         // the agent's messages, cards and proofs of possession; Ed25519 or secp256k1
-	RoleKEM             // the static key of the HPKE responder; X25519
-	RoleRegistryTx      // the transactions to the registry; secp256k1
+	RoleUnknown Role = iota
+	RoleSigning      // the agent's messages, cards and proofs of possession; Ed25519 or secp256k1
+	RoleKEM          // the static key of the HPKE responder; X25519
+
+	// RoleRegistryTx is for the transactions to the registry; secp256k1. Its
+	// handle signs with crypto.PurposeRegistryTx only, but whoever holds the
+	// handle can spend everything in the account of the key: neither the
+	// store nor the core looks at the chain, the recipient or the value. The
+	// core only checks the first byte, the transaction type.
+	RoleRegistryTx
 )
 
 // String returns the name of the role in the files.
@@ -127,6 +147,9 @@ func (id ID) check() error {
 	if len(id.DID.String()) > did.MaxDIDBytes {
 		return ErrID
 	}
+	if len(id.Name) > 32 || strings.Trim(id.Name, "abcdefghijklmnopqrstuvwxyz0123456789-") != "" {
+		return ErrID
+	}
 	return nil
 }
 
@@ -136,10 +159,10 @@ const (
 )
 
 // fileName is a hash, so its length and its characters do not depend on the
-// DID: no DID reaches another directory or a reserved name, and two that
+// ID: none reaches another directory or a reserved name, and two DIDs that
 // differ only in case stay apart on a file system that ignores case.
 func (id ID) fileName() string {
-	sum := sha256.Sum256([]byte("sage-keystore file name\x00" + id.Role.String() + "\x00" + id.DID.String()))
+	sum := sha256.Sum256([]byte("sage-keystore file name\x00" + id.Role.String() + "\x00" + id.Name + "\x00" + id.DID.String()))
 	return hex.EncodeToString(sum[:]) + entrySuffix
 }
 
@@ -149,22 +172,23 @@ type roleSigner struct {
 	role Role
 }
 
-// Sign lets the key of the registry transactions sign no message, and a
-// message key nothing else. The core of this version has no purpose for a
-// transaction, and its signers refuse one they do not know; the key works
-// once the core defines it (W-035).
+// Sign refuses every purpose that is not listed for the role.
 func (s roleSigner) Sign(ctx context.Context, p crypto.Purpose, msg []byte) (crypto.Signature, error) {
-	if isMessage(p) != (s.role == RoleSigning) {
+	if !s.role.signs(p) {
 		return crypto.Signature{}, crypto.ErrPurpose
 	}
 	return s.Signer.Sign(ctx, p, msg)
 }
 
-func isMessage(p crypto.Purpose) bool {
+// signs reports whether a key of the role r signs for p. A purpose that the
+// core adds belongs to no role until it is listed here.
+func (r Role) signs(p crypto.Purpose) bool {
 	switch p {
 	case crypto.PurposeHTTPRequest, crypto.PurposeHTTPResponse, crypto.PurposeWireRequest, crypto.PurposeWireResponse,
 		crypto.PurposeHPKEResponse, crypto.PurposeCardProof, crypto.PurposePoP:
-		return true
+		return r == RoleSigning
+	case crypto.PurposeRegistryTx:
+		return r == RoleRegistryTx
 	default:
 		return false
 	}

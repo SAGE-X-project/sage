@@ -31,7 +31,7 @@ import (
 // link out of the directory, but it does follow one inside it.
 type directory interface {
 	Lstat(name string) (os.FileInfo, error)
-	Open(name string) (*os.File, error)
+	OpenFile(name string, flag int, perm os.FileMode) (*os.File, error)
 }
 
 // openDir opens the directory of a store if it is private to this user. The
@@ -46,7 +46,9 @@ func openDir(dir string, open func(string) (*os.Root, error)) (*os.Root, error) 
 	if !named.IsDir() {
 		return nil, ErrAccess
 	}
-	root, err := open(dir)
+	// With the separator a pipe that takes its place fails at once, where the
+	// plain name would wait for a writer.
+	root, err := open(dir + string(os.PathSeparator))
 	if err != nil {
 		return nil, fail(err)
 	}
@@ -86,11 +88,10 @@ func tryReadEntry(dir directory, name string) (data []byte, replaced bool, err e
 	if err != nil {
 		return nil, false, fail(err)
 	}
-	// Before opening: opening a pipe would block.
 	if !named.Mode().IsRegular() {
 		return nil, false, ErrAccess
 	}
-	f, err := dir.Open(name)
+	f, err := dir.OpenFile(name, readFlags, 0)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, true, nil
 	}
@@ -120,7 +121,7 @@ func tryReadEntry(dir directory, name string) (data []byte, replaced bool, err e
 const temporarySuffix = ".tmp"
 
 // temporaryPrefix starts the names of the temporary files of an entry, so
-// that Delete can find those that a crash left.
+// that sweep can find those that a crash left.
 func temporaryPrefix(name string) string { return strings.TrimSuffix(name, entrySuffix) + "." }
 
 // stage writes data to a new temporary file next to the entry name and
@@ -148,18 +149,20 @@ func stage(root *os.Root, name string, data []byte) (temporary string, err error
 
 // commit gives a staged file its name. Without replace it makes a hard link,
 // because that fails if the name exists; a rename would silently destroy the
-// key that another process stored a moment ago.
+// key that another process stored a moment ago. With replace it also removes
+// the leftovers of the entry, which can hold the key that was replaced. A
+// crash before that keeps them until the next Replace or Delete.
 func commit(root *os.Root, temporary, name string, replace bool) error {
-	var err error
 	if replace {
-		err = root.Rename(temporary, name)
-	} else {
-		err = root.Link(temporary, name)
+		if err := root.Rename(temporary, name); err != nil {
+			_ = root.Remove(temporary)
+			return fail(err)
+		}
+		return sweep(root, name)
 	}
-	if err != nil || !replace {
-		_ = root.Remove(temporary)
-	}
-	if errors.Is(err, fs.ErrExist) && !replace {
+	err := root.Link(temporary, name)
+	_ = root.Remove(temporary)
+	if errors.Is(err, fs.ErrExist) {
 		return ErrExists
 	}
 	if err != nil {
@@ -168,27 +171,40 @@ func commit(root *os.Root, temporary, name string, replace bool) error {
 	return flush(root.Open("."))
 }
 
-// remove deletes the entry name and the temporary files of its writes.
+// remove deletes the entry name, and then the temporary files of its writes.
 func remove(root *os.Root, name string) error {
-	files, err := fs.ReadDir(root.FS(), ".")
-	if err != nil {
-		return fail(err)
+	err := root.Remove(name)
+	if swept := sweep(root, name); swept != nil {
+		return swept
 	}
-	for _, f := range files {
-		if strings.HasPrefix(f.Name(), temporaryPrefix(name)) && strings.HasSuffix(f.Name(), temporarySuffix) {
-			if err := root.Remove(f.Name()); err != nil && !errors.Is(err, fs.ErrNotExist) {
-				return fail(err)
-			}
-		}
-	}
-	err = root.Remove(name)
 	if errors.Is(err, fs.ErrNotExist) {
 		return ErrNotFound
 	}
 	if err != nil {
 		return fail(err)
 	}
-	return flush(root.Open("."))
+	return nil
+}
+
+// sweep removes the temporary files of the entry name and flushes the
+// directory. A file that it cannot remove does not stop it.
+func sweep(root *os.Root, name string) error {
+	files, err := fs.ReadDir(root.FS(), ".")
+	if err != nil {
+		return fail(err)
+	}
+	var failed error
+	for _, f := range files {
+		if strings.HasPrefix(f.Name(), temporaryPrefix(name)) && strings.HasSuffix(f.Name(), temporarySuffix) {
+			if err := root.Remove(f.Name()); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				failed = fail(err)
+			}
+		}
+	}
+	if err := flush(root.Open(".")); err != nil {
+		return err
+	}
+	return failed
 }
 
 // flush makes the names in the directory d, just opened, survive a power

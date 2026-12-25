@@ -45,9 +45,10 @@ func TestFormat(t *testing.T) {
 	const want = `{"cipher":"xchacha20-poly1305",` +
 		`"ciphertext":"030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303",` +
 		`"did":"did:sage:ethereum:0x1111111111111111111111111111111111111111","format":"sage-keystore-1","kdf":"argon2id",` +
-		`"kdf_lanes":"4","kdf_memory_kib":"65536","kdf_passes":"3","key_type":"ed25519",` +
+		`"kdf_lanes":"4","kdf_memory_kib":"65536","kdf_passes":"3","key_type":"ed25519","name":"new",` +
 		`"nonce":"020202020202020202020202020202020202020202020202",` +
 		`"public_key":"%x","role":"signing","salt":"01010101010101010101010101010101"}`
+	h.id.Name = "new"
 	got := h.encode(bytes.Repeat([]byte{3}, ciphertextSize))
 	if string(got) != fmt.Sprintf(want, edPublic(1)) {
 		t.Fatalf("got  %s", got)
@@ -66,11 +67,11 @@ func TestFormat(t *testing.T) {
 // writing and the reading side, does not go unnoticed.
 func TestGoldenEntry(t *testing.T) {
 	const (
-		name  = "20778b4de56d7786e391d767c6792660320b301de249c172c419a7d93175c370.sagekey"
+		name  = "4a6782a8becbca412373209934a6841f6451befe50f2f281c958604dae182f08.sagekey"
 		entry = `{"cipher":"xchacha20-poly1305",` +
-			`"ciphertext":"3e90bda584268c377b767ef092a0eb1b346e9e8b4658011a0a258bf6087917d10c9fd06f3f8e52cbaeb03cb186e41d10",` +
+			`"ciphertext":"3e90bda584268c377b767ef092a0eb1b346e9e8b4658011a0a258bf6087917d1e730cf9b79847ebeee738d395f2de664",` +
 			`"did":"did:sage:ethereum:0x1111111111111111111111111111111111111111","format":"sage-keystore-1","kdf":"argon2id",` +
-			`"kdf_lanes":"4","kdf_memory_kib":"65536","kdf_passes":"3","key_type":"ed25519",` +
+			`"kdf_lanes":"4","kdf_memory_kib":"65536","kdf_passes":"3","key_type":"ed25519","name":"2027-01",` +
 			`"nonce":"101112131415161718191a1b1c1d1e1f2021222324252627",` +
 			`"public_key":"71b3a4826ec052effb089e4968f82599d8dad721571f0d6a88f8902510a01f72",` +
 			`"role":"signing","salt":"000102030405060708090a0b0c0d0e0f"}`
@@ -80,7 +81,9 @@ func TestGoldenEntry(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(s.dir, name), []byte(entry), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	wantPublic(t, s, signing(t, alice), "golden passphrase", edPublic(1))
+	id := signing(t, alice)
+	id.Name = "2027-01"
+	wantPublic(t, s, id, "golden passphrase", edPublic(1))
 }
 
 // TestOneDerivationAtATime: with 64 MiB for each, a host that loads its keys
@@ -186,6 +189,7 @@ func TestTamperedMember(t *testing.T) {
 		{"kdf_memory_kib", map[string]string{"kdf_memory_kib": "16"}, ErrFormat},
 		{"kdf_passes", map[string]string{"kdf_passes": "2"}, ErrFormat},
 		{"key_type", map[string]string{"key_type": "secp256k1", "public_key": secpPublic}, ErrDecrypt},
+		{"name", map[string]string{"name": "new"}, ErrMismatch},
 		{"nonce", flip("nonce"), ErrDecrypt},
 		{"public_key", map[string]string{"public_key": hex.EncodeToString(edPublic(2))}, ErrDecrypt},
 		{"role", map[string]string{"role": "registry-tx", "key_type": "secp256k1", "public_key": secpPublic}, ErrMismatch},
@@ -228,9 +232,20 @@ func TestMovedEntry(t *testing.T) {
 	_, err = s.Signer(b, pass("p"))
 	wantErr(t, "moved, header changed to fit", err, ErrDecrypt)
 
-	mustImport(t, s, ID{a.DID, RoleSigning}.withDID(t, alice+":3"), KeyTypeSecp256k1, 1, "p")
+	named := a
+	named.Name = "new"
+	m = readMembers(t, s, a)
+	writeMembers(t, s, named, m)
+	_, err = s.Signer(named, pass("p"))
+	wantErr(t, "moved to another name", err, ErrMismatch)
+	m["name"] = "new"
+	writeMembers(t, s, named, m)
+	_, err = s.Signer(named, pass("p"))
+	wantErr(t, "moved to another name, header changed to fit", err, ErrDecrypt)
+
+	mustImport(t, s, signing(t, alice+":3"), KeyTypeSecp256k1, 1, "p")
 	from := signing(t, alice+":3")
-	tx := ID{from.DID, RoleRegistryTx}
+	tx := ID{DID: from.DID, Role: RoleRegistryTx}
 	m = readMembers(t, s, from)
 	writeMembers(t, s, tx, m)
 	_, err = s.Signer(tx, pass("p"))
@@ -239,11 +254,6 @@ func TestMovedEntry(t *testing.T) {
 	writeMembers(t, s, tx, m)
 	_, err = s.Signer(tx, pass("p"))
 	wantErr(t, "moved to another role, header changed to fit", err, ErrDecrypt)
-}
-
-func (id ID) withDID(t testing.TB, s string) ID {
-	id.DID = mustDID(t, s)
-	return id
 }
 
 // TestHostileParameters: parameters from the file never reach argon2.
@@ -334,6 +344,8 @@ func TestDecodeIsStrict(t *testing.T) {
 		"DID URL":                 replaced(alice, alice+"#key-1"),
 		"unknown role":            replaced(`"signing"`, `"unknown"`),
 		"undefined role":          replaced(`"signing"`, `"payments"`),
+		"name not allowed":        replaced(`"name":""`, `"name":"A"`),
+		"no name":                 replaced(`"name":"",`, ``),
 		"unknown key type":        replaced(`"ed25519"`, `"unknown"`),
 		"key type of another":     replaced(`"ed25519"`, `"x25519"`),
 		"short salt":              replaced(`"salt":`+zeros(2*saltSize), `"salt":`+zeros(2*saltSize-2)),
@@ -357,7 +369,7 @@ func TestDecodeIsStrict(t *testing.T) {
 func TestLargestEntryFits(t *testing.T) {
 	s := newStore(t)
 	s.kdf = defaultKDF()
-	id := ID{mustDID(t, "did:sage:ethereum:"+strings.Repeat("a", 256-len("did:sage:ethereum:"))), RoleRegistryTx}
+	id := ID{DID: mustDID(t, "did:sage:ethereum:"+strings.Repeat("a", 256-len("did:sage:ethereum:"))), Role: RoleRegistryTx, Name: strings.Repeat("a", 32)}
 	h := header{id: id, keyType: KeyTypeSecp256k1, publicKey: make([]byte, 65), kdf: s.kdf, salt: make([]byte, saltSize), nonce: make([]byte, nonceSize)}
 	raw := h.encode(make([]byte, ciphertextSize))
 	if len(raw) > maxEntrySize {
@@ -377,7 +389,7 @@ func TestPublicKeyIsChecked(t *testing.T) {
 		id   ID
 		k    KeyType
 		size int
-	}{{ID{d, RoleSigning}, KeyTypeEd25519, 32}, {ID{d, RoleRegistryTx}, KeyTypeSecp256k1, 65}, {ID{d, RoleKEM}, KeyTypeX25519, 32}} {
+	}{{ID{DID: d, Role: RoleSigning}, KeyTypeEd25519, 32}, {ID{DID: d, Role: RoleRegistryTx}, KeyTypeSecp256k1, 65}, {ID{DID: d, Role: RoleKEM}, KeyTypeX25519, 32}} {
 		h := header{
 			id: tc.id, keyType: tc.k, publicKey: bytes.Repeat([]byte{4}, tc.size),
 			kdf: s.kdf, salt: make([]byte, saltSize), nonce: make([]byte, nonceSize),
@@ -388,7 +400,7 @@ func TestPublicKeyIsChecked(t *testing.T) {
 		}
 		writeRaw(t, s, tc.id, h.encode(ciphertext))
 		if tc.id.Role == RoleKEM {
-			_, err = s.KEMKey(d, pass("p"))
+			_, err = s.KEMKey(ID{DID: d, Role: RoleKEM}, pass("p"))
 		} else {
 			_, err = s.Signer(tc.id, pass("p"))
 		}

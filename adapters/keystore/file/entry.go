@@ -73,6 +73,7 @@ func (h header) encode(ciphertext []byte) []byte {
 		"format":         "sage-keystore-1",
 		"did":            h.id.DID.String(),
 		"role":           h.id.Role.String(),
+		"name":           h.id.Name,
 		"key_type":       h.keyType.String(),
 		"public_key":     hex.EncodeToString(h.publicKey),
 		"kdf":            "argon2id",
@@ -116,7 +117,7 @@ func decode(data []byte, k kdfParams) (header, []byte, error) {
 		return header{}, nil, ErrFormat
 	}
 	h := header{
-		id:        ID{DID: d, Role: parseRole(text("role"))},
+		id:        ID{DID: d, Role: parseRole(text("role")), Name: text("name")},
 		keyType:   parseKeyType(text("key_type")),
 		publicKey: binary("public_key"),
 		kdf:       k,
@@ -124,7 +125,7 @@ func decode(data []byte, k kdfParams) (header, []byte, error) {
 		nonce:     binary("nonce"),
 	}
 	ciphertext := binary("ciphertext")
-	if !h.id.Role.allows(h.keyType) || len(h.publicKey) != publicKeySize(h.keyType) ||
+	if h.id.check() != nil || !h.id.Role.allows(h.keyType) || len(h.publicKey) != publicKeySize(h.keyType) ||
 		len(h.salt) != saltSize || len(h.nonce) != nonceSize || len(ciphertext) != ciphertextSize ||
 		!bytes.Equal(h.encode(ciphertext), data) {
 		return header{}, nil, ErrFormat

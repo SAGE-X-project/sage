@@ -143,10 +143,10 @@ func TestCreateAndUse(t *testing.T) {
 	}
 
 	d := mustDID(t, alice)
-	if err := s.Create(ID{d, RoleKEM}, KeyTypeX25519, pass("p"), WriteOptions{}); err != nil {
+	if err := s.Create(ID{DID: d, Role: RoleKEM}, KeyTypeX25519, pass("p"), WriteOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	k, err := s.KEMKey(d, pass("p"))
+	k, err := s.KEMKey(ID{DID: d, Role: RoleKEM}, pass("p"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,10 +163,10 @@ func TestCreateAndUse(t *testing.T) {
 		t.Fatal("the stored KEM key does not agree with its public key")
 	}
 
-	if err := s.Create(ID{d, RoleRegistryTx}, KeyTypeSecp256k1, pass("p"), WriteOptions{}); err != nil {
+	if err := s.Create(ID{DID: d, Role: RoleRegistryTx}, KeyTypeSecp256k1, pass("p"), WriteOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	tx, err := s.Signer(ID{d, RoleRegistryTx}, pass("p"))
+	tx, err := s.Signer(ID{DID: d, Role: RoleRegistryTx}, pass("p"))
 	if err != nil || tx.Public().Alg() != crypto.AlgES256K {
 		t.Fatalf("registry transaction key: %v", err)
 	}
@@ -231,7 +231,7 @@ func TestEmptyPassphrase(t *testing.T) {
 	s := newStore(t)
 	id := signing(t, alice)
 	mustImport(t, s, id, KeyTypeEd25519, 1, "p")
-	mustImport(t, s, ID{id.DID, RoleKEM}, KeyTypeX25519, 1, "p")
+	mustImport(t, s, ID{DID: id.DID, Role: RoleKEM}, KeyTypeX25519, 1, "p")
 	other := signing(t, alice+":2")
 	destroyed := pass("p")
 	destroyed.Destroy()
@@ -240,7 +240,7 @@ func TestEmptyPassphrase(t *testing.T) {
 		wantErr(t, name+" Import", s.Import(other, KeyTypeEd25519, secret.From(testKey(1)), p, WriteOptions{}), ErrPassphrase)
 		_, err := s.Signer(id, p)
 		wantErr(t, name+" Signer", err, ErrPassphrase)
-		_, err = s.KEMKey(id.DID, p)
+		_, err = s.KEMKey(ID{DID: id.DID, Role: RoleKEM}, p)
 		wantErr(t, name+" KEMKey", err, ErrPassphrase)
 	}
 	if n := len(fileNames(t, s)); n != 2 {
@@ -259,12 +259,14 @@ func TestImportRefusesInvalidKeys(t *testing.T) {
 		key  []byte
 		want error
 	}{
-		{"short seed", ID{d, RoleSigning}, KeyTypeEd25519, make([]byte, 31), crypto.ErrSigningKey},
-		{"64-byte Ed25519 key", ID{d, RoleSigning}, KeyTypeEd25519, make([]byte, 64), crypto.ErrSigningKey},
-		{"zero scalar", ID{d, RoleRegistryTx}, KeyTypeSecp256k1, make([]byte, 32), crypto.ErrSigningKey},
-		{"scalar over the order", ID{d, RoleSigning}, KeyTypeSecp256k1, overOrder, crypto.ErrSigningKey},
-		{"long X25519 key", ID{d, RoleKEM}, KeyTypeX25519, make([]byte, 33), crypto.ErrKEMKey},
-		{"no key", ID{d, RoleSigning}, KeyTypeEd25519, nil, secret.ErrDestroyed},
+		{"short seed", ID{DID: d, Role: RoleSigning}, KeyTypeEd25519, make([]byte, 31), crypto.ErrSigningKey},
+		{"64-byte Ed25519 key", ID{DID: d, Role: RoleSigning}, KeyTypeEd25519, make([]byte, 64), crypto.ErrSigningKey},
+		{"zeros as a scalar", ID{DID: d, Role: RoleRegistryTx}, KeyTypeSecp256k1, make([]byte, 32), ErrZeroKey},
+		{"scalar over the order", ID{DID: d, Role: RoleSigning}, KeyTypeSecp256k1, overOrder, crypto.ErrSigningKey},
+		{"long X25519 key", ID{DID: d, Role: RoleKEM}, KeyTypeX25519, make([]byte, 33), crypto.ErrKEMKey},
+		{"zeros as an Ed25519 seed", ID{DID: d, Role: RoleSigning}, KeyTypeEd25519, make([]byte, 32), ErrZeroKey},
+		{"zeros as an X25519 key", ID{DID: d, Role: RoleKEM}, KeyTypeX25519, make([]byte, 32), ErrZeroKey},
+		{"no key", ID{DID: d, Role: RoleSigning}, KeyTypeEd25519, nil, secret.ErrDestroyed},
 	} {
 		wantErr(t, tc.name, s.Import(tc.id, tc.k, secret.From(tc.key), pass("p"), WriteOptions{}), tc.want)
 	}
@@ -306,19 +308,75 @@ func TestNotFoundAndDelete(t *testing.T) {
 	id := signing(t, alice)
 	_, err := s.Signer(id, pass("p"))
 	wantErr(t, "Signer", err, ErrNotFound)
-	_, err = s.KEMKey(id.DID, pass("p"))
+	_, err = s.KEMKey(ID{DID: id.DID, Role: RoleKEM}, pass("p"))
 	wantErr(t, "KEMKey", err, ErrNotFound)
 	wantErr(t, "Delete", s.Delete(id), ErrNotFound)
 
 	mustImport(t, s, id, KeyTypeEd25519, 1, "p")
 	// The same DID has a separate entry for each role.
-	_, err = s.Signer(ID{id.DID, RoleRegistryTx}, pass("p"))
+	_, err = s.Signer(ID{DID: id.DID, Role: RoleRegistryTx}, pass("p"))
 	wantErr(t, "another role", err, ErrNotFound)
 	if err := s.Delete(id); err != nil {
 		t.Fatal(err)
 	}
 	_, err = s.Signer(id, pass("p"))
 	wantErr(t, "Signer after Delete", err, ErrNotFound)
+}
+
+// TestRotation: the old and the new key of one DID and role are there at the
+// same time, until the host deletes the old one.
+func TestRotation(t *testing.T) {
+	s := newStore(t)
+	for _, tc := range []struct {
+		role Role
+		k    KeyType
+	}{{RoleSigning, KeyTypeEd25519}, {RoleRegistryTx, KeyTypeSecp256k1}, {RoleKEM, KeyTypeX25519}} {
+		public := func(id ID) string {
+			t.Helper()
+			if tc.role == RoleKEM {
+				k, err := s.KEMKey(id, pass("p"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				b := k.Public()
+				return string(b[:])
+			}
+			h, err := s.Signer(id, pass("p"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			return string(h.Public().Bytes())
+		}
+		old := ID{DID: mustDID(t, alice), Role: tc.role}
+		next := old
+		next.Name = "2027-01"
+		mustImport(t, s, old, tc.k, 1, "p")
+		first := public(old)
+		mustImport(t, s, next, tc.k, 2, "p")
+		second := public(next)
+		if first == second || public(old) != first {
+			t.Fatalf("%v: the new key took the place of the old one", tc.role)
+		}
+		names := map[string]string{}
+		list, err := s.ListUnverified()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range list {
+			if e.ID.Role == tc.role {
+				names[e.ID.Name] = string(e.PublicKey)
+			}
+		}
+		if len(names) != 2 || names[""] != first || names["2027-01"] != second {
+			t.Fatalf("%v: listed %q", tc.role, names)
+		}
+		if err := s.Delete(old); err != nil {
+			t.Fatal(err)
+		}
+		if public(next) != second {
+			t.Fatalf("%v: the new key changed", tc.role)
+		}
+	}
 }
 
 func TestWrongPassphrase(t *testing.T) {
@@ -336,7 +394,7 @@ func TestListUnverified(t *testing.T) {
 	if list, err := s.ListUnverified(); err != nil || len(list) != 0 {
 		t.Fatalf("empty store: %v, %v", list, err)
 	}
-	a, b := signing(t, alice), ID{mustDID(t, alice), RoleRegistryTx}
+	a, b := signing(t, alice), ID{DID: mustDID(t, alice), Role: RoleRegistryTx}
 	mustImport(t, s, a, KeyTypeEd25519, 1, "p")
 	mustImport(t, s, b, KeyTypeSecp256k1, 2, "q")
 	for _, name := range []string{".DS_Store", "notes", a.fileName() + ".bak", a.fileName()[1:], "x" + a.fileName()[1:], strings.Repeat("A", nameDigits) + entrySuffix} {
@@ -379,7 +437,19 @@ func TestListUnverified(t *testing.T) {
 	wantErr(t, "Signer", err, ErrDecrypt)
 
 	// A damaged file and a file under the name of another entry are reported
-	// and do not hide the rest.
+	// and do not hide the rest, wherever they are in the order of the names.
+	first := filepath.Join(s.dir, strings.Repeat("0", nameDigits)+entrySuffix)
+	if err := os.WriteFile(first, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	list, err = s.ListUnverified()
+	wantErr(t, "damaged first file", err, ErrFormat)
+	if len(list) != 2 {
+		t.Fatalf("listing: %v", list)
+	}
+	if err := os.Remove(first); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(s.dir, a.fileName()), []byte("{}"), 0o600); err != nil {
 		t.Fatal(err)
 	}

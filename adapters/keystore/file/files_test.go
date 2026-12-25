@@ -20,6 +20,7 @@ package file
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -70,6 +71,7 @@ func TestOnlyOneCreatorWins(t *testing.T) {
 }
 
 // TestReplaceWhileLoading: a reader sees one whole entry, the old or the new.
+// A writer may lose its temporary file to another one, and says so.
 func TestReplaceWhileLoading(t *testing.T) {
 	s := newStore(t)
 	id := signing(t, alice)
@@ -84,7 +86,9 @@ func TestReplaceWhileLoading(t *testing.T) {
 	for i := range writers {
 		writing.Go(func() {
 			for range rounds {
-				if err := s.Import(id, KeyTypeEd25519, secret.From(testKey(i)), pass("p"), WriteOptions{Replace: true}); err != nil {
+				err := s.Import(id, KeyTypeEd25519, secret.From(testKey(i)), pass("p"), WriteOptions{Replace: true})
+				var rename *os.LinkError
+				if err != nil && (!errors.Is(err, fs.ErrNotExist) || !errors.As(err, &rename)) {
 					t.Error(err)
 				}
 			}
@@ -158,21 +162,64 @@ func TestCrashBeforeCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantPublic(t, s, id, "p", edPublic(3))
+	// The replaced key is gone, also from what the crashed writes left.
+	of := func(id ID) (n int) {
+		for _, name := range fileNames(t, s) {
+			if strings.HasPrefix(name, strings.TrimSuffix(id.fileName(), entrySuffix)) {
+				n++
+			}
+		}
+		return n
+	}
+	if of(id) != 1 || of(fresh) != 2 {
+		t.Fatalf("after Replace: %d and %d files, want 1 and 2", of(id), of(fresh))
+	}
 
 	// Delete also removes what the crashed writes of this entry left, and
 	// nothing of another entry.
+	crash(id)
 	if err := s.Delete(id); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range fileNames(t, s) {
-		if !strings.HasPrefix(name, strings.TrimSuffix(fresh.fileName(), entrySuffix)) {
-			t.Errorf("left after Delete: %s", name)
-		}
-	}
-	if n := len(fileNames(t, s)); n != 2 {
-		t.Fatalf("%d files, want the other entry and its leftover", n)
+	if of(id) != 0 || of(fresh) != 2 {
+		t.Fatalf("after Delete: %d and %d files, want 0 and 2", of(id), of(fresh))
 	}
 	wantPublic(t, s, fresh, "p", edPublic(2))
+
+	// Without an entry, Delete still removes the leftovers.
+	crash(id)
+	wantErr(t, "Delete", s.Delete(id), ErrNotFound)
+	if of(id) != 0 {
+		t.Fatal("a leftover was kept")
+	}
+}
+
+// TestLeftoverThatStays: a leftover that cannot be removed does not keep the
+// entry, nor the other leftovers, and is reported.
+func TestLeftoverThatStays(t *testing.T) {
+	s := newStore(t)
+	id := signing(t, alice)
+	mustImport(t, s, id, KeyTypeEd25519, 1, "p")
+	leftover := filepath.Join(s.dir, temporaryPrefix(id.fileName())+"0"+temporarySuffix)
+	if err := os.MkdirAll(filepath.Join(leftover, "full"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	other := strings.Replace(leftover, ".0.", ".1.", 1)
+	if err := os.WriteFile(other, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Import(id, KeyTypeEd25519, secret.From(testKey(2)), pass("p"), WriteOptions{Replace: true}); err == nil {
+		t.Error("Replace does not report the leftover")
+	}
+	wantPublic(t, s, id, "p", edPublic(2))
+	if _, err := os.Lstat(other); err == nil {
+		t.Error("the second leftover was kept")
+	}
+	if err := s.Delete(id); err == nil || errors.Is(err, ErrNotFound) {
+		t.Errorf("Delete does not report the leftover: %v", err)
+	}
+	_, err := s.Signer(id, pass("p"))
+	wantErr(t, "Signer after Delete", err, ErrNotFound)
 }
 
 // TestFileOverTheLimit: a large file is refused without reading all of it.

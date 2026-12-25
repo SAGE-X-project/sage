@@ -20,18 +20,23 @@
 // one file for each key, all in one directory (spec 0.9.0-draft.1.1,
 // 00-overview.md §7.3 item 6).
 //
-// A key is named by the DID it belongs to and by what it is for (ID). It is
-// never named or found by its KeyID, which is for logs only (E01-13). The
-// store gives out handles that sign or agree on keys; no method returns a
-// private key.
+// A key is named by the DID it belongs to, by what it is for, and by a name
+// that the host picks (ID). It is never named or found by its KeyID, which is
+// for logs only (E01-13). The store gives out handles that sign or agree on
+// keys; no method returns a private key. So a passphrase is changed by
+// importing the key again with Replace, from where the host has it; a key that
+// Create made is rotated instead (ID.Name).
+//
+// Do not store one key in two roles. The store does not notice it, and then
+// the limits of a role protect nothing.
 //
 // # What protects a key
 //
 // The key is encrypted with XChaCha20-Poly1305 under a key that Argon2id
 // derives from the passphrase. Every write takes a new random salt and a new
 // random nonce. Everything else in the file is authenticated with the key, so
-// a file that was changed, or moved to the name of another DID or role, is
-// refused. Argon2id makes each guess at a passphrase cost 64 MiB of memory;
+// a file that was changed, or moved to the name of another ID, is refused.
+// Argon2id makes each guess at a passphrase cost 64 MiB of memory;
 // it does not make a passphrase that is easy to guess a good one.
 //
 // On Unix systems the store refuses a directory or a file that gives any
@@ -42,6 +47,8 @@
 //
 // # What does not
 //
+//   - The DID, the role, the name and the public key are plain text in the
+//     file. Whoever can read it learns which agent has which keys.
 //   - Windows and the other systems that are not Unix: the mode and the owner
 //     of a file say nothing about access there, so the store does not check
 //     them. New files get the access list of their directory. Put the
@@ -54,7 +61,10 @@
 //     put back an older one of the same ID, which opens with the passphrase
 //     that it had.
 //   - Memory: a handle holds the private key while it is in use, and the Go
-//     runtime may keep copies (package core/secret).
+//     runtime may keep copies (package core/secret). The working memory of
+//     Argon2id, from which the encryption key can be computed, is not cleared.
+//     One derivation runs at a time in each Store, so a host that opens
+//     several needs 64 MiB for each.
 //
 // A DID does not name its network (E06-06), so agents of two networks of one
 // chain need two directories.
@@ -71,17 +81,20 @@ import (
 	"sync"
 
 	"github.com/sage-x-project/sage/core/crypto"
-	"github.com/sage-x-project/sage/core/did"
 	"github.com/sage-x-project/sage/core/secret"
 )
 
-// ErrID is returned for an ID without a DID or with a role that does not
-// exist or does not fit the method, and for a DID whose canonical form is
-// longer than 256 bytes.
+// ErrID is returned for an ID without a DID, with a role that does not exist
+// or does not fit the method, or with a name that is not allowed, and for a
+// DID whose canonical form is longer than 256 bytes.
 var ErrID = errors.New("keystore/file: invalid key ID")
 
 // ErrKeyType is returned for a key type that the role does not allow.
 var ErrKeyType = errors.New("keystore/file: key type not allowed for the role")
+
+// ErrZeroKey is returned for a private key of 32 zero bytes. It is most
+// likely a buffer that was cleared before the import.
+var ErrZeroKey = errors.New("keystore/file: private key is all zeros")
 
 // ErrPassphrase is returned for an empty or destroyed passphrase.
 var ErrPassphrase = errors.New("keystore/file: empty passphrase")
@@ -151,8 +164,13 @@ func Open(dir string) (*Store, error) {
 
 // WriteOptions says how Create and Import treat an existing entry.
 type WriteOptions struct {
-	// Replace lets the new key take the place of an existing one, which is
-	// then gone.
+	// Replace lets the new key take the place of an existing one. When the
+	// call succeeds, the old one is gone from the directory; after an error
+	// or a crash a temporary file may still hold it, until the next Replace
+	// or Delete. It is for a key that is not in use, or for the same key
+	// under a new passphrase. To change a key in use, see ID.Name.
+	//
+	// Another write of the same entry that runs meanwhile may fail.
 	Replace bool
 }
 
@@ -182,6 +200,9 @@ func (s *Store) Import(id ID, k KeyType, key, passphrase secret.Bytes, o WriteOp
 	}
 	if !id.Role.allows(k) {
 		return ErrKeyType
+	}
+	if key.Equal(secret.From(make([]byte, keySize))) {
+		return ErrZeroKey
 	}
 	public, err := publicKey(k, key)
 	if err != nil {
@@ -224,9 +245,13 @@ func (s *Store) Signer(id ID, passphrase secret.Bytes) (crypto.Signer, error) {
 	return roleSigner{signer, id.Role}, nil
 }
 
-// KEMKey returns a handle for the KEM key of d, stored with RoleKEM.
-func (s *Store) KEMKey(d did.DID, passphrase secret.Bytes) (crypto.KEMKey, error) {
-	_, key, err := s.load(ID{DID: d, Role: RoleKEM}, passphrase)
+// KEMKey returns a handle for the KEM key stored under id, whose role is
+// RoleKEM.
+func (s *Store) KEMKey(id ID, passphrase secret.Bytes) (crypto.KEMKey, error) {
+	if id.Role != RoleKEM {
+		return nil, ErrID
+	}
+	_, key, err := s.load(id, passphrase)
 	if err != nil {
 		return nil, err
 	}
@@ -271,8 +296,9 @@ func (s *Store) read(dir directory, name string) (header, []byte, error) {
 	return h, ciphertext, nil
 }
 
-// Delete removes the entry of id, and the temporary files that unfinished
-// writes of it left; a write of the same entry that runs meanwhile fails. It
+// Delete removes the entry of id, and then the temporary files that unfinished
+// writes of it left. After another error than ErrNotFound one of them may
+// still hold a key. A write of the same entry that runs meanwhile may fail. It
 // needs no passphrase, as anyone who can write to the directory can remove a
 // file. It does not overwrite the bytes on the disk.
 func (s *Store) Delete(id ID) error {

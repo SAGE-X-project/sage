@@ -25,6 +25,10 @@ import (
 	"syscall"
 )
 
+// readFlags open a file without waiting: a pipe that takes the place of an
+// entry would block until somebody writes to it.
+const readFlags = os.O_RDONLY | syscall.O_NONBLOCK
+
 // private reports whether only the user uid has access to a file, as far as
 // its mode tells.
 func private(fi os.FileInfo, uid int) bool {
