@@ -295,8 +295,8 @@ func (c *chain) register(r *ethereum.Registrar, reg ethereum.Registration) {
 
 // serve makes the chain reachable as a JSON-RPC node over HTTP. If the chain is
 // live, a transaction is in a block at once, with another block after it, and
-// no block is dated later than now, so that a process with the real clock can
-// read a chain that wait moved into the future.
+// no finalized block is dated later than now, so that a verifier with the real
+// clock can read a chain that wait moved into the future.
 func (c *chain) serve() string { return c.serveExcept(nil) }
 
 // serveExcept is serve with other answers to the methods that lie names.
@@ -336,7 +336,7 @@ func (c *chain) serveExcept(lie map[string]map[string]any) string {
 				c.backend.Commit()
 				c.backend.Commit()
 			}
-			if c.live && req.Method == "eth_getBlockByNumber" {
+			if c.live && req.Method == "eth_getBlockByNumber" && req.Params[0] == "finalized" {
 				reply["result"] = redate(result)
 			}
 		}

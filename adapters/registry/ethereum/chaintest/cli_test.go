@@ -106,7 +106,9 @@ func (w *tools) publicKey(args ...string) string {
 
 type resolved struct {
 	Accepted   bool
+	Refusal    string
 	SigningKey string
+	KEMKey     string
 	Endpoint   string
 	Owner      string
 	Active     bool
@@ -135,40 +137,101 @@ func TestTools(t *testing.T) {
 	}
 	w.run("sage-crypto", "generate", d)
 	w.run("sage-crypto", "generate", d, "--name", "next", "--type", "secp256k1")
+	w.run("sage-crypto", "generate", d, "--role", "kem")
+	w.run("sage-crypto", "generate", d, "--role", "kem", "--name", "next")
 	first, next := w.publicKey(d), w.publicKey(d, "--name", "next")
+	kem, nextKEM := w.publicKey(d, "--role", "kem"), w.publicKey(d, "--role", "kem", "--name", "next")
+	applications := func(want int) {
+		t.Helper()
+		if left, _ := filepath.Glob(filepath.Join(w.home, ".sage", "applications", "*")); len(left) != want {
+			t.Errorf("applications %v, want %d", left, want)
+		}
+	}
+	status := func(want string) {
+		t.Helper()
+		if got := w.run("sage-did", "status", d); !strings.HasPrefix(got, want) {
+			t.Errorf("status %q, want %q", got, want)
+		}
+	}
 
-	commit := []string{"commit", d, "--name", "agent", "--endpoint", "https://agent.example", "--no-kem"}
+	w.write("capabilities.json", `{"capabilities": ["sum\u009b"], "endpoints": [{"type": "docs", "uri": "https://docs.example"}]}`)
+	commit := []string{"commit", d, "--name", "agent", "--endpoint", "https://agent.example", "--capabilities", filepath.Join(w.home, "capabilities.json")}
 	w.fails("nothing was sent", "sage-did", commit...)
-	w.run("sage-did", append(commit, "--yes")...)
-	w.fails("exists", "sage-did", append(commit, "--yes")...)
-	w.fails("too soon", "sage-did", "register", d)
-	c.wait(2 * time.Minute)
-	c.backend.Commit()
+	commit = append(commit, "--yes")
+	w.fails("over the limit", "sage-did", append(commit, "--max-fee", "0.000001")...)
+	applications(0)
+	w.run("sage-did", commit...)
+	w.fails("exists", "sage-did", commit...)
+	w.run("sage-did", "withdraw", d)
+	applications(0)
+	w.run("sage-did", commit...)
+	c.pass(2 * time.Hour)
+	status("expired")
+	w.run("sage-did", commit...)
+	status("committed")
+	w.fails("less than a minute", "sage-did", "register", d)
+	applications(1)
+	c.pass(2 * time.Minute)
+
+	// The first run ends before it sees its transaction.
+	kept, err := filepath.Glob(filepath.Join(w.home, ".sage", "applications", "*"))
+	if err != nil || len(kept) != 1 {
+		t.Fatal(kept, err)
+	}
+	application, err := os.ReadFile(kept[0])
+	if err != nil {
+		t.Fatal(err)
+	}
 	w.run("sage-did", "register", d)
-	c.wait(2 * time.Hour)
-	c.backend.Commit()
+	applications(0)
+	if err := os.WriteFile(kept[0], application, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	status("registered")
+	w.fails("exists", "sage-did", commit...)
+	w.run("sage-did", "register", d)
+	applications(0)
+
+	c.pass(2 * time.Hour)
 	w.run("sage-did", "activate", d)
 	c.finalize()
 	r, err := w.resolve(d)
-	if err != nil || !r.Accepted || r.SigningKey != first || r.Owner != c.address.Hex() || len(r.Keys) != 1 {
+	if err != nil || !r.Accepted || r.SigningKey != first || r.Owner != c.address.Hex() || len(r.Keys) != 2 || r.KEMKey != kem {
 		t.Fatalf("after the registration: %+v, %v", r, err)
 	}
+	card := w.run("sage-did", "card", "generate", d)
+	w.write("card.json", card)
+	verify := []string{"card", "verify", d, filepath.Join(w.home, "card.json")}
+	if got := w.run("sage-did", verify...); !strings.Contains(got, `"sum\u009b"`) || !strings.Contains(got, "https://docs.example") {
+		t.Errorf("card %s", got)
+	}
+	if _, errOut, err := w.try(card, "sage-did", "card", "verify", d, "-"); err != nil {
+		t.Errorf("card on standard input: %s", errOut)
+	}
+	w.fails("peer_mismatch", "sage-did", "card", "verify", "did:sage:ethereum:other", verify[3])
+	w.fails("not an eligible key", "sage-did", "card", "generate", d, "--key", "next")
 
 	w.run("sage-did", "key", "add", d, "--key", "next")
 	w.run("sage-did", "key", "revoke", d, "--public-key", first)
+	w.run("sage-did", "key", "set-kem", d, "--key", "next")
 	w.run("sage-did", "update", d, "--endpoint", "https://moved.example")
 	c.finalize()
 	r, err = w.resolve(d)
-	if err != nil || !r.Accepted || r.SigningKey != next || r.Endpoint != "https://moved.example" || len(r.Keys) != 1 {
+	if err != nil || !r.Accepted || r.SigningKey != next || r.Endpoint != "https://moved.example" || len(r.Keys) != 2 || r.KEMKey != nextKEM {
 		t.Fatalf("after the changes: %+v, %v", r, err)
 	}
+	w.fails("key_not_eligible", "sage-did", verify...)
 
 	w.run("sage-did", "deactivate", d)
+	w.run("sage-did", "deactivate", d)
 	c.finalize()
-	if r, err = w.resolve(d); err == nil || r.Accepted || r.Active {
+	if r, err = w.resolve(d); err == nil || r.Accepted || r.Active || !strings.Contains(r.Refusal, "inactive") {
 		t.Errorf("after the deactivation: %+v, %v", r, err)
 	}
-	if left, _ := filepath.Glob(filepath.Join(w.home, ".sage", "applications", "*")); len(left) != 0 {
-		t.Errorf("a finished application is still there: %v", left)
-	}
+	w.fails("nothing was sent", "sage-did", "close", d)
+	w.fails("Stake still locked", "sage-did", "close", d, "--yes")
+	c.pass(30 * 24 * time.Hour)
+	w.run("sage-did", "close", d, "--yes")
+	w.fails("Agent already closed", "sage-did", "activate", d)
+	applications(0)
 }
