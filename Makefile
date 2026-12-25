@@ -106,11 +106,16 @@ build-platform:
 		./$(CMD_DIR)/$(VERIFY_BINARY)
 	@echo "Build complete: $(DIST_DIR)/$(GOOS)-$(GOARCH)/"
 
+# Make cannot know whether a tool in $(BIN_DIR) is up to date, so it asks Go every
+# time. An old one could still write private keys to the screen.
+.PHONY: FORCE
+FORCE:
+
 # Build sage-crypto binary
 .PHONY: build-crypto
 build-crypto: $(BIN_DIR)/$(CRYPTO_BINARY)
 
-$(BIN_DIR)/$(CRYPTO_BINARY):
+$(BIN_DIR)/$(CRYPTO_BINARY): FORCE
 	@echo "Building $(CRYPTO_BINARY)..."
 	@echo "Version: $(VERSION) | Commit: $(GIT_COMMIT) | Branch: $(GIT_BRANCH)"
 	@mkdir -p $(BIN_DIR)
@@ -131,7 +136,7 @@ vectors-check:
 .PHONY: build-did
 build-did: $(BIN_DIR)/$(DID_BINARY)
 
-$(BIN_DIR)/$(DID_BINARY):
+$(BIN_DIR)/$(DID_BINARY): FORCE
 	@echo "Building $(DID_BINARY)..."
 	@echo "Version: $(VERSION) | Commit: $(GIT_COMMIT) | Branch: $(GIT_BRANCH)"
 	@mkdir -p $(BIN_DIR)
@@ -142,7 +147,7 @@ $(BIN_DIR)/$(DID_BINARY):
 .PHONY: build-verify
 build-verify: $(BIN_DIR)/$(VERIFY_BINARY)
 
-$(BIN_DIR)/$(VERIFY_BINARY):
+$(BIN_DIR)/$(VERIFY_BINARY): FORCE
 	@echo "Building $(VERIFY_BINARY)..."
 	@echo "Version: $(VERSION) | Commit: $(GIT_COMMIT) | Branch: $(GIT_BRANCH)"
 	@mkdir -p $(BIN_DIR)

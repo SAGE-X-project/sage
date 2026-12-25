@@ -11,7 +11,7 @@ Older releases get no security fixes for the standard library, so SAGE does not 
 
 - With `GOTOOLCHAIN=auto`, the default, an older `go` command downloads the version that `go.mod` asks for.
 - The `core` tests and the draft.1 tests of the root module run on both releases. The other jobs use the toolchain version.
-- `make check-go-version` fails when a Dockerfile, a workflow, another module, the badge in `README.md` or the table above names another version.
+- `make check-go-version` fails when a Dockerfile, a workflow, another module, the quick start in `README.md` or the table above names another version.
 - `govulncheck` runs in every module, so a fixed vulnerability of the standard library shows up as a failed job until the toolchain is raised.
 
 To raise the toolchain, change the `toolchain` line and run `make check-go-version`; it lists the other places.

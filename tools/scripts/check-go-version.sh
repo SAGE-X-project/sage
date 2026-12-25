@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # The Go toolchain version is declared once in go.mod (`toolchain goX.Y.Z`),
 # and the second release that the CI tests once in docs/GO_VERSION_REQUIREMENT.md.
-# This script fails when a Dockerfile, a workflow, another module, the badge in
-# README.md or that document says something else, and for a version in a
-# workflow that it cannot read.
+# This script fails when a Dockerfile, a workflow, another module, README.md or
+# that document says something else, and for a version in a workflow that it
+# cannot read.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
@@ -44,7 +44,7 @@ while IFS= read -r f; do
   grep -qx "go $language" "$f" || bad "$f" "$(grep '^go ' "$f" || echo 'no go line')" "go $language"
 done < <(git ls-files -- '*/go.mod')
 
-grep -q "badge/Go-$want-blue" README.md || bad README.md "the Go badge is for another version" "$want"
+grep -qF "You need Go ${language%.*} or later" README.md || bad README.md "the quick start names another minimum" "Go ${language%.*}"
 grep -qF "container images | Go $want |" "$doc" || bad "$doc" "the table has another toolchain" "$want"
 grep -qF "users of the modules | Go $language |" "$doc" || bad "$doc" "the table has another minimum" "$language"
 

@@ -24,7 +24,8 @@ their licenses.
 
 For a complete list of dependencies and their licenses, please see:
 - The "Go Module Dependencies" section below for Go module dependencies.
-- contracts/ethereum/package.json for smart contract dependencies.
+- The package.json files of https://github.com/SAGE-X-project/sage-contracts for
+  smart contract dependencies.
 
 ================================================================================
 

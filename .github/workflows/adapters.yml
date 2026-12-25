@@ -31,6 +31,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # check-core-version.sh takes the core of an earlier commit
       - name: Set up Go
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
@@ -47,6 +49,8 @@ jobs:
         run: GOOS=windows adapters/scripts/each-module.sh go vet ./...
       - name: Build
         run: adapters/scripts/each-module.sh go build ./...
+      - name: Build with the version of the core that each module requires
+        run: adapters/scripts/each-module.sh "$PWD/adapters/scripts/check-core-version.sh"
       - name: Run tests with the race detector
         run: adapters/scripts/each-module.sh go test -race -count=1 ./...
 

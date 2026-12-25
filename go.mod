@@ -22,6 +22,7 @@ require (
 	github.com/sage-x-project/did-go/advanced/sage v0.0.0-20261018163844-6cd2c9c6cbe8
 	github.com/sage-x-project/sage/adapters/keystore/file v0.0.0-20261225130922-3a72eea70d99
 	github.com/sage-x-project/sage/adapters/registry/ethereum v0.0.0-20261225130922-3a72eea70d99
+	github.com/sage-x-project/sage/adapters/websocket v0.0.0-20261225130922-3a72eea70d99
 	github.com/sage-x-project/sage/core v0.0.0-20261225130922-3a72eea70d99
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/pflag v1.0.10
@@ -106,3 +107,5 @@ replace github.com/sage-x-project/sage/core => ./core
 replace github.com/sage-x-project/sage/adapters/keystore/file => ./adapters/keystore/file
 
 replace github.com/sage-x-project/sage/adapters/registry/ethereum => ./adapters/registry/ethereum
+
+replace github.com/sage-x-project/sage/adapters/websocket => ./adapters/websocket

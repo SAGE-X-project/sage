@@ -1,13 +1,12 @@
 name: Docker Build
 
-# Pushes to main and tags build and publish the multi-architecture image.
+# Pushes to main and dev build and publish the multi-architecture image. The
+# image of a version comes only from release.yml, which signs it.
 # Pull requests only build the amd64 image and run a smoke test, and only
 # when something that affects the image changed.
 on:
   push:
     branches: [main, dev]
-    tags:
-      - 'v*'
   pull_request:
     branches: [main]
     paths:
@@ -71,9 +70,6 @@ jobs:
           tags: |
             type=ref,event=branch
             type=ref,event=pr
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=semver,pattern={{major}}
             type=sha
             type=raw,value=latest,enable={{is_default_branch}}
 
