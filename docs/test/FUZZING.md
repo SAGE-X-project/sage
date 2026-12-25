@@ -41,6 +41,34 @@ go test -fuzz=FuzzKeyPairGeneration -fuzztime=30s ./crypto
 go test -fuzz=FuzzSignAndVerify -fuzztime=1m -parallel=4 ./crypto
 ```
 
+### Core Module and Adapters
+
+`scripts/fuzz.sh` finds and runs every target of the `core` module and of the
+modules under `adapters/`. `make fuzz` and the targets below belong to the root
+module.
+
+```bash
+# List every target
+./scripts/fuzz.sh list
+
+# Fuzz every target for about 20 seconds each
+./scripts/fuzz.sh run 20
+
+# Fuzz one target for 10 minutes
+./scripts/fuzz.sh run 600 core/jcs:FuzzParse
+```
+
+`.github/workflows/fuzz.yml` runs the same script: 20 seconds per target on a
+pull request that changes this code, 10 minutes per target at night. The inputs
+that the nightly run generates are kept and are the start of the next run and
+of the pull request runs.
+
+When a target fails, the script prints the file with the failing input, and the
+workflow uploads it as `fuzz-failures-<group>`. Unpack the artifact at the
+repository root and run `go test` in the package to reproduce the failure. Git
+ignores `testdata/fuzz`, so add the input to the target with `f.Add` together
+with the fix.
+
 ### Available Go Fuzz Tests
 
 #### Crypto Package

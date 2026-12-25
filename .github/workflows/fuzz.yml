@@ -1,0 +1,148 @@
+name: Fuzz
+
+# Native Go fuzzing of the core module and of every module under adapters/:
+# 20 s per target on a pull request, 10 minutes per target at night.
+# scripts/fuzz.sh finds the modules and the targets when the workflow runs and
+# explains how a run is bounded, so a new target needs no edit here.
+
+on:
+  pull_request:
+    branches: [main, dev, 'spec/**']
+    # If this check becomes a required one, remove the filter: a workflow that
+    # a filter skips leaves its required checks pending.
+    paths: ['core/**', 'adapters/**', 'scripts/fuzz.sh', '.github/workflows/fuzz.yml']
+  schedule:
+    # Fires only for the workflow file on the default branch, and fuzzes that
+    # branch. workflow_dispatch needs the file there too, but takes any branch.
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: Seconds per target
+        type: number
+        default: 60
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fuzz-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  GO_VERSION: '1.26.11'
+  GOTOOLCHAIN: auto
+  GOFLAGS: -mod=readonly
+  FUZZ_CORPUS: /tmp/sage-fuzz/corpus
+  FUZZ_FAILURES: /tmp/sage-fuzz/failures
+
+jobs:
+  list:
+    name: List fuzz targets
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      seconds: ${{ steps.list.outputs.seconds }}
+      groups: ${{ steps.list.outputs.groups }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          # The cache of core.yml, which its push runs keep on the base branch.
+          cache-dependency-path: core/go.mod
+      # One target uses every CPU of a runner, so a job runs its targets one
+      # after the other, and a second job starts only when the targets do not
+      # fit into the second number: 7 minutes on a pull request, 90 otherwise.
+      - name: List the targets and group them into jobs
+        id: list
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_SECONDS: ${{ inputs.seconds }}
+        run: |
+          case "$EVENT" in
+            pull_request) seconds=20 limit=420 ;;
+            schedule) seconds=600 limit=5400 ;;
+            *) seconds=$INPUT_SECONDS limit=5400 ;;
+          esac
+          groups=$(./scripts/fuzz.sh matrix "$seconds" "$limit")
+          printf 'seconds=%s\ngroups=%s\n' "$seconds" "$groups" | tee -a "$GITHUB_OUTPUT"
+
+  fuzz:
+    name: Fuzz (${{ matrix.group.id }} of ${{ matrix.group.of }})
+    needs: list
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ matrix.group.minutes }}
+    strategy:
+      fail-fast: false
+      matrix:
+        group: ${{ fromJSON(needs.list.outputs.groups) }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: core/go.mod
+      # The corpus is a cache and not an artifact because of who can write it.
+      # A run reads the caches of its own ref, of the base branch and of the
+      # default branch. What a pull request run saves, from a fork or not,
+      # belongs to refs/pull/<number>/merge, which no other ref reads. So this
+      # corpus comes only from the job below, on the default branch or on the
+      # branch of a manual run. An artifact would have to be looked up by its
+      # name among those of all runs, and a pull request can choose that name.
+      - name: Restore the corpus
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.FUZZ_CORPUS }}
+          key: fuzz-corpus-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: fuzz-corpus-
+      - name: Fuzz
+        env:
+          BUDGET: ${{ needs.list.outputs.seconds }}
+          TARGETS: ${{ matrix.group.targets }}
+        # TARGETS is split on purpose: no target holds a space.
+        run: ./scripts/fuzz.sh run "$BUDGET" $TARGETS
+      # Unpacked into the repository, the files are found by go test.
+      - name: Upload the failing inputs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-failures-${{ matrix.group.id }}
+          path: ${{ env.FUZZ_FAILURES }}
+          if-no-files-found: ignore # a seed or a build can fail as well
+          retention-days: 30
+      - name: Pass the corpus on
+        if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-corpus-${{ matrix.group.id }}
+          path: ${{ env.FUZZ_CORPUS }}
+          if-no-files-found: ignore
+          retention-days: 1
+
+  # Every group restored the whole corpus and added to its own targets. This
+  # job joins them, so targets may move between groups from run to run. The
+  # cache of an earlier run cannot be changed, so each run saves a new one, and
+  # the prefix above finds the latest; GitHub drops the unused ones.
+  corpus:
+    name: Keep the corpus
+    needs: [list, fuzz]
+    if: ${{ !cancelled() && needs.list.result == 'success' && github.event_name != 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Join the corpus of every group
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          pattern: fuzz-corpus-*
+          merge-multiple: true
+          path: ${{ env.FUZZ_CORPUS }}
+      - name: Save the corpus
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.FUZZ_CORPUS }}
+          key: fuzz-corpus-${{ github.run_id }}-${{ github.run_attempt }}
