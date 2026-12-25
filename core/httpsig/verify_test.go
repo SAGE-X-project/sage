@@ -682,7 +682,8 @@ func TestWriteAuthenticationFailure(t *testing.T) {
 	}
 	a, b := write("stale"), write("digest")
 	if a.Code != http.StatusUnauthorized || a.Body.String() != "authentication failed" ||
-		a.Header().Get("WWW-Authenticate") != `SAGE-RFC9421 realm="agents"` || a.Header().Get("X-Reason") != "" {
+		a.Header().Get("WWW-Authenticate") != `SAGE-RFC9421 realm="agents"` || a.Header().Get("X-Reason") != "" ||
+		a.Header().Get("Connection") != "close" || a.Header().Get("Cache-Control") != "no-store" {
 		t.Fatalf("%d %q %v", a.Code, a.Body.String(), a.Header())
 	}
 	if a.Body.String() != b.Body.String() || len(a.Header()) != len(b.Header()) {
