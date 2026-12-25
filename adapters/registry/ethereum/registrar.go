@@ -74,7 +74,9 @@ const (
 // the age that its cache allows.
 //
 // It is safe for concurrent use. An account has one open transaction at a
-// time; ErrPending reports another one.
+// time; ErrPending reports another one. Use one Registrar for an account: two
+// processes that send at the same moment use the same nonce, and only one of
+// the two transactions gets into a block.
 type Registrar struct {
 	reader  *Resolver
 	calls   *abi.ABI
@@ -87,8 +89,9 @@ type Registrar struct {
 }
 
 // NewRegistrar checks c and returns a Registrar for the registry that c names.
-// It contacts no endpoint. Confirmations, MaxBlockAge and Clock have no effect
-// on it.
+// It contacts no endpoint. Confirmations and MaxBlockAge have no effect on it:
+// it reads the block before the latest one and returns ErrStale when that is
+// more than two minutes behind the clock or behind what another node offers.
 //
 // account is a secp256k1 key that signs with crypto.PurposeRegistryTx. It pays
 // for the transactions and need not be a key of an agent. maxFee is the most
@@ -96,7 +99,7 @@ type Registrar struct {
 // The nodes suggest the fee, so without this limit one of them could make the
 // account pay any price. Registering costs by far the most: 1.2 million gas for
 // an agent with one Ed25519 key and up to 16.8 million for a large one, and
-// about three times that where the Amsterdam rules are in force. Commit checks
+// three to five times that where the Amsterdam rules are in force. Commit checks
 // that Register fits into the limit too.
 func NewRegistrar(c Config, account crypto.Signer, maxFee *big.Int) (*Registrar, error) {
 	reader, err := NewResolver(c)
@@ -135,7 +138,7 @@ func (r *Registrar) Account() string {
 // Stake returns what the registry asks for a registration, in wei.
 func (r *Registrar) Stake(ctx context.Context) (*big.Int, error) {
 	var stake *big.Int
-	err := r.read(ctx, func(opts *bind.CallOpts, _ block) (err error) {
+	err := r.read(ctx, func(opts *bind.CallOpts, _ time.Time) (err error) {
 		if stake, err = r.reader.registry.RegistrationStake(opts); err != nil {
 			return callError(opts.Context, err)
 		}
@@ -145,17 +148,17 @@ func (r *Registrar) Stake(ctx context.Context) (*big.Int, error) {
 }
 
 // read calls f with the state that a transaction would be built from.
-func (r *Registrar) read(ctx context.Context, f func(*bind.CallOpts, block) error) error {
+func (r *Registrar) read(ctx context.Context, f func(*bind.CallOpts, time.Time) error) error {
 	if r == nil || r.reader == nil {
 		return ErrConfig
 	}
 	ctx, cancel := context.WithTimeout(ctx, r.reader.timeout)
 	defer cancel()
-	opts, b, err := r.reader.nodes.recent(ctx)
+	opts, _, now, err := r.recent(ctx)
 	if err != nil {
 		return err
 	}
-	return f(opts, b)
+	return f(opts, now)
 }
 
 // Stage is a step of a registration.
@@ -196,7 +199,7 @@ func (r *Registrar) Progress(ctx context.Context, a Application) (Progress, erro
 	if err := r.check(a); err != nil {
 		return p, err
 	}
-	err := r.read(ctx, func(opts *bind.CallOpts, now block) (err error) {
+	err := r.read(ctx, func(opts *bind.CallOpts, now time.Time) (err error) {
 		p, err = r.progress(opts, now, a)
 		return err
 	})
@@ -210,8 +213,11 @@ type commitment struct {
 	revealed bool // the application is registered
 }
 
+// until is when Register stops.
+func (c commitment) until() time.Time { return c.made.Add(commitMaxDelay - revealReserve) }
+
 func (c commitment) open(now time.Time) bool {
-	return !c.revealed && c.hash != (common.Hash{}) && !now.After(c.made.Add(commitMaxDelay))
+	return !c.revealed && c.hash != (common.Hash{}) && !now.After(c.until())
 }
 
 func (r *Registrar) commitment(opts *bind.CallOpts) (commitment, error) {
@@ -226,7 +232,7 @@ func (r *Registrar) commitment(opts *bind.CallOpts) (commitment, error) {
 	return commitment{hash: c.CommitHash, made: made, revealed: c.Revealed}, nil
 }
 
-func (r *Registrar) progress(opts *bind.CallOpts, b block, a Application) (Progress, error) {
+func (r *Registrar) progress(opts *bind.CallOpts, now time.Time, a Application) (Progress, error) {
 	want, err := a.commitment()
 	if err != nil {
 		return Progress{}, err
@@ -235,16 +241,13 @@ func (r *Registrar) progress(opts *bind.CallOpts, b block, a Application) (Progr
 	if err != nil {
 		return Progress{}, err
 	}
-	now, ok := unixTime(b.time)
 	switch {
-	case !ok:
-		return Progress{}, invalid("a timestamp is out of range")
 	case c.hash != want:
 		return Progress{}, nil
 	case c.revealed:
 		return Progress{Stage: Registered}, nil
 	}
-	p := Progress{Stage: Committed, From: c.made.Add(commitMinDelay), Until: c.made.Add(commitMaxDelay - revealReserve)}
+	p := Progress{Stage: Committed, From: c.made.Add(commitMinDelay), Until: c.until()}
 	if now.After(p.Until) {
 		p.Stage = Expired
 	}
@@ -259,16 +262,18 @@ func (r *Registrar) progress(opts *bind.CallOpts, b block, a Application) (Progr
 //
 // It refuses while a commitment of the account is open, for a as for another
 // application, because the new one would end it: go on with Register, or call
-// Withdraw.
+// Withdraw. Where the registry asks for no stake there is nothing to withdraw,
+// and an open commitment ends after 55 minutes.
 //
 // Store a before the call. The hash hides the DID from the nodes too, so
 // Commit does not ask them whether it is free. If it is not, Register fails and
-// Withdraw returns the stake.
+// Withdraw returns the stake. The hash cannot hide a DID that others can guess;
+// see Registration.
 func (r *Registrar) Commit(ctx context.Context, a Application, stake *big.Int) (TxHash, error) {
 	if stake == nil || stake.Sign() < 0 {
 		return TxHash{}, unfit("the stake is missing")
 	}
-	return r.apply(ctx, a, func(opts *bind.CallOpts, b block) (call, error) {
+	return r.apply(ctx, a, func(opts *bind.CallOpts, now time.Time) (call, error) {
 		hash, err := a.commitment()
 		if err != nil {
 			return call{}, err
@@ -277,10 +282,7 @@ func (r *Registrar) Commit(ctx context.Context, a Application, stake *big.Int) (
 		if err != nil {
 			return call{}, err
 		}
-		now, ok := unixTime(b.time)
 		switch {
-		case !ok:
-			return call{}, invalid("a timestamp is out of range")
 		case c.hash == hash && c.revealed:
 			return call{}, misstep("the application is registered already")
 		case c.open(now):
@@ -303,21 +305,27 @@ func (r *Registrar) Commit(ctx context.Context, a Application, stake *big.Int) (
 // hour after the commitment, and Register stops five minutes before the end.
 // The agent is listed afterwards, but not active.
 //
-// It shows the DID, the keys and their proofs to the nodes, after it checked
-// the commitment, the fee and the funds. From then on the commitment protects
-// the DID for about a minute, the time that somebody else needs to commit to
-// it. So an account that asks a person to confirm should not wait for long.
+// It shows the DID, the keys and their proofs to the nodes, but only after it
+// checked the commitment, the fee and the funds and has the signature of the
+// account. From then on the commitment protects the DID for about a minute, the
+// time that somebody else needs to commit to it. So the end of ctx does not
+// stop Register any more at that point; it returns within the time limit of the
+// requests and ten seconds. It returns ErrStale and shows nothing when the
+// signature took so long that the state it was made for is more than two
+// minutes old.
 //
-// When a transaction of Register was sent and failed, everybody can read what
-// it contained and may register the DID with these keys first. Make a new
-// application then, with a new DID and new keys.
+// When Register returns ErrRefused without a hash, every node expects the
+// registry to refuse, and nothing was sent. The nodes know the DID and the keys
+// then. When a transaction of Register was sent and failed, everybody can read
+// them. In both cases somebody else may register the DID with these keys first.
+// Make a new application then, with a new DID and new keys.
 func (r *Registrar) Register(ctx context.Context, a Application) (TxHash, error) {
-	return r.apply(ctx, a, func(opts *bind.CallOpts, b block) (call, error) {
-		p, err := r.progress(opts, b, a)
+	return r.apply(ctx, a, func(opts *bind.CallOpts, now time.Time) (call, error) {
+		p, err := r.progress(opts, now, a)
 		if err != nil {
 			return call{}, err
 		}
-		switch now := time.Unix(int64(b.time), 0); {
+		switch {
 		case p.Stage == NotCommitted:
 			return call{}, misstep("the account is not committed to this application")
 		case p.Stage == Registered:
@@ -328,7 +336,7 @@ func (r *Registrar) Register(ctx context.Context, a Application) (TxHash, error)
 			return call{}, misstep("the commitment is less than a minute old")
 		}
 		input, err := r.calls.Pack("registerAgentWithParams", a.params())
-		return call{input: input, registers: &a}, err
+		return call{input: input, registers: &a, reveals: true}, err
 	})
 }
 
@@ -348,7 +356,7 @@ func (r *Registrar) Withdraw(ctx context.Context) (TxHash, error) {
 	if r == nil || r.reader == nil {
 		return TxHash{}, ErrConfig
 	}
-	return r.send(ctx, func(opts *bind.CallOpts, _ block) (call, error) {
+	return r.send(ctx, func(opts *bind.CallOpts, _ time.Time) (call, error) {
 		paid, err := r.reader.registry.CommitmentDeposits(opts, r.from)
 		if err != nil {
 			return call{}, callError(opts.Context, err)
@@ -471,7 +479,7 @@ func (r *Registrar) change(ctx context.Context, d did.DID, build func(opts *bind
 	if d.Chain() != did.ChainEthereum {
 		return TxHash{}, ErrChain
 	}
-	return r.send(ctx, func(opts *bind.CallOpts, _ block) (call, error) {
+	return r.send(ctx, func(opts *bind.CallOpts, _ time.Time) (call, error) {
 		id, err := r.agentID(opts, d.String())
 		if err != nil {
 			return call{}, err

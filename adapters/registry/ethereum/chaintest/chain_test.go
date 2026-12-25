@@ -20,11 +20,13 @@ package chaintest
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
@@ -218,13 +220,30 @@ func (c *chain) finalize() {
 // registrar returns the Registrar of the account that owns the agents.
 func (c *chain) registrar() *ethereum.Registrar {
 	c.t.Helper()
-	cfg := ethereum.DefaultConfig(chainID, c.registry.Hex(), c.serve())
-	cfg.SingleTrustedNode = true
+	return c.registrarWith(c.serve())
+}
+
+// registrarWith returns a Registrar that uses the given nodes. Its clock is the
+// time of the chain, which the tests move.
+func (c *chain) registrarWith(nodes ...string) *ethereum.Registrar {
+	c.t.Helper()
+	cfg := ethereum.DefaultConfig(chainID, c.registry.Hex(), nodes...)
+	cfg.SingleTrustedNode, cfg.Clock = len(nodes) == 1, chainClock{c}
 	r, err := ethereum.NewRegistrar(cfg, c.account, big.NewInt(params.Ether/10))
 	if err != nil {
 		c.t.Fatal(err)
 	}
 	return r
+}
+
+type chainClock struct{ c *chain }
+
+func (k chainClock) Now() (time.Time, error) {
+	h, err := k.c.backend.Client().HeaderByNumber(context.Background(), nil)
+	if err != nil {
+		return time.Time{}, err
+	}
+	return time.Unix(int64(h.Time), 0), nil
 }
 
 // settle puts a transaction of r into a block that r accepts as mined.
@@ -248,7 +267,7 @@ func registration(d did.DID, keys ...crypto.Signer) ethereum.Registration {
 	}
 }
 
-// pass adds two blocks, so that the one that a Registrar reads is d later.
+// pass adds blocks, so that the one that a Registrar reads is d later.
 func (c *chain) pass(d time.Duration) {
 	c.t.Helper()
 	c.wait(d)
@@ -297,15 +316,16 @@ func (c *chain) register(r *ethereum.Registrar, reg ethereum.Registration) {
 // the transaction with why, a text of at most 32 bytes.
 func refuse(method, why string) map[string]map[string]any {
 	data := fmt.Sprintf("0x08c379a0%064x%064x%-64s", 32, len(why), hex.EncodeToString([]byte(why)))
-	return map[string]map[string]any{method: {
+	return map[string]map[string]any{method: {"error": map[string]any{
 		"code": 3, "message": "execution reverted: " + why, "data": strings.ReplaceAll(data, " ", "0"),
-	}}
+	}}}
 }
 
 // serve makes the chain reachable as a JSON-RPC node over HTTP.
 func (c *chain) serve() string { return c.serveExcept(nil) }
 
-// serveExcept is serve with other answers to the methods that lie names.
+// serveExcept is serve with other answers to the methods that lie names: an
+// "error" or a "result".
 func (c *chain) serveExcept(lie map[string]map[string]any) string {
 	c.t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -319,8 +339,8 @@ func (c *chain) serveExcept(lie map[string]map[string]any) string {
 			return
 		}
 		reply := map[string]any{"jsonrpc": "2.0", "id": req.ID}
-		if failure, ok := lie[req.Method]; ok {
-			reply["error"] = failure
+		if answer, ok := lie[req.Method]; ok {
+			maps.Copy(reply, answer)
 			_ = json.NewEncoder(w).Encode(reply)
 			return
 		}

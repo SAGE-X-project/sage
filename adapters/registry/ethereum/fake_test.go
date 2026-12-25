@@ -76,9 +76,11 @@ func (s state) clone() state {
 }
 
 type fakeBlock struct {
-	hash  common.Hash
-	time  time.Time
-	state state
+	hash      common.Hash
+	time      time.Time
+	state     state
+	base      *big.Int
+	amsterdam bool
 }
 
 // node is a JSON-RPC server that answers the calls a Resolver makes from
@@ -94,6 +96,10 @@ type node struct {
 	account   account
 	// hook replaces the answer to a request; ok false leaves it as it is.
 	hook func(w http.ResponseWriter, name string) (ok bool)
+	// stalled is a method that gets no answer, and late how much later the
+	// others get one.
+	stalled string
+	late    time.Duration
 }
 
 // account is what the node says to a Registrar.
@@ -101,7 +107,6 @@ type account struct {
 	nonce, pending, gas uint64
 	balance, base, tip  *big.Int
 	blockGas            uint64
-	amsterdam           bool
 	revert              []byte // the answer to eth_estimateGas, if not nil
 	revertCode          int
 	stake, deposit      *big.Int
@@ -136,6 +141,7 @@ func newNode(t testing.TB, s state) *node {
 			hash:  blockHash("main", i),
 			time:  testNow.Add(-15*time.Minute + time.Duration(i-7)*12*time.Second),
 			state: s,
+			base:  gwei(10),
 		})
 	}
 	server := httptest.NewServer(n)
@@ -165,6 +171,14 @@ func (n *node) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	n.mu.Lock()
+	stalled, late := n.stalled == req.Method, n.late
+	n.mu.Unlock()
+	if stalled {
+		<-r.Context().Done()
+		return
+	}
+	time.Sleep(late)
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	name, result, failure := n.answer(req.Method, req.Params)
@@ -208,11 +222,7 @@ func (n *node) answer(method string, params []json.RawMessage) (name string, res
 		switch tag {
 		case "finalized":
 		case "latest":
-			h := types.Header{Difficulty: new(big.Int), Number: big.NewInt(9), BaseFee: n.account.base, GasLimit: n.account.blockGas}
-			if n.account.amsterdam {
-				h.BlockAccessListHash = new(common.Hash)
-			}
-			return method, h, ""
+			return method, types.Header{Difficulty: new(big.Int), Number: big.NewInt(9), BaseFee: n.account.base, GasLimit: n.account.blockGas}, ""
 		default:
 			number = hexutil.MustDecodeUint64(tag)
 		}
@@ -220,9 +230,13 @@ func (n *node) answer(method string, params []json.RawMessage) (name string, res
 			return method, nil, ""
 		}
 		b := n.blocks[number]
-		return method, map[string]any{
-			"number": hexutil.Uint64(number), "hash": b.hash, "timestamp": hexutil.Uint64(b.time.Unix()),
-		}, ""
+		header := map[string]any{
+			"number": hexutil.Uint64(number), "hash": b.hash, "timestamp": hexutil.Uint64(b.time.Unix()), "baseFeePerGas": (*hexutil.Big)(b.base),
+		}
+		if b.amsterdam {
+			header["blockAccessListHash"] = common.Hash{}
+		}
+		return method, header, ""
 	case "eth_getCode":
 		return method, hexutil.Bytes{1}, ""
 	case "eth_call":
@@ -443,6 +457,13 @@ func testConfig(nodes ...*node) Config {
 	for _, n := range nodes {
 		c.Endpoints = append(c.Endpoints, n.url)
 	}
+	return c
+}
+
+// registrarConfig is testConfig with the clock at the latest block.
+func registrarConfig(nodes ...*node) Config {
+	c := testConfig(nodes...)
+	c.Clock = clock.NewFixed(nodes[0].blocks[9].time)
 	return c
 }
 
