@@ -439,6 +439,22 @@ func TestFee(t *testing.T) {
 	}
 }
 
+// Amsterdam has no limit for the gas of one transaction besides the block.
+func TestMostGas(t *testing.T) {
+	for _, amsterdam := range []bool{false, true} {
+		b := budget{block: 60_000_000, fee: math.MaxUint64, funds: math.MaxUint64, amsterdam: amsterdam}
+		if err := b.allows(maxTxGas); err != nil {
+			t.Error(err)
+		}
+		if err := b.allows(maxTxGas + 1); (err == nil) != amsterdam {
+			t.Errorf("amsterdam %v: %v", amsterdam, err)
+		}
+		if err := b.allows(b.block + 1); !errors.Is(err, ErrGas) {
+			t.Errorf("amsterdam %v, more than a block: %v", amsterdam, err)
+		}
+	}
+}
+
 func TestMargin(t *testing.T) {
 	for gas, want := range map[uint64]uint64{
 		100: 120, 13_981_013: 16_777_215, 13_981_014: maxTxGas, maxTxGas: maxTxGas,

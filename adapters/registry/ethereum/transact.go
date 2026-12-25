@@ -380,7 +380,7 @@ func (r *Registrar) send(ctx context.Context, p plan) (TxHash, error) {
 		}
 		ctx = context.WithoutCancel(ctx)
 		var all bool
-		if refusals, all = r.reader.nodes.objections(ctx, r.message(tx.Value(), tx.Data()), min(r.reader.timeout, objectionTime)); all {
+		if refusals, all = r.reader.nodes.objections(ctx, r.message(tx.Value(), tx.Data()), r.listen); all {
 			return TxHash{}, refusals
 		}
 	}

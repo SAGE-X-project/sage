@@ -381,13 +381,13 @@ func TestRegisterIsSent(t *testing.T) {
 		change func(n *node)
 		want   error // together with the hash
 	}{
-		"no lie":                   {func(*node) {}, nil},
-		"refuses":                  {func(n *node) { n.account.revert = revert("Reveal too soon") }, ErrRefused},
-		"fails":                    {func(n *node) { n.hook = rpcError("eth_estimateGas", "busy") }, nil},
-		"does not answer":          {func(n *node) { n.stall("eth_estimateGas") }, nil},
-		"asks for too much gas":    {func(n *node) { n.account.gas = 17_000_000 }, nil},
-		"asks for too little gas":  {func(n *node) { n.account.gas = 21_000 }, nil},
-		"keeps the transaction":    {func(n *node) { n.stall("eth_sendRawTransaction") }, context.DeadlineExceeded},
+		"no lie":                  {func(*node) {}, nil},
+		"refuses":                 {func(n *node) { n.account.revert = revert("Reveal too soon") }, ErrRefused},
+		"fails":                   {func(n *node) { n.hook = rpcError("eth_estimateGas", "busy") }, nil},
+		"does not answer":         {func(n *node) { n.stall("eth_estimateGas") }, nil},
+		"asks for too much gas":   {func(n *node) { n.account.gas = 17_000_000 }, nil},
+		"asks for too little gas": {func(n *node) { n.account.gas = 21_000 }, nil},
+		"keeps the transaction":   {func(n *node) { n.stall("eth_sendRawTransaction") }, context.DeadlineExceeded},
 	} {
 		for liar := range 2 {
 			nodes := []*node{newNode(t, oneAgent(t)), newNode(t, oneAgent(t))}
@@ -421,9 +421,19 @@ func TestRegisterIsSent(t *testing.T) {
 		}
 	}
 
-	// What all nodes say counts. Every reason is reported.
+	// A node cannot make the others wait for the transaction.
 	n, o := newNode(t, oneAgent(t)), newNode(t, oneAgent(t))
-	r, a := registering(t, timeout, account, n, o)
+	r, a := registering(t, 5*time.Second, account, n, o)
+	r.listen = 100 * time.Millisecond
+	n.edit(func(n *node) { n.stall("eth_estimateGas") })
+	began := time.Now()
+	if h, err := r.Register(t.Context(), a); err != nil || time.Since(began) > 3*time.Second {
+		t.Errorf("a node that does not answer: %s, %v, after %s", h, err, time.Since(began))
+	}
+
+	// What all nodes say counts. Every reason is reported.
+	n, o = newNode(t, oneAgent(t)), newNode(t, oneAgent(t))
+	r, a = registering(t, timeout, account, n, o)
 	n.account.revert, o.account.revert = revert("one"), revert("two")
 	if h, err := r.Register(t.Context(), a); h != (TxHash{}) || !errors.Is(err, ErrRefused) ||
 		!strings.Contains(err.Error(), "one") || !strings.Contains(err.Error(), "two") || len(n.account.sent)+len(o.account.sent) != 0 {

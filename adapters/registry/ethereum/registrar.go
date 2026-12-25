@@ -85,6 +85,7 @@ type Registrar struct {
 	from    common.Address
 	maxFee  *big.Int
 	poll    time.Duration
+	listen  time.Duration // how long Register waits for objections
 	sending chan struct{} // holds one value while a transaction is made
 }
 
@@ -123,7 +124,7 @@ func NewRegistrar(c Config, account crypto.Signer, maxFee *big.Int) (*Registrar,
 	}
 	return &Registrar{
 		reader: reader, calls: calls, address: address, account: account, from: from,
-		maxFee: new(big.Int).Set(maxFee), poll: pollInterval, sending: make(chan struct{}, 1),
+		maxFee: new(big.Int).Set(maxFee), poll: pollInterval, listen: min(reader.timeout, objectionTime), sending: make(chan struct{}, 1),
 	}, nil
 }
 
