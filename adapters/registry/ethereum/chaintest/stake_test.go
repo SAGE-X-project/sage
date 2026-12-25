@@ -18,16 +18,23 @@
 package chaintest
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math/big"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
 	geth "github.com/ethereum/go-ethereum"
+	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/common/hexutil"
+	"github.com/ethereum/go-ethereum/core/types"
 
 	"github.com/sage-x-project/sage/adapters/registry/ethereum"
 	"github.com/sage-x-project/sage/adapters/registry/ethereum/internal/agentcardregistry"
@@ -231,6 +238,87 @@ func TestOneNodeHidesTheEndOfACommitment(t *testing.T) {
 	if h, err := liar.Register(ctx, a); !errors.Is(err, ethereum.ErrStale) || h != (ethereum.TxHash{}) {
 		t.Errorf("Register: %s, %v", h, err)
 	}
+}
+
+// A node holds back the transaction of Register. As long as Progress does not
+// say Expired, the agent can still get registered, and after that it cannot.
+func TestRegistrationArrivesLate(t *testing.T) {
+	for name, o := range map[string]struct {
+		age   time.Duration // of the commitment when the transaction arrives
+		stage ethereum.Stage
+		want  error
+	}{
+		"in the last minute": {59*time.Minute + 30*time.Second, ethereum.Closing, nil},
+		"after an hour":      {time.Hour + 10*time.Second, ethereum.Expired, ethereum.ErrRefused},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := newChain(t)
+			w, ctx := c.registrar(), t.Context()
+			a := c.commit(w, registration(parse(t, "did:sage:ethereum:late"), signer(t, "late", crypto.NewEd25519Signer)))
+			p, err := w.Progress(ctx, a)
+			if err != nil {
+				t.Fatal(err)
+			}
+			c.pass(50 * time.Minute)
+			var held []any
+			h, err := c.registrarWith(c.serveHolding(&held)).Register(ctx, a)
+			if err != nil || len(held) != 1 {
+				t.Fatalf("%s, %v, %d parameters", h, err, len(held))
+			}
+			made := p.End.Add(-time.Hour)
+			c.pass(made.Add(o.age).Sub(time.Unix(int64(c.head().Time), 0)))
+			if p, err := w.Progress(ctx, a); err != nil || p.Stage != o.stage {
+				t.Errorf("%+v, %v", p, err)
+			}
+			if err := c.node.CallContext(ctx, nil, "eth_sendRawTransaction", held...); err != nil {
+				t.Fatal(err)
+			}
+			c.backend.Commit()
+			c.backend.Commit()
+			if err := w.Wait(ctx, h); !errors.Is(err, o.want) {
+				t.Errorf("Wait: %v", err)
+			}
+		})
+	}
+}
+
+// serveHolding is serve, but says that it takes a transaction and only keeps its
+// parameters.
+func (c *chain) serveHolding(held *[]any) string {
+	c.t.Helper()
+	url := c.serve()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, err := io.ReadAll(r.Body)
+		var req struct {
+			ID     json.RawMessage `json:"id"`
+			Method string          `json:"method"`
+			Params []any           `json:"params"`
+		}
+		if err == nil {
+			err = json.Unmarshal(raw, &req)
+		}
+		if err == nil && req.Method == "eth_sendRawTransaction" {
+			*held = req.Params
+			tx := new(types.Transaction)
+			if err = tx.UnmarshalBinary(common.FromHex(fmt.Sprint(req.Params...))); err == nil {
+				_ = json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": req.ID, "result": tx.Hash()})
+				return
+			}
+		}
+		var reply *http.Response
+		if err == nil {
+			reply, err = http.Post(url, "application/json", bytes.NewReader(raw)) // #nosec G107 -- the server above
+		}
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		defer func() { _ = reply.Body.Close() }()
+		w.WriteHeader(reply.StatusCode)
+		_, _ = io.Copy(w, reply.Body)
+	}))
+	c.t.Cleanup(server.Close)
+	return server.URL
 }
 
 // costlySigner returns a secp256k1 key whose proof of possession for d ends with
