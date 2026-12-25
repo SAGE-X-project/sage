@@ -37,7 +37,7 @@ import (
 // and the published records of encrypt-decrypt and directional-with-aad
 // verify, with the published description.
 func TestSessionPublished(t *testing.T) {
-	s, err := Session()
+	s, err := sessionSuite()
 	if err != nil {
 		t.Fatal(err)
 	}

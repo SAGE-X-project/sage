@@ -219,6 +219,7 @@ func writeOutput(data []byte) error {
 	}
 
 	// O_EXCL also refuses a link, and makes the mode that of a new file.
+	// #nosec G304 - User-specified file path is intentional for CLI tool
 	f, err := os.OpenFile(outputFile, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if errors.Is(err, os.ErrExist) {
 		return fmt.Errorf("%s already exists and is not replaced", outputFile)

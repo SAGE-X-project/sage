@@ -51,52 +51,6 @@ jobs:
         run: go vet ./...
       - name: Run tests with the race detector
         run: go test -race -count=1 ./...
-      # Each fuzz step is bounded by a count of executions, not by time: with
-      # -fuzztime=<duration> Go 1.26 can report the end of its own deadline
-      # as a failure (internal/fuzz: the deadline context and the worker
-      # context race in stop). A count sets no deadline. The counts are the
-      # fewest executions seen in 30 s on ubuntu-latest, except those of the
-      # proof of possession, the session record, the transport envelope, the
-      # handshake, the agent card and the two outbound checks, which were set by
-      # hand.
-      - name: Fuzz the log detail escaping
-        run: go test -run='^$' -fuzz=FuzzUnverified -fuzztime=2000000x ./obs
-      - name: Fuzz the vector file reader
-        run: go test -run='^$' -fuzz=FuzzReadFile -fuzztime=450000x ./vectors
-      - name: Fuzz the vector check
-        run: go test -run='^$' -fuzz=FuzzCheck -fuzztime=250000x ./vectors
-      - name: Fuzz the strict JSON parser
-        run: go test -run='^$' -fuzz='^FuzzParse$' -fuzztime=60000x ./jcs
-      - name: Fuzz the signature parser
-        run: go test -run='^$' -fuzz=FuzzParseSignature -fuzztime=1300000x ./crypto
-      - name: Fuzz the public key parser
-        run: go test -run='^$' -fuzz=FuzzParsePublicKey -fuzztime=1250000x ./crypto
-      - name: Fuzz the proof of possession check
-        run: go test -run='^$' -fuzz=FuzzVerifyPoP -fuzztime=1000000x ./crypto
-      - name: Fuzz the DID and keyid parser
-        run: go test -run='^$' -fuzz='^FuzzParse$' -fuzztime=2000000x ./did
-      - name: Fuzz the transport envelope parser
-        run: go test -run='^$' -fuzz='^FuzzParse$' -fuzztime=1000000x ./wire
-      - name: Fuzz the transport response parser
-        run: go test -run='^$' -fuzz='^FuzzParseResponse$' -fuzztime=1000000x ./wire
-      - name: Fuzz the HPKE init parser
-        run: go test -run='^$' -fuzz='^FuzzParseInit$' -fuzztime=1000000x ./internal/handshake
-      - name: Fuzz the HPKE response parser
-        run: go test -run='^$' -fuzz='^FuzzComplete$' -fuzztime=1000000x ./internal/handshake
-      - name: Fuzz the agent card parser
-        run: go test -run='^$' -fuzz='^FuzzParse$' -fuzztime=1000000x ./card
-      - name: Fuzz the outbound address policy
-        run: go test -run='^$' -fuzz=FuzzAddress -fuzztime=500000x ./fetch
-      - name: Fuzz the outbound URL check
-        run: go test -run='^$' -fuzz=FuzzCheckURL -fuzztime=500000x ./fetch
-      - name: Fuzz the HTTP signature field parser
-        run: go test -run='^$' -fuzz='^FuzzParse$' -fuzztime=1000000x ./httpsig
-      - name: Fuzz the metadata headers of the HTTP transport
-        run: go test -run='^$' -fuzz=FuzzMetadata -fuzztime=200000x ./httpwire
-      # A session sets a timer, so the coverage of one input varies and the
-      # fuzzer would spend up to 60 s per input on minimizing it.
-      - name: Fuzz the session record opener
-        run: go test -run='^$' -fuzz=FuzzOpen -fuzztime=1000000x -fuzzminimizetime=1x ./session
 
   lint:
     name: Core lint

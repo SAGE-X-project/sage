@@ -34,6 +34,7 @@ import (
 	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/common/hexutil"
+	"github.com/ethereum/go-ethereum/core/types"
 	gethcrypto "github.com/ethereum/go-ethereum/crypto"
 
 	"github.com/sage-x-project/sage/adapters/registry/ethereum/internal/agentcardregistry"
@@ -75,9 +76,11 @@ func (s state) clone() state {
 }
 
 type fakeBlock struct {
-	hash  common.Hash
-	time  time.Time
-	state state
+	hash      common.Hash
+	time      time.Time
+	state     state
+	base      *big.Int
+	amsterdam bool
 }
 
 // node is a JSON-RPC server that answers the calls a Resolver makes from
@@ -90,9 +93,37 @@ type node struct {
 	finalized uint64
 	blocks    []fakeBlock
 	requests  []string // methods, and for eth_call the contract function
+	account   account
 	// hook replaces the answer to a request; ok false leaves it as it is.
 	hook func(w http.ResponseWriter, name string) (ok bool)
+	// stalled is a method that gets no answer for the time stalls, and none at
+	// all if the client gives up before; late is how much later the others get
+	// one.
+	stalled      string
+	stalls, late time.Duration
 }
+
+// account is what the node says to a Registrar.
+type account struct {
+	nonce, pending, gas uint64
+	balance, base, tip  *big.Int
+	blockGas            uint64
+	revert              []byte // the answer to eth_estimateGas, if not nil
+	revertCode          int
+	behind              bool // does not know the block that a Registrar reads
+	stake, deposit      *big.Int
+	committed           commitment
+	sent                []*types.Transaction
+	estimated           []map[string]any
+	receipts            map[common.Hash]receipt
+}
+
+type receipt struct {
+	block  uint64
+	status uint64
+}
+
+func gwei(n int64) *big.Int { return new(big.Int).Mul(big.NewInt(n), big.NewInt(1e9)) }
 
 func blockHash(fork string, number int) common.Hash {
 	return sha256.Sum256(append([]byte(fork), byte(number>>8), byte(number)))
@@ -102,12 +133,17 @@ func blockHash(fork string, number int) common.Hash {
 // block 7 finalized. Block 7 is 15 minutes old.
 func newNode(t testing.TB, s state) *node {
 	t.Helper()
-	n := &node{chain: testChain, finalized: 7}
+	n := &node{chain: testChain, finalized: 7, account: account{
+		nonce: 5, pending: 5, gas: 100_000, balance: gwei(1e9), base: gwei(10), tip: gwei(1), stake: gwei(1e7),
+		blockGas: 60_000_000, revertCode: 3, deposit: new(big.Int),
+		receipts: map[common.Hash]receipt{},
+	}}
 	for i := range 10 {
 		n.blocks = append(n.blocks, fakeBlock{
 			hash:  blockHash("main", i),
 			time:  testNow.Add(-15*time.Minute + time.Duration(i-7)*12*time.Second),
 			state: s,
+			base:  gwei(10),
 		})
 	}
 	server := httptest.NewServer(n)
@@ -138,10 +174,27 @@ func (n *node) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	n.mu.Lock()
+	stalled, stalls, late := n.stalled == req.Method, n.stalls, n.late
+	n.mu.Unlock()
+	if stalled {
+		select {
+		case <-r.Context().Done():
+			return
+		case <-time.After(stalls):
+		}
+	}
+	time.Sleep(late)
+	n.mu.Lock()
 	defer n.mu.Unlock()
 	name, result, failure := n.answer(req.Method, req.Params)
 	n.requests = append(n.requests, name)
 	if n.hook != nil && n.hook(w, name) {
+		return
+	}
+	if name == "eth_estimateGas" && n.account.revert != nil && failure == "" {
+		_ = json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": 1, "error": map[string]any{
+			"code": n.account.revertCode, "message": "execution reverted", "data": hexutil.Bytes(n.account.revert),
+		}})
 		return
 	}
 	if failure != "" {
@@ -171,22 +224,88 @@ func (n *node) answer(method string, params []json.RawMessage) (name string, res
 		var tag string
 		_ = json.Unmarshal(params[0], &tag)
 		number := n.finalized
-		if tag != "finalized" {
+		switch tag {
+		case "finalized":
+		case "latest":
+			return method, types.Header{Difficulty: new(big.Int), Number: big.NewInt(9), BaseFee: n.account.base, GasLimit: n.account.blockGas}, ""
+		default:
 			number = hexutil.MustDecodeUint64(tag)
 		}
 		if number >= uint64(len(n.blocks)) {
 			return method, nil, ""
 		}
 		b := n.blocks[number]
-		return method, map[string]any{
-			"number": hexutil.Uint64(number), "hash": b.hash, "timestamp": hexutil.Uint64(b.time.Unix()),
-		}, ""
+		header := map[string]any{
+			"number": hexutil.Uint64(number), "hash": b.hash, "timestamp": hexutil.Uint64(b.time.Unix()), "baseFeePerGas": (*hexutil.Big)(b.base),
+		}
+		if b.amsterdam {
+			header["blockAccessListHash"] = common.Hash{}
+		}
+		return method, header, ""
 	case "eth_getCode":
 		return method, hexutil.Bytes{1}, ""
 	case "eth_call":
 		return n.call(params)
 	}
+	return n.answerAccount(method, params)
+}
+
+func (n *node) answerAccount(method string, params []json.RawMessage) (name string, result any, failure string) {
+	a := &n.account
+	switch method {
+	case "eth_getTransactionCount":
+		if string(params[1]) == `"pending"` {
+			return method, hexutil.Uint64(a.pending), ""
+		}
+		if !n.names(params[1], 8) {
+			return method, nil, "not at the block that the other answers come from"
+		}
+		return method, hexutil.Uint64(a.nonce), ""
+	case "eth_getBalance":
+		if !n.names(params[1], 8) {
+			return method, nil, "not at the block that the other answers come from"
+		}
+		return method, (*hexutil.Big)(a.balance), ""
+	case "eth_maxPriorityFeePerGas":
+		return method, (*hexutil.Big)(a.tip), ""
+	case "eth_estimateGas":
+		var call map[string]any
+		_ = json.Unmarshal(params[0], &call)
+		a.estimated = append(a.estimated, call)
+		if len(params) > 1 && (a.behind || !n.names(params[1], 8)) {
+			return method, nil, "header not found"
+		}
+		return method, hexutil.Uint64(a.gas), ""
+	case "eth_sendRawTransaction":
+		var raw hexutil.Bytes
+		_ = json.Unmarshal(params[0], &raw)
+		tx := new(types.Transaction)
+		if err := tx.UnmarshalBinary(raw); err != nil {
+			return method, nil, err.Error()
+		}
+		a.sent = append(a.sent, tx)
+		return method, tx.Hash(), ""
+	case "eth_getTransactionReceipt":
+		var h common.Hash
+		_ = json.Unmarshal(params[0], &h)
+		got, ok := a.receipts[h]
+		if !ok {
+			return method, nil, ""
+		}
+		return method, types.Receipt{
+			Type: types.DynamicFeeTxType, Status: got.status, TxHash: h, Logs: []*types.Log{},
+			BlockHash: n.blocks[got.block].hash, BlockNumber: new(big.Int).SetUint64(got.block),
+		}, ""
+	}
 	return method, nil, "method not found"
+}
+
+// names reports whether a parameter is the hash of the given block.
+func (n *node) names(param json.RawMessage, number int) bool {
+	var at struct {
+		BlockHash *common.Hash `json:"blockHash"`
+	}
+	return json.Unmarshal(param, &at) == nil && at.BlockHash != nil && *at.BlockHash == n.blocks[number].hash
 }
 
 func (n *node) call(params []json.RawMessage) (name string, result any, failure string) {
@@ -218,7 +337,23 @@ func (n *node) call(params []json.RawMessage) (name string, result any, failure 
 	if err != nil {
 		return method.Name, nil, err.Error()
 	}
-	out, err := n.blocks[i].state.read(method, args)
+	var out []byte
+	switch a := n.account; method.Name {
+	case "registrationStake":
+		out, err = method.Outputs.Pack(a.stake)
+	case "commitmentDeposits":
+		out, err = method.Outputs.Pack(a.deposit)
+	case "registrationCommitments":
+		made := new(big.Int)
+		if !a.committed.made.IsZero() {
+			made.SetInt64(a.committed.made.Unix())
+		}
+		out, err = method.Outputs.Pack(a.committed.hash, made, a.committed.revealed)
+	}
+	if out != nil || err != nil {
+		return method.Name, hexutil.Bytes(out), ""
+	}
+	out, err = n.blocks[i].state.read(method, args)
 	if err != nil {
 		return method.Name, nil, err.Error()
 	}
@@ -227,8 +362,14 @@ func (n *node) call(params []json.RawMessage) (name string, result any, failure 
 
 // read answers like the contract: an unknown DID or key gives an empty entry.
 func (s state) read(method *abi.Method, args []any) ([]byte, error) {
-	if method.Name == "getAgentByDID" {
-		a := s.agents[args[0].(string)]
+	switch method.Name {
+	case "didToAgentId":
+		if _, ok := s.agents[args[0].(string)]; !ok {
+			return method.Outputs.Pack([32]byte{})
+		}
+		return method.Outputs.Pack(agentID(args[0].(string)))
+	case "getAgent", "getAgentByDID":
+		a := s.agent(args[0])
 		for _, v := range []**big.Int{&a.RegisteredAt, &a.UpdatedAt, &a.ChainId} {
 			if *v == nil {
 				*v = new(big.Int)
@@ -241,6 +382,18 @@ func (s state) read(method *abi.Method, args []any) ([]byte, error) {
 		k.RegisteredAt = new(big.Int)
 	}
 	return method.Outputs.Pack(k)
+}
+
+func agentID(d string) [32]byte { return sha256.Sum256([]byte(d)) }
+
+// agent finds an entry by DID or by agent ID.
+func (s state) agent(by any) agentEntry {
+	for d, a := range s.agents {
+		if by == d || by == agentID(d) {
+			return a
+		}
+	}
+	return agentEntry{}
 }
 
 // signer returns a test key made from label.
@@ -312,6 +465,13 @@ func testConfig(nodes ...*node) Config {
 	for _, n := range nodes {
 		c.Endpoints = append(c.Endpoints, n.url)
 	}
+	return c
+}
+
+// registrarConfig is testConfig with the clock at the latest block.
+func registrarConfig(nodes ...*node) Config {
+	c := testConfig(nodes...)
+	c.Clock = clock.NewFixed(nodes[0].blocks[9].time)
 	return c
 }
 

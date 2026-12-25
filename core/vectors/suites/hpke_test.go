@@ -146,7 +146,7 @@ func TestHPKEInitPriorMustBeAccepted(t *testing.T) {
 
 func hpkeCase(t *testing.T, name string) vectors.Case {
 	t.Helper()
-	s, err := HPKE()
+	s, err := hpkeSuite()
 	if err != nil {
 		t.Fatal(err)
 	}

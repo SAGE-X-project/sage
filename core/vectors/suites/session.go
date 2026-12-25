@@ -37,9 +37,9 @@ import (
 	"github.com/sage-x-project/sage/core/vectors"
 )
 
-// SessionDescription is the description of the session suite file,
+// sessionDescription is the description of the session suite file,
 // unchanged from draft.1.
-const SessionDescription = "Session layer: seed and id derivation, ChaCha20-Poly1305 with the wire format seq(8, big-endian) || nonce(12) || ciphertext, AAD = seq || caller AAD, 1024-entry replay window, key rotation every RekeyInterval messages (HKDF info \"sage-session-rekey-v1\" || direction || be64(generation)). Nonces are random, so ciphertext vectors are verify-only: the check decrypts them with a fresh session built from the same seed."
+const sessionDescription = "Session layer: seed and id derivation, ChaCha20-Poly1305 with the wire format seq(8, big-endian) || nonce(12) || ciphertext, AAD = seq || caller AAD, 1024-entry replay window, key rotation every RekeyInterval messages (HKDF info \"sage-session-rekey-v1\" || direction || be64(generation)). Nonces are random, so ciphertext vectors are verify-only: the check decrypts them with a fresh session built from the same seed."
 
 // The published session inputs.
 const (
@@ -70,11 +70,11 @@ func newPeer(seed secret.Bytes, initiator bool) (*session.Session, error) {
 	return session.NewPeer(peercap.Grant(), seed, initiator, session.DefaultConfig(clock.System()))
 }
 
-// Session returns the session suite: the three published vectors and the
+// sessionSuite returns the session suite: the three published vectors and the
 // errata §11 cases for 05 (E05-01 to E05-04, E05-07, E05-11). The records of
 // the new cases are built here, independently of core/session, from the key
 // schedule of 05 §2 with fixed nonces, and opened by core/session.
-func Session() (vectors.Suite, error) {
+func sessionSuite() (vectors.Suite, error) {
 	b, err := newSessionBuilder(sessHPKESeed)
 	if err != nil {
 		return vectors.Suite{}, err
@@ -185,7 +185,7 @@ func Session() (vectors.Suite, error) {
 		},
 		Reason: obs.ReasonParameters,
 	})
-	return vectors.Suite{Name: "session", Description: SessionDescription, Cases: cases}, nil
+	return vectors.Suite{Name: "session", Description: sessionDescription, Cases: cases}, nil
 }
 
 // rekeyIntervalPublished is the rekey_interval of the published

@@ -20,6 +20,7 @@ require (
 	github.com/prometheus/client_golang v1.25.0
 	github.com/sage-x-project/did-go v0.0.0-20261018163844-6cd2c9c6cbe8
 	github.com/sage-x-project/did-go/advanced/sage v0.0.0-20261018163844-6cd2c9c6cbe8
+	github.com/sage-x-project/sage/core v0.0.0-20261225054743-1b2dbf2287f7
 	github.com/spf13/cobra v1.10.2
 	github.com/stretchr/testify v1.12.1
 	go.yaml.in/yaml/v3 v3.0.6
@@ -76,7 +77,6 @@ require (
 	github.com/sage-x-project/sage/adapters/keystore/file v0.0.0-00010101000000-000000000000
 	github.com/sage-x-project/sage/adapters/registry/ethereum v0.0.0-00010101000000-000000000000
 	github.com/sage-x-project/sage/adapters/websocket v0.0.0-00010101000000-000000000000
-	github.com/sage-x-project/sage/core v0.0.0-20261225054743-1b2dbf2287f7
 	github.com/shirou/gopsutil v3.21.11+incompatible // indirect
 	github.com/spf13/pflag v1.0.10 // indirect
 	github.com/streamingfast/logging v0.0.0-20250918142248-ac5a1e292845 // indirect

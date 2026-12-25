@@ -42,7 +42,7 @@ const publishedCryptoDesc = "Signature primitives as used on every SAGE wire pat
 // randomised P-256 signature is kept from the published file because it
 // still verifies.
 func TestCryptoReproducesPublished(t *testing.T) {
-	s, err := Crypto()
+	s, err := cryptoSuite()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +67,7 @@ func TestCryptoReproducesPublished(t *testing.T) {
 // Y = 0, so twice the key is the point at infinity, and u2 = r/s is even, so
 // u1*G + u2*Q is u1*G. Only the check of the key (E01-14) rejects the vector.
 func TestOffCurveP256RejectsOnlyForTheKey(t *testing.T) {
-	s, err := Crypto()
+	s, err := cryptoSuite()
 	if err != nil {
 		t.Fatal(err)
 	}

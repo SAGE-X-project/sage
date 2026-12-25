@@ -341,7 +341,8 @@ func mustIndex(t *testing.T, v Value, i int) Value {
 }
 
 // FuzzParse checks that the parser never panics, accepts only text that
-// encoding/json also accepts, and that canonical output is a fixed point.
+// encoding/json also accepts, that canonical output is a fixed point, and
+// that no accepted object takes a member twice, in the same or another case.
 func FuzzParse(f *testing.F) {
 	for _, s := range []string{`{"a":[1,2.5e3,"\u00e9"]}`, `[]`, `"\ud83d\ude02"`, `{"a":"x","a":"y"}`, "\ufeff{}", `{"v":"1","V":"2"}`, `-0.0e-0`,
 		// Found by fuzzing: objects inside arrays once shared a stack base.
@@ -382,7 +383,29 @@ func FuzzParse(f *testing.F) {
 		if !reflect.DeepEqual(a, b) {
 			t.Fatalf("canonical output changes the value: %q vs %q", data, c)
 		}
+		if names := v.Names(); len(names) > 0 {
+			name := names[len(data)%len(names)]
+			for _, again := range []string{name, strings.Map(otherCase, name)} {
+				member, err := json.Marshal(again)
+				if err != nil {
+					t.Fatal(err)
+				}
+				twice := slices.Concat([]byte("{"), member, []byte(":0,"), c[1:])
+				_, err = Parse(twice, wide)
+				if full := v.Len() == wide.MaxEntries; err == nil || reasonOf(t, err) != obs.ReasonDuplicate && !full {
+					t.Fatalf("member %q again as %q: %v", name, again, err)
+				}
+			}
+		}
 	})
+}
+
+// otherCase changes the case of an ASCII letter and nothing else.
+func otherCase(r rune) rune {
+	if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' {
+		return r ^ 0x20
+	}
+	return r
 }
 
 func TestTransportAndDepthBoundaries(t *testing.T) {

@@ -32,7 +32,7 @@ import (
 // a2a-card-proof-ed25519, a verify-mode vector, is kept from that file because
 // it verifies; TestCardReproducesPublished compares what core/card makes.
 func TestDIDReproducesPublished(t *testing.T) {
-	s, err := DID()
+	s, err := didSuite()
 	if err != nil {
 		t.Fatal(err)
 	}
