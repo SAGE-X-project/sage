@@ -376,9 +376,10 @@ func TestRefusedChanges(t *testing.T) {
 	if _, err := r.SetKEMKey(t.Context(), mustDID(t, testDID), crypto.X25519PublicKey{}); !errors.Is(err, ErrApplication) {
 		t.Errorf("no X25519 key: %v", err)
 	}
-	for _, capabilities := range []string{"[]", `{"a":1,"a":2}`} {
+	tooLong := `{"a":"` + strings.Repeat("x", did.MaxCapabilitiesBytes) + `"}`
+	for _, capabilities := range []string{"[]", `{"a":1,"a":2}`, tooLong} {
 		if _, err := r.Update(t.Context(), mustDID(t, testDID), "", []byte(capabilities)); !errors.Is(err, ErrApplication) {
-			t.Errorf("capabilities %s: %v", capabilities, err)
+			t.Errorf("capabilities %.20s: %v", capabilities, err)
 		}
 	}
 	if _, err := r.Update(t.Context(), mustDID(t, testDID), strings.Repeat("e", did.MaxEndpointBytes+1), nil); !errors.Is(err, ErrApplication) {
@@ -562,6 +563,7 @@ func TestReasons(t *testing.T) {
 		"reason":     {revert("Not agent owner"), 3, `: "Not agent owner"`},
 		"other code": {revert("Not agent owner"), -32000, `: "Not agent owner"`},
 		"long text":  {revert("\x1b[2J" + strings.Repeat("x", 500)), 3, `: "\x1b[2J` + strings.Repeat("x", maxReasonBytes-4) + `"`},
+		"not ASCII":  {revert("\u0430gent"), 3, `: "\u0430gent"`},
 		"no reason":  {[]byte{}, 3, ""},
 	} {
 		n, o := newNode(t, oneAgent(t)), newNode(t, oneAgent(t))
@@ -655,6 +657,31 @@ func TestBroadcastEnds(t *testing.T) {
 	began := time.Now()
 	if h, err := r.Deactivate(ctx, mustDID(t, testDID)); h == (TxHash{}) || err == nil || time.Since(began) > 5*time.Second {
 		t.Errorf("%s, %v, after %s", h, err, time.Since(began))
+	}
+}
+
+// The time limit of the requests also bounds all attempts together.
+func TestBroadcastTimeLimit(t *testing.T) {
+	const timeout = 2 * time.Second
+	n, o := newNode(t, oneAgent(t)), newNode(t, oneAgent(t))
+	r := newRegistrar(t, n, o)
+	r.reader.timeout, r.patience = timeout, timeout
+	var first time.Time
+	n.hook = func(w http.ResponseWriter, method string) bool {
+		if method != "eth_sendRawTransaction" {
+			return false
+		}
+		if first.IsZero() {
+			first = time.Now()
+		}
+		if time.Since(first) > timeout*3/4 {
+			time.Sleep(timeout)
+		}
+		return replyError(w, "busy")
+	}
+	h, err := deactivate(t, r)
+	if took := time.Since(first); h == (TxHash{}) || err == nil || took > timeout*3/2 {
+		t.Errorf("%s, %v, after %s", h, err, took)
 	}
 }
 

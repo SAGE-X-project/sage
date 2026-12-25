@@ -349,6 +349,12 @@ func TestTimeLimit(t *testing.T) {
 	if h, err := deactivate(t, r); !errors.Is(err, context.DeadlineExceeded) || h != (TxHash{}) {
 		t.Errorf("%s, %v", h, err)
 	}
+	n.edit(func(n *node) {
+		n.hook = func(http.ResponseWriter, string) bool { time.Sleep(120 * time.Millisecond); return false }
+	})
+	if _, err := r.Stake(t.Context()); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("Stake: %v", err)
+	}
 }
 
 // stall makes a node keep the requests of one method open until the client
