@@ -289,8 +289,10 @@ func (r *Responder) fresh(ts time.Time) (time.Time, error) {
 // nonce (00 §7.4). It returns the time at which the init was accepted, and
 // erases the seed of a when it is not.
 //
-// It checks ts again first. The store keeps a nonce for 600 s, so a copy of an
-// init that waited longer than that in the KEM key would find it free again.
+// The store keeps a nonce for 600 s, so a copy of an init that waited longer
+// than that, in the KEM key or in the store, finds it free again. That is why ts
+// is checked again after the reservation. The check before it leaves the nonce
+// alone when the init is too old already.
 func (r *Responder) reserve(ctx context.Context, a agreed) (at time.Time, err error) {
 	reserved := false
 	defer func() {
@@ -304,6 +306,9 @@ func (r *Responder) reserve(ctx context.Context, a agreed) (at time.Time, err er
 	err = reservation.Do(ctx, r.cfg.Replay, replay.Reservation{
 		Scope: replay.ScopeHPKEInit, Owner: a.initDID.String(), ID: a.transcript.ContextID, Nonce: a.transcript.Nonce, Created: a.ts,
 	}, func() error { _, err := r.fresh(a.ts); return err })
+	if err == nil {
+		at, err = r.fresh(a.ts)
+	}
 	reserved = err == nil
 	return at, err
 }

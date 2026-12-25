@@ -19,16 +19,20 @@
 package suites
 
 import (
+	"crypto/ecdh"
+	"crypto/ed25519"
 	"encoding/json"
 	"maps"
 	"os"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
 
+	"github.com/sage-x-project/sage/core/crypto"
 	"github.com/sage-x-project/sage/core/vectors"
 )
 
@@ -189,9 +193,58 @@ func TestHPKEMessagesMatchTheSuite(t *testing.T) {
 	}
 }
 
+// brokenRules returns the checks of 04 §6 that response fails, as the initiator
+// of baseReply sees it. It makes each of them on its own, with no order and
+// without core/internal/handshake, so it finds a second fault that the first
+// one hides. An ephS that is no key has no ackTag that would be right.
+func brokenRules(t *testing.T, response string, good hpkeReply) []string {
+	t.Helper()
+	var m hpkeReply
+	if err := json.Unmarshal([]byte(response), &m); err != nil {
+		t.Fatal(err)
+	}
+	var broken []string
+	check := func(rule string, ok bool) {
+		if !ok {
+			broken = append(broken, rule)
+		}
+	}
+	signed := good.with("sigB64", "")
+	check("members", slices.Equal(slices.Sorted(maps.Keys(m)), slices.Sorted(maps.Keys(signed))))
+	for _, name := range []string{"v", "task", "ctx", "did", "enc", "ephC", "infoHash", "exportCtxHash"} {
+		check(name, m[name] == good[name])
+	}
+	check("kid", regexp.MustCompile(`^[ -~]{1,128}$`).MatchString(m["kid"]))
+	ephS := unb64url(m["ephS"])
+	check("ephS", len(ephS) == 32)
+	if pub, err := ecdh.X25519().NewPublicKey(ephS); err == nil {
+		shared, err := labelECDH(labelX25519A).ECDH(pub)
+		check("ssE2E", err == nil)
+		if err != nil {
+			shared = make([]byte, 32) // what an initiator without the check goes on with
+		}
+		want, err := replyWith(m["kid"], ephS, shared)
+		if err != nil {
+			t.Fatal(err)
+		}
+		check("ackTag", m["ackTagB64"] == want["ackTagB64"])
+	}
+	rest := maps.Clone(m)
+	delete(rest, "sigB64")
+	pub, _ := ed25519.NewKeyFromSeed(labelSeed(labelEd25519B)).Public().(ed25519.PublicKey)
+	_, err := crypto.ParseSignature(crypto.AlgEd25519, unb64url(m["sigB64"]))
+	check("form of sigB64", err == nil)
+	check("sigB64", ed25519.Verify(pub, []byte(rest.text()), unb64url(m["sigB64"])))
+	return broken
+}
+
 // TestHPKEResponseRejectsOnlyForTheirRule: the response that the reject vectors
-// start from is accepted by the same check, and every one of them differs from
-// it. A missing input is an error of the vector.
+// start from is accepted by the same check and breaks no rule, and each of them
+// breaks exactly the one that it is for. So an initiator that leaves out a
+// check accepts its vector. A missing input is an error of the vector.
+//
+// resp-sig-bad is the exception: the changed bit makes R no point of the curve,
+// so an initiator that checks only the form of a signature refuses it too.
 func TestHPKEResponseRejectsOnlyForTheirRule(t *testing.T) {
 	good, err := baseReply()
 	if err != nil {
@@ -201,9 +254,21 @@ func TestHPKEResponseRejectsOnlyForTheirRule(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	names := map[string]bool{}
+	if got := brokenRules(t, good.signed().text(), good); len(got) != 0 {
+		t.Fatal("the base breaks", got)
+	}
+	rules := map[string][]string{
+		"resp-v2": {"v"}, "resp-task": {"task"}, "resp-ctx": {"ctx"}, "resp-did": {"did"}, "resp-enc-echo": {"enc"}, "resp-ephc-echo": {"ephC"},
+		"resp-infohash": {"infoHash"}, "resp-exportctxhash": {"exportCtxHash"}, "resp-kid-129-characters": {"kid"},
+		"resp-ephs-31-bytes": {"ephS"}, "resp-ephs-low-order": {"ssE2E"}, "resp-unknown-member": {"members"},
+		"resp-acktag-bitflip": {"ackTag"}, "resp-sig-bad": {"form of sigB64", "sigB64"},
+	}
 	for _, c := range cases {
-		names[c.Name] = true
+		response, _ := c.Input["response"].(string)
+		if got := brokenRules(t, response, good); !slices.Equal(got, rules[c.Name]) {
+			t.Errorf("%s breaks %q, want only %q", c.Name, got, rules[c.Name])
+		}
+		delete(rules, c.Name)
 		in := maps.Clone(c.Input)
 		for what, r := range map[string]hpkeReply{"base": good.signed(), "another ts": good.with("ts", initTime(time.Hour)).signed()} {
 			in["response"] = r.text()
@@ -212,10 +277,8 @@ func TestHPKEResponseRejectsOnlyForTheirRule(t *testing.T) {
 			}
 		}
 	}
-	for _, want := range []string{"resp-v2", "resp-task", "resp-did", "resp-enc-echo", "resp-infohash", "resp-acktag-bitflip", "resp-sig-bad"} {
-		if !names[want] {
-			t.Errorf("no case for %s", want)
-		}
+	if len(rules) != 0 {
+		t.Error("no case for", rules)
 	}
 	for name := range cases[0].Input {
 		in := maps.Clone(cases[0].Input)

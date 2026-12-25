@@ -36,8 +36,9 @@ import (
 	"github.com/sage-x-project/sage/core/wire"
 )
 
-// ErrFinished is returned by Pending.Finish after Finish or Close, and when
-// the response took longer than 300 s.
+// ErrFinished is returned by Pending.Finish when the handshake has ended: after
+// Finish, after or during Close, and 300 s after Start. It is no rejection, and
+// is not reported to the tracer.
 var ErrFinished = errors.New("hpke: the handshake has ended")
 
 // pendingTime is how long the secrets of an unanswered init are kept. The spec
@@ -50,9 +51,13 @@ type InitiatorConfig struct {
 	Clock    clock.Clock
 	Settings core.Settings
 	Resolver did.KeyResolver
-	// Self is this agent, and Key the public part of the signing key that the
-	// registry selects for it (06 §3.1), with which the transport signs the
-	// init. It is for Session.Recheck.
+	// Self is this agent. Key is the public part of the key that signs the
+	// envelope of the init, which must be the signing key that the registry
+	// selects for Self (06 §3.1). A host that replaces its signing key makes a
+	// new Initiator.
+	//
+	// The handshake itself does not use Key, so a wrong one shows only at the
+	// first Session.Recheck, which then ends the session.
 	Self did.DID
 	Key  crypto.PublicKey
 	// Lifetime bounds every session, as in session.DefaultLifetime.
@@ -99,7 +104,7 @@ func (i *Initiator) Start(ctx context.Context, peer did.DID) (wire.Message, *Pen
 		trace(ctx, i.cfg.Settings, peer, "", err)
 		return wire.Message{}, nil, failure{err}
 	}
-	p.timer = time.AfterFunc(pendingTime, p.close)
+	p.timer = time.AfterFunc(pendingTime, func() { p.end() })
 	return m, &Pending{p: &p}, nil
 }
 
@@ -128,7 +133,7 @@ func (i *Initiator) start(ctx context.Context, peer did.DID) (wire.Message, *pen
 		return wire.Message{}, nil, err
 	}
 	p := &pending{
-		cfg: c, messageID: handshake.NewUUID(), kem: kem, exporter: exporter, private: private,
+		cfg: c, messageID: handshake.NewUUID(), kem: kem, started: now, exporter: exporter, private: private,
 		offer: handshake.Offer{Names: names, Responder: peer, Nonce: handshake.NewUUID(), Enc: enc, EphC: ephC},
 	}
 	payload, err := handshake.Init{
@@ -136,15 +141,19 @@ func (i *Initiator) start(ctx context.Context, peer did.DID) (wire.Message, *pen
 		Nonce: p.offer.Nonce, Timestamp: now, Enc: enc, EphC: ephC,
 	}.Format()
 	if err != nil {
-		p.close()
+		p.end()
 		return wire.Message{}, nil, err
 	}
 	return wire.Message{ID: p.messageID, ContextID: names.ContextID, TaskID: Task, Recipient: peer, Payload: payload}, p, nil
 }
 
 // Pending is a handshake that waits for its response. It holds one-time
-// secrets, which are erased by Finish, by Close, or after 300 s. It is safe
-// for concurrent use, and does not print its content.
+// secrets, which are erased at the end of Finish, by Close, and 300 s after
+// Start, whichever comes first. The timer for the 300 s pauses while the system
+// sleeps, so after a resume the secrets can stay until the rest of that time has
+// passed, but Finish makes no session from them.
+//
+// It is safe for concurrent use, and does not print its content.
 type Pending struct{ p **pending }
 
 type pending struct {
@@ -152,37 +161,61 @@ type pending struct {
 	messageID string
 	offer     handshake.Offer
 	kem       crypto.X25519PublicKey
+	started   time.Time // by the clock of the host
 	timer     *time.Timer
 
-	mu                sync.Mutex
-	ended             bool
 	exporter, private secret.Bytes
+
+	mu    sync.Mutex
+	taken bool // by the one call of Finish
+	ended bool
 }
 
-// end reports whether p was still waiting, and ends that.
-func (p *pending) end() bool {
+// take reports whether the caller is the first Finish of a handshake that has
+// not ended.
+func (p *pending) take() bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	was := !p.ended
+	free := !p.taken && !p.ended
+	p.taken = true
+	return free
+}
+
+// end ends the handshake and erases its secrets. It reports whether this call
+// was the one that ended it.
+func (p *pending) end() bool {
+	p.mu.Lock()
+	first := !p.ended
 	p.ended = true
-	return was
+	p.mu.Unlock()
+	p.exporter.Destroy()
+	p.private.Destroy()
+	return first
 }
 
-func (p *pending) close() {
-	if p.end() {
-		p.exporter.Destroy()
-		p.private.Destroy()
+// inTime ends the handshake when it is 300 s old by the clock of the host. The
+// timer alone does not tell, because it pauses while the system sleeps.
+func (p *pending) inTime() error {
+	now, err := clock.Read(p.cfg.Clock)
+	if err != nil {
+		return rejectFor(err, obs.ReasonClock, "the clock failed")
 	}
+	if clock.Elapsed(now, p.started) >= pendingTime {
+		p.end()
+		return ErrFinished
+	}
+	return nil
 }
 
-// Close gives the handshake up and erases its secrets. It does nothing after
-// Finish.
+// Close gives the handshake up and erases its secrets, also while Finish runs,
+// which then returns ErrFinished. It does nothing after Finish: the host closes
+// the session.
 func (p *Pending) Close() {
 	if p == nil || p.p == nil {
 		return
 	}
 	(*p.p).timer.Stop()
-	(*p.p).close()
+	(*p.p).end()
 }
 
 // Finish makes every check of 04 §6 on the response to the init and returns
@@ -191,18 +224,23 @@ func (p *Pending) Close() {
 //
 // It works once: a response that fails ends the handshake, and the host starts
 // another one. The failure is reported once, with an error like that of Start.
+// When Close or the end of the 300 s comes before Finish returns, there is no
+// session, and the error is ErrFinished.
 func (p *Pending) Finish(ctx context.Context, r wire.VerifiedResponse) (*Session, error) {
 	if p == nil || p.p == nil {
 		return nil, ErrConfig
 	}
 	st := *p.p
-	if !st.end() {
+	if !st.take() {
 		return nil, ErrFinished
 	}
-	st.timer.Stop()
-	defer st.exporter.Destroy()
-	defer st.private.Destroy()
+	defer st.timer.Stop()
+	defer st.end() // also when the resolver panics
 	s, err := st.finish(ctx, r)
+	if !st.end() { // not by this call, so something else came first
+		s.Close()
+		return nil, ErrFinished
+	}
 	if err != nil {
 		trace(ctx, st.cfg.Settings, st.offer.Responder, st.messageID, err)
 		return nil, failure{err}
@@ -211,6 +249,9 @@ func (p *Pending) Finish(ctx context.Context, r wire.VerifiedResponse) (*Session
 }
 
 func (p *pending) finish(ctx context.Context, r wire.VerifiedResponse) (*Session, error) {
+	if err := p.inTime(); err != nil {
+		return nil, err
+	}
 	from := r.Provenance()
 	if r.MessageID() != p.messageID || !from.Recipient().Equal(p.cfg.Self) { // also the zero VerifiedResponse
 		return nil, reject(obs.ReasonParameters, "the response is to another message")
@@ -225,10 +266,13 @@ func (p *pending) finish(ctx context.Context, r wire.VerifiedResponse) (*Session
 		resolver: p.cfg.Resolver, policy: did.Policy{Clock: p.cfg.Clock, Settings: p.cfg.Settings},
 		initDID: p.cfg.Self, respDID: p.offer.Responder, initiator: p.cfg.Key, responderKeyAgreed: p.kem,
 	}
-	seed, kid, err := p.offer.Complete(r.Data(), p.exporter, p.private, func() (key crypto.PublicKey, err error) {
-		key, err = keys.responderSigningKey(ctx)
+	seed, kid, err := p.offer.Complete(r.Data(), p.exporter, p.private, func() (crypto.PublicKey, error) {
+		key, err := keys.responderSigningKey(ctx)
+		if err != nil {
+			return nil, err
+		}
 		keys.responder = key
-		return key, err
+		return key, p.inTime() // the resolver may have taken long
 	})
 	if err != nil {
 		return nil, err

@@ -26,7 +26,6 @@ import (
 	"crypto/hmac"
 	stdhpke "crypto/hpke"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
@@ -63,24 +62,31 @@ const labelEphS = labelHPKE + "ephS-private"
 type hpkeReply map[string]string
 
 // baseReply answers baseInit(hpkeCtx, popDID, respDID).
-func baseReply() (hpkeReply, error) {
+func baseReply() (hpkeReply, error) { return replyWithKid(hpkeKid) }
+
+func replyWithKid(kid string) (hpkeReply, error) {
+	private := labelECDH(labelEphS)
+	shared, err := private.ECDH(labelECDH(labelX25519A).PublicKey())
+	if err != nil {
+		return nil, err
+	}
+	return replyWith(kid, private.PublicKey().Bytes(), shared)
+}
+
+// replyWith is baseReply with another kid, and with another ephS that gives
+// shared as ssE2E. The ackTag is right for both.
+func replyWith(kid string, ephS, shared []byte) (hpkeReply, error) {
 	init := baseInit(hpkeCtx, popDID, respDID).members
 	info, exportCtx := init["info"], init["exportCtx"]
-	decode := func(s string) []byte { b, _ := base64.RawURLEncoding.DecodeString(s); return b }
 	kem, err := stdhpke.NewDHKEMPrivateKey(labelECDH(labelX25519B))
 	if err != nil {
 		return nil, err
 	}
-	r, err := stdhpke.NewRecipient(decode(init["enc"]), kem, stdhpke.HKDFSHA256(), stdhpke.ChaCha20Poly1305(), []byte(info))
+	r, err := stdhpke.NewRecipient(unb64url(init["enc"]), kem, stdhpke.HKDFSHA256(), stdhpke.ChaCha20Poly1305(), []byte(info))
 	if err != nil {
 		return nil, err
 	}
 	exporter, err := r.Export(exportCtx, 32)
-	if err != nil {
-		return nil, err
-	}
-	private := labelECDH(labelEphS)
-	shared, err := private.ECDH(labelECDH(labelX25519A).PublicKey())
 	if err != nil {
 		return nil, err
 	}
@@ -94,12 +100,12 @@ func baseReply() (hpkeReply, error) {
 		return h.Sum(nil)
 	}
 	framed := func(s string) []byte { return append(binary.BigEndian.AppendUint16(nil, uint16(len(s))), s...) }
-	z, ephS := []byte{0}, private.PublicKey().Bytes()
-	th := sha256.Sum256(slices.Concat(z, []byte(info), z, []byte(exportCtx), z, decode(init["enc"]), z, decode(init["ephC"]), z, ephS,
+	z := []byte{0}
+	th := sha256.Sum256(slices.Concat(z, []byte(info), z, []byte(exportCtx), z, unb64url(init["enc"]), z, unb64url(init["ephC"]), z, ephS,
 		z, []byte(popDID), z, []byte(respDID)))
-	tag := mac(mac(seed, []byte("SAGE-ack-key-v1"), []byte{0, 0, 0, 1}), []byte("SAGE-ack-msg|v1|"), framed(hpkeCtx), framed(hpkeNonce), framed(hpkeKid), th[:])
+	tag := mac(mac(seed, []byte("SAGE-ack-key-v1"), []byte{0, 0, 0, 1}), []byte("SAGE-ack-msg|v1|"), framed(hpkeCtx), framed(hpkeNonce), framed(kid), th[:])
 	infoHash, ctxHash := sha256.Sum256([]byte(info)), sha256.Sum256([]byte(exportCtx))
-	return hpkeReply{"v": "v1", "task": hpkeTask, "ctx": hpkeCtx, "kid": hpkeKid, "did": respDID, "ephS": b64url(ephS), "ackTagB64": b64url(tag),
+	return hpkeReply{"v": "v1", "task": hpkeTask, "ctx": hpkeCtx, "kid": kid, "did": respDID, "ephS": b64url(ephS), "ackTagB64": b64url(tag),
 		"ts": initTime(0), "infoHash": b64url(infoHash[:]), "exportCtxHash": b64url(ctxHash[:]), "enc": init["enc"], "ephC": init["ephC"]}, nil
 }
 
@@ -159,9 +165,17 @@ func hpkeResponseRejects() ([]vectors.Case, error) {
 		return nil, err
 	}
 	flip := func(s string) string {
-		b, _ := base64.RawURLEncoding.DecodeString(s)
+		b := unb64url(s)
 		b[0] ^= 1
 		return b64url(b)
+	}
+	longKid, err := replyWithKid(strings.Repeat("k", 129))
+	if err != nil {
+		return nil, err
+	}
+	zeroShared, err := replyWith(hpkeKid, unb64url(lowOrderPoint), make([]byte, 32))
+	if err != nil {
+		return nil, err
 	}
 	other := sha256.Sum256([]byte("another info"))
 	badSig := good.signed()
@@ -182,9 +196,9 @@ func hpkeResponseRejects() ([]vectors.Case, error) {
 	add("resp-ephc-echo", "E04-09: ephC is not that of the init; signed as it is", obs.ReasonParameters, resigned("ephC", flip(good["ephC"])))
 	add("resp-infohash", "E04-09: infoHash is not that of info; signed as it is", obs.ReasonParameters, resigned("infoHash", b64url(other[:])))
 	add("resp-exportctxhash", "E04-09: exportCtxHash is not that of exportCtx; signed as it is", obs.ReasonParameters, resigned("exportCtxHash", b64url(other[:])))
-	add("resp-kid-129-characters", "E04-09: kid has 129 characters; signed as it is", obs.ReasonIdentifier, resigned("kid", strings.Repeat("k", 129)))
+	add("resp-kid-129-characters", "E04-09: kid has 129 characters, and the ackTag is right for it; signed as it is", obs.ReasonIdentifier, longKid.signed())
 	add("resp-ephs-31-bytes", "E04-09: ephS decodes to 31 bytes; signed as it is", obs.ReasonMalformed, resigned("ephS", b64url(labelSeed(labelEphS)[:31])))
-	add("resp-ephs-low-order", "E04-10: ephS is a point of order 8, so ssE2E is all zero; signed as it is", obs.ReasonSignature, resigned("ephS", lowOrderPoint))
+	add("resp-ephs-low-order", "E04-10: ephS is a point of order 8, so ssE2E is all zero, and the ackTag is right for that; signed as it is", obs.ReasonSignature, zeroShared.signed())
 	add("resp-unknown-member", "E04-09: a fourteenth member; signed as it is", obs.ReasonUnknownMember, resigned("alg", "ed25519"))
 	add("resp-acktag-bitflip", "E04-09: one bit of ackTagB64 changed; signed as it is", obs.ReasonSignature, resigned("ackTagB64", flip(good["ackTagB64"])))
 	add("resp-sig-bad", "E04-09: one bit of sigB64 changed", obs.ReasonSignature, badSig.with("sigB64", flip(badSig["sigB64"])))

@@ -75,6 +75,9 @@ func publicOf(label string) string {
 
 func b64url(b []byte) string { return base64.RawURLEncoding.EncodeToString(b) }
 
+// unb64url decodes a value of this suite, or returns what was right of it.
+func unb64url(s string) []byte { b, _ := base64.RawURLEncoding.DecodeString(s); return b }
+
 // baseInit is a correct init of agent A to agent B, sent at wireCreated.
 func baseInit(ctx, init, resp string) hpkeInit {
 	return hpkeInit{ctx: ctx, members: map[string]string{

@@ -36,8 +36,10 @@ package hpke
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/sage-x-project/sage/core"
+	"github.com/sage-x-project/sage/core/clock"
 	"github.com/sage-x-project/sage/core/did"
 	"github.com/sage-x-project/sage/core/internal/handshake"
 	"github.com/sage-x-project/sage/core/internal/reservation"
@@ -105,23 +107,27 @@ func rejectFor(cause error, reason obs.Reason, detail string) error {
 func trace(ctx context.Context, s core.Settings, peer did.DID, id string, err error) {
 	var r *core.Rejection
 	var store reservation.Failure
+	var key handshake.KeyFailure
 	e := obs.Event{Outcome: obs.OutcomeRejected}
-	switch {
-	case errors.As(err, &r):
-		e = r.Event(s.Spec())
+	switch { // the modules first: a rejection in their error is not one of this handshake
 	case errors.As(err, &store):
 		e.Stage, e.Detail = obs.StageReplay, obs.Known("the replay store failed")
+	case errors.As(err, &key):
+		e.Stage, e.Detail = obs.StageVerify, obs.Known("the KEM key of this agent failed")
+	case errors.As(err, &r):
+		e = r.Event(s.Spec())
 	default:
-		e.Stage, e.Detail = obs.StageVerify, obs.Known("the KEM key of this agent, or another cryptographic function, failed")
+		e.Stage, e.Detail = obs.StageVerify, obs.Known("a cryptographic function failed")
 	}
 	e.Subject, e.MessageID = obs.Unverified(peer.AsSent()), obs.Unverified(id)
 	s.Trace(ctx, e)
 }
 
 // resolve is did.ResolveAgent, whose rejection does not hold the error of the
-// resolver. This one keeps it for the host.
+// resolver or of the clock. This one keeps it for the host.
 func resolve(ctx context.Context, r did.KeyResolver, d did.DID, p did.Policy) (did.Agent, error) {
-	w := &witness{KeyResolver: r}
+	w := &witness{resolver: r, clock: p.Clock}
+	p.Clock = w
 	a, err := did.ResolveAgent(ctx, w, d, p)
 	if err != nil {
 		return did.Agent{}, errors.Join(err, w.err)
@@ -129,14 +135,23 @@ func resolve(ctx context.Context, r did.KeyResolver, d did.DID, p did.Policy) (d
 	return a, nil
 }
 
-// witness remembers the error of a resolver for one call.
+// witness is a resolver and a clock that remember their error for one call.
 type witness struct {
-	did.KeyResolver
-	err error
+	resolver did.KeyResolver
+	clock    clock.Clock
+	err      error
 }
 
 func (w *witness) Resolve(ctx context.Context, d did.DID) (did.Record, did.Observation, error) {
-	rec, o, err := w.KeyResolver.Resolve(ctx, d)
+	rec, o, err := w.resolver.Resolve(ctx, d)
 	w.err = err
 	return rec, o, err
+}
+
+func (w *witness) Now() (time.Time, error) {
+	t, err := clock.Read(w.clock)
+	if err != nil {
+		w.err = err
+	}
+	return t, err
 }

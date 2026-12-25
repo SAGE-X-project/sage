@@ -179,6 +179,69 @@ func TestSlowKEMKey(t *testing.T) {
 	}
 }
 
+// slowStore runs before in the first Reserve.
+type slowStore struct {
+	replay.Store
+	before func()
+}
+
+func (s *slowStore) Reserve(ctx context.Context, r replay.Reservation) error {
+	if f := s.before; f != nil {
+		s.before = nil
+		f()
+	}
+	return s.Store.Reserve(ctx, r)
+}
+
+// TestSlowStore: the same for a store that blocks. When it reserves the nonce
+// at last, it may have forgotten the copy that was accepted meanwhile.
+func TestSlowStore(t *testing.T) {
+	for wait, sessions := range map[time.Duration]int{120 * time.Second: 1, 121 * time.Second: 0, 601 * time.Second: 0} {
+		w := newWorld(t)
+		w.replay.Store = &slowStore{w.nonces, func() { w.clock.Advance(wait) }}
+		_, err := w.responder.Handle(t.Context(), w.message(w.draft()))
+		if sessions == 0 {
+			wantRejected(t, err, obs.ReasonStale)
+			w.wantOneEvent(obs.ReasonStale, aliceDID, "m-b")
+		}
+		if len(w.accepted) != sessions {
+			t.Error(wait, len(w.accepted), "sessions", err)
+		}
+	}
+	w := newWorld(t)
+	m := w.message(w.draft())
+	w.replay.Store = &slowStore{w.nonces, func() {
+		if _, err := w.responder.Handle(t.Context(), m); err != nil {
+			t.Error("the copy", err)
+		}
+		w.clock.Advance(601 * time.Second)
+	}}
+	if _, err := w.responder.Handle(t.Context(), m); err == nil || len(w.accepted) != 1 {
+		t.Fatal(len(w.accepted), "sessions for one init", err)
+	}
+}
+
+// TestModuleFailureIsNoRejection: the KEM key or the replay store may itself
+// use SAGE, and pass on a rejection of its own. That is not a fault of the
+// peer, so its reason is not in the event.
+func TestModuleFailureIsNoRejection(t *testing.T) {
+	inner := fmt.Errorf("kms: %w", core.Reject(obs.ReasonStale, obs.Known("the answer of the KMS is too old")))
+	for stage, fail := range map[obs.Stage]func(*world, *module){
+		obs.StageVerify: func(_ *world, k *module) { k.ecdh = func(*ecdh.PublicKey) ([]byte, error) { return nil, inner } },
+		obs.StageReplay: func(w *world, _ *module) { w.replay.err = inner },
+	} {
+		w, k := newModuleWorld(t)
+		fail(w, k)
+		_, err := w.responder.Handle(t.Context(), w.message(w.draft()))
+		if !errors.Is(err, errNotAccepted) || !errors.Is(err, inner) || err.Error() != core.AuthenticationFailedText {
+			t.Fatal(err)
+		}
+		if ev := w.events.take(); len(ev) != 1 || ev[0].Stage != stage || ev[0].Reason != obs.ReasonUnknown || strings.Contains(ev[0].Detail.String(), "KMS") {
+			t.Fatalf("%+v", ev)
+		}
+	}
+}
+
 type panicStore struct{ replay.Store }
 
 func (panicStore) Reserve(context.Context, replay.Reservation) error { panic("store") }
@@ -190,9 +253,12 @@ func TestReserveErasesTheSeed(t *testing.T) {
 		change func(w *world)
 		ok     bool
 	}{
-		"reserved":       {func(*world) {}, true},
-		"store fails":    {func(w *world) { w.replay.err = replay.ErrFull }, false},
-		"stale by now":   {func(w *world) { w.clock.Advance(121 * time.Second) }, false},
+		"reserved":     {func(*world) {}, true},
+		"store fails":  {func(w *world) { w.replay.err = replay.ErrFull }, false},
+		"stale by now": {func(w *world) { w.clock.Advance(121 * time.Second) }, false},
+		"the store is slow": {func(w *world) {
+			w.replay.Store = &slowStore{w.nonces, func() { w.clock.Advance(121 * time.Second) }}
+		}, false},
 		"the store dies": {func(w *world) { w.replay.Store = panicStore{} }, false},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -352,13 +418,18 @@ func TestHostCauses(t *testing.T) {
 	for left, step := range []string{"Start, resolution", "Start, init"} {
 		c := &lateClock{Clock: w.clock, left: left, err: down}
 		_, _, err = w.initiator(func(cfg *InitiatorConfig) { cfg.Clock = c }).Start(t.Context(), parseDID(t, bobDID))
-		wantRejected(t, err, obs.ReasonClock)
-		if left == 1 && !errors.Is(err, down) { // the first read is that of package did
-			t.Error(step, "the cause is lost")
-		}
+		check(step, err, obs.ReasonClock)
 	}
-	c := &lateClock{Clock: w.clock, left: 3, err: down}
-	x = w.start(w.initiator(func(cfg *InitiatorConfig) { cfg.Clock = c }))
-	_, err = x.finish(x.data(&reply{kid: "k"}))
-	check("Finish, session", err, obs.ReasonClock)
+	// A clock that gives no time is one that fails.
+	_, _, err = w.initiator(func(cfg *InitiatorConfig) { cfg.Clock = clock.NewFixed(time.Time{}) }).Start(t.Context(), parseDID(t, bobDID))
+	if wantRejected(t, err, obs.ReasonClock); !errors.Is(err, clock.ErrNoTime) {
+		t.Error("Start, no time: the cause is lost")
+	}
+	s, _ = w.handshake()
+	w.clock.Set(time.Time{})
+	w.registry.clock = clock.NewFixed(t0())
+	err = s.Recheck(t.Context())
+	if wantRejected(t, err, obs.ReasonClock); !errors.Is(err, clock.ErrNoTime) {
+		t.Error("Recheck: the cause is lost")
+	}
 }

@@ -25,6 +25,7 @@ import (
 	"crypto/subtle"
 	"errors"
 
+	"github.com/sage-x-project/sage/core"
 	"github.com/sage-x-project/sage/core/crypto"
 	"github.com/sage-x-project/sage/core/obs"
 	"github.com/sage-x-project/sage/core/secret"
@@ -56,24 +57,35 @@ func Encapsulate(to crypto.X25519PublicKey, n Names) (enc [32]byte, exporter sec
 // Decapsulate is step 1 of 04 §3 at the responder, with the host's KEM key.
 //
 // HPKE in base mode opens for every enc but a point of low order, which is a
-// rejection. For any other enc a failure is that of the KEM key, and its error
-// is returned as it is: the peer is not at fault.
+// rejection. For any other enc a failure is that of the KEM key, returned as a
+// KeyFailure: the peer is not at fault.
 func Decapsulate(k crypto.KEMKey, enc [32]byte, n Names) (secret.Bytes, error) {
 	lent := &exchanger{KEMKey: k}
 	defer func() { clear(lent.shared) }()
 	priv, err := hpke.NewDHKEMPrivateKey(lent)
 	if err != nil {
-		return secret.Bytes{}, err
+		return secret.Bytes{}, KeyFailure{err}
 	}
 	r, err := hpke.NewRecipient(enc[:], priv, hpke.HKDFSHA256(), hpke.ChaCha20Poly1305(), []byte(n.Info()))
 	if err != nil {
 		if lowOrder(enc) {
 			return secret.Bytes{}, reject(obs.ReasonSignature, "enc is a point of low order")
 		}
-		return secret.Bytes{}, err
+		return secret.Bytes{}, KeyFailure{err}
 	}
 	return export(r.Export, n)
 }
+
+// KeyFailure is an error of the host's KEM key that says nothing about the
+// message, like reservation.Failure for the replay store. Its text is the
+// generic one (00 §7.5); errors.Is and errors.As find core.ErrAuthentication and
+// the cause. The cause may hold a *core.Rejection of the module's own.
+type KeyFailure struct{ cause error }
+
+func (KeyFailure) Error() string { return core.AuthenticationFailedText }
+
+// Unwrap returns core.ErrAuthentication and the cause.
+func (f KeyFailure) Unwrap() []error { return []error{core.ErrAuthentication, f.cause} }
 
 // lowOrder reports whether the shared secret of p is all zero. X25519 clears
 // the cofactor in every private key, so any of them tells.

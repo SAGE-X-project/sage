@@ -61,15 +61,20 @@ func (s *Session) ID() string { return s.get().records.ID() }
 // no longer needs; one that it forgets is erased at the end of its lifetime.
 func (s *Session) Close() { s.get().records.Close() }
 
-// Peer returns the agent at the other end, which proved in the handshake that
-// it holds its registered keys. It is the zero DID for a Session that this
-// package did not make.
+// Peer returns the agent at the other end. At the initiator, the responder has
+// proved that it holds its registered signing key and KEM key. At the responder,
+// the initiator has proved only its signing key, on the envelope of the init;
+// that it has the keys of the session shows with its first record. Peer returns
+// the zero DID for a Session that this package did not make.
 func (s *Session) Peer() did.DID { return s.get().peer }
 
 // ContextID returns the ctxID of the handshake.
 func (s *Session) ContextID() string { return s.get().contextID }
 
-// KeyID returns the kid that the responder gave to the session (04 §6).
+// KeyID returns the kid that the responder gave to the session (04 §6). At the
+// initiator it is thus a value that the peer chooses, 1 to 128 printable ASCII
+// characters, and two sessions can have the same. A host that looks sessions up
+// uses ID.
 func (s *Session) KeyID() string { return s.get().keyID }
 
 func (s *Session) get() Session {
@@ -86,7 +91,8 @@ func (s *Session) get() Session {
 // valid (06, E06-12).
 //
 // It fails closed. A resolver that cannot answer, or a cancelled context, ends
-// the session too. The refusal is reported once; errors.As finds the
+// the session too. A refusal is reported once per call, so calls at the same time
+// can report the same revocation more than once. errors.As finds the
 // *core.Rejection, and errors.Is the cause.
 //
 // For a session that has ended before, Recheck returns the reason, such as

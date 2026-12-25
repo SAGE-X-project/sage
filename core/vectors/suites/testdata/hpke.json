@@ -581,7 +581,7 @@
     {
       "name": "resp-kid-129-characters",
       "mode": "reject",
-      "description": "E04-09: kid has 129 characters; signed as it is. response is the response envelope as the initiator of response-envelope receives it.",
+      "description": "E04-09: kid has 129 characters, and the ackTag is right for it; signed as it is. response is the response envelope as the initiator of response-envelope receives it.",
       "input": {
         "context_id": "ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f",
         "enc_label": "sage-spec/vectors/hpke/enc-private",
@@ -591,7 +591,7 @@
         "key_label": "sage-spec/vectors/ed25519/agent-b",
         "nonce": "9c1d2e3f-4a5b-6c7d-8e9f-0a1b2c3d4e5f",
         "resp_did": "did:sage:ethereum:0x2222222222222222222222222222222222222222",
-        "response": "{\"ackTagB64\":\"euiLWvVT5uvLf4EPnlhz26aGc2q0MZ8ihkOD0SS2hvU\",\"ctx\":\"ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"did\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"enc\":\"8_2kRHSThDMB1mjcHTq2_jCS_jeruaByiHwzwbAEQ0k\",\"ephC\":\"Yqwx2rnrbgOKNfYCKQI9AoUQWd70fMkMwqjAhRNvHVs\",\"ephS\":\"BxQQdi0pdk_m9fkGcVnVjofxyYpfHhJJE7zSDHxLS0I\",\"exportCtxHash\":\"xy1NP5WH1sJS-vw1yYkQBAd-t9b5KnAtPkr0tv8D43I\",\"infoHash\":\"z3XLm5TmQpJZCQPSkjQAgdFZgYIp6i3b3Y0NrIBZMTA\",\"kid\":\"kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk\",\"sigB64\":\"984FNRGLBMOunpMet45rguiHOH4YzBbeOfn3jvXjdZH41OXCK0Dx48rOu_yWYCT9R7TYeEPdUQhrDgfeyqyUBA\",\"task\":\"hpke/complete@v1\",\"ts\":\"2026-09-05T12:00:00.000000000Z\",\"v\":\"v1\"}"
+        "response": "{\"ackTagB64\":\"dU9dx01cwIAxyRjAIKg-3LXVtpmYU82oBwII07va3V0\",\"ctx\":\"ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"did\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"enc\":\"8_2kRHSThDMB1mjcHTq2_jCS_jeruaByiHwzwbAEQ0k\",\"ephC\":\"Yqwx2rnrbgOKNfYCKQI9AoUQWd70fMkMwqjAhRNvHVs\",\"ephS\":\"BxQQdi0pdk_m9fkGcVnVjofxyYpfHhJJE7zSDHxLS0I\",\"exportCtxHash\":\"xy1NP5WH1sJS-vw1yYkQBAd-t9b5KnAtPkr0tv8D43I\",\"infoHash\":\"z3XLm5TmQpJZCQPSkjQAgdFZgYIp6i3b3Y0NrIBZMTA\",\"kid\":\"kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk\",\"sigB64\":\"6gQGuQf2YjT6Mw1EgvRbraxxwuUXOXitrig5eB_Oat0PHVyZ9W9JfO2uKJ7FaDu2wfE81aNoF15aUMz_YHjGCA\",\"task\":\"hpke/complete@v1\",\"ts\":\"2026-09-05T12:00:00.000000000Z\",\"v\":\"v1\"}"
       },
       "output": {
         "code": "identifier",
@@ -621,7 +621,7 @@
     {
       "name": "resp-ephs-low-order",
       "mode": "reject",
-      "description": "E04-10: ephS is a point of order 8, so ssE2E is all zero; signed as it is. response is the response envelope as the initiator of response-envelope receives it.",
+      "description": "E04-10: ephS is a point of order 8, so ssE2E is all zero, and the ackTag is right for that; signed as it is. response is the response envelope as the initiator of response-envelope receives it.",
       "input": {
         "context_id": "ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f",
         "enc_label": "sage-spec/vectors/hpke/enc-private",
@@ -631,7 +631,7 @@
         "key_label": "sage-spec/vectors/ed25519/agent-b",
         "nonce": "9c1d2e3f-4a5b-6c7d-8e9f-0a1b2c3d4e5f",
         "resp_did": "did:sage:ethereum:0x2222222222222222222222222222222222222222",
-        "response": "{\"ackTagB64\":\"euiLWvVT5uvLf4EPnlhz26aGc2q0MZ8ihkOD0SS2hvU\",\"ctx\":\"ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"did\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"enc\":\"8_2kRHSThDMB1mjcHTq2_jCS_jeruaByiHwzwbAEQ0k\",\"ephC\":\"Yqwx2rnrbgOKNfYCKQI9AoUQWd70fMkMwqjAhRNvHVs\",\"ephS\":\"4Ot6fDtBuK4WVuP68Z_EatoJjeucMrH9hmIFFl9JuAA\",\"exportCtxHash\":\"xy1NP5WH1sJS-vw1yYkQBAd-t9b5KnAtPkr0tv8D43I\",\"infoHash\":\"z3XLm5TmQpJZCQPSkjQAgdFZgYIp6i3b3Y0NrIBZMTA\",\"kid\":\"kid-3f6a9c12-8b7e-4d21-a5c4-0e1f2a3b4c5d\",\"sigB64\":\"XOGNRdRYgSoueyJMvVSwurwCd_OMCyFwCregYtX0WR4R_3nCA_6DuBISxebj9qwFBX1cuIbDZK-_j06M5TSFAA\",\"task\":\"hpke/complete@v1\",\"ts\":\"2026-09-05T12:00:00.000000000Z\",\"v\":\"v1\"}"
+        "response": "{\"ackTagB64\":\"7lTibwLjlPXiEbCKHzGgOcam_zYx27KyElzbQ44AQdQ\",\"ctx\":\"ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"did\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"enc\":\"8_2kRHSThDMB1mjcHTq2_jCS_jeruaByiHwzwbAEQ0k\",\"ephC\":\"Yqwx2rnrbgOKNfYCKQI9AoUQWd70fMkMwqjAhRNvHVs\",\"ephS\":\"4Ot6fDtBuK4WVuP68Z_EatoJjeucMrH9hmIFFl9JuAA\",\"exportCtxHash\":\"xy1NP5WH1sJS-vw1yYkQBAd-t9b5KnAtPkr0tv8D43I\",\"infoHash\":\"z3XLm5TmQpJZCQPSkjQAgdFZgYIp6i3b3Y0NrIBZMTA\",\"kid\":\"kid-3f6a9c12-8b7e-4d21-a5c4-0e1f2a3b4c5d\",\"sigB64\":\"NYRJjbbLcmxJm7rCZ0UcKf-at-zYK_ZxItv_AqDf0ok7kuScXeM9uS2T7vkBgTqPUYW-5NVip6o4irGRWTOyBA\",\"task\":\"hpke/complete@v1\",\"ts\":\"2026-09-05T12:00:00.000000000Z\",\"v\":\"v1\"}"
       },
       "output": {
         "code": "signature",

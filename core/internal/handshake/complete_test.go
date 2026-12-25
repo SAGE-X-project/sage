@@ -125,6 +125,13 @@ func TestConfirmErasesTheSeed(t *testing.T) {
 			t.Errorf("%q: %v, erased %v", got, err, seed.Destroyed())
 		}
 	}
+	for i := range tag { // every byte counts
+		bad := tag
+		bad[i] ^= 1
+		if err := tr.confirm(fixed(1), encodeURL(bad[:])); err == nil {
+			t.Errorf("another byte %d is accepted", i)
+		}
+	}
 }
 
 // TestFormat: the init that this package writes is one that it reads.

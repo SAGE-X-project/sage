@@ -216,11 +216,19 @@ func replaced(name, value string) func(map[string]string) {
 	return change(name, func(string) string { return value })
 }
 
-// flipped changes the first bit of a base64url value.
+// flipped changes the first bit of a base64url value, lastFlipped the last one.
 func flipped(name string) func(map[string]string) {
 	return change(name, func(s string) string {
 		b, _ := base64.RawURLEncoding.DecodeString(s)
 		b[0] ^= 0x80
+		return b64(b)
+	})
+}
+
+func lastFlipped(name string) func(map[string]string) {
+	return change(name, func(s string) string {
+		b, _ := base64.RawURLEncoding.DecodeString(s)
+		b[len(b)-1] ^= 1
 		return b64(b)
 	})
 }
@@ -253,6 +261,7 @@ func refusedResponses(t *testing.T) []responseCase {
 		{"sigB64 empty", reply{signed: replaced("sigB64", "")}, obs.ReasonSignature, true},
 		{"a member changed after signing", reply{signed: replaced("ts", "2026-09-05T12:00:01.000000000Z")}, obs.ReasonSignature, true},
 		{"resp-acktag-bitflip", reply{member: flipped("ackTagB64")}, obs.ReasonSignature, true},
+		{"last bit of the ackTag", reply{member: lastFlipped("ackTagB64")}, obs.ReasonSignature, true},
 		{"ackTag of 31 bytes", reply{member: replaced("ackTagB64", b64(make([]byte, 31)))}, obs.ReasonMalformed, true},
 		{"kid that the ackTag does not cover", reply{member: replaced("kid", "kid-2")}, obs.ReasonSignature, true},
 		{"14th member", reply{member: replaced("x", "")}, obs.ReasonUnknownMember, false},
@@ -409,11 +418,15 @@ func TestFinishPanics(t *testing.T) {
 
 func TestInitiatorClockFailsAtTheEnd(t *testing.T) {
 	w := newWorld(t)
-	c := &lateClock{Clock: w.clock, left: 3, err: errors.New("no time")} // two for Start, one for the resolution in Finish
-	x := w.start(w.initiator(func(cfg *InitiatorConfig) { cfg.Clock = c }))
-	_, err := x.finish(x.data(&reply{kid: "k"}))
-	wantRejected(t, err, obs.ReasonClock)
-	w.wantOneEvent(obs.ReasonClock, bobDID, x.msg.ID)
+	for left := 2; left < 6; left++ { // Start reads it twice, Finish four times
+		c := &lateClock{Clock: w.clock, left: left, err: errors.New("no time")}
+		x := w.start(w.initiator(func(cfg *InitiatorConfig) { cfg.Clock = c }))
+		_, err := x.finish(x.data(&reply{kid: "k"}))
+		wantRejected(t, err, obs.ReasonClock)
+		if w.wantOneEvent(obs.ReasonClock, bobDID, x.msg.ID); !x.erased() || !errors.Is(err, c.err) {
+			t.Fatal(left, "reads, then: secrets, or no cause", err)
+		}
+	}
 }
 
 // TestInitiatorSessionLifetime: the session has the bounds that the host chose.
@@ -445,8 +458,8 @@ func TestPendingClose(t *testing.T) {
 	if !x.erased() {
 		t.Fatal("Close keeps the secrets")
 	}
-	if _, err := x.finish(x.data(&reply{kid: "k"})); !errors.Is(err, ErrFinished) {
-		t.Fatal(err)
+	if _, err := x.finish(x.data(&reply{kid: "k"})); !errors.Is(err, ErrFinished) || w.registry.count() != 0 {
+		t.Fatal(err, "or a resolution for nothing")
 	}
 	(*Pending)(nil).Close()
 	(&Pending{}).Close()

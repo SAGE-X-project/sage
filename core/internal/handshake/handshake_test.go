@@ -310,8 +310,12 @@ func TestDecapsulateFailures(t *testing.T) {
 			broken := module{key, func(*ecdh.PublicKey) ([]byte, error) { return c.answer, c.err }}
 			_, err := Decapsulate(broken, enc, testNames())
 			var r *core.Rejection
-			if err == nil || errors.As(err, &r) || c.err != nil && !errors.Is(err, c.err) {
+			var f KeyFailure
+			if !errors.As(err, &f) || errors.As(err, &r) || c.err != nil && !errors.Is(err, c.err) {
 				t.Fatal(err)
+			}
+			if err.Error() != core.AuthenticationFailedText || !errors.Is(err, core.ErrAuthentication) {
+				t.Fatalf("%q", err)
 			}
 			if !bytes.Equal(c.answer, make([]byte, len(c.answer))) {
 				t.Fatal("the answer is not erased")
