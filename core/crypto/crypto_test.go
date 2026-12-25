@@ -695,10 +695,9 @@ func TestX25519PublicKey(t *testing.T) {
 }
 
 // A registry transaction is signed over Keccak-256 of the typed payload, as
-// Ethereum defines it, by an es256k key only. The signer refuses any other
-// message, so a request for a transaction signature cannot obtain a signature
-// that is valid as something else, and the other way round for the other
-// curves, which no Ethereum transaction uses.
+// Ethereum defines it, by an es256k key only. The first byte keeps it apart
+// from the messages of the other purposes in both directions: none of them is
+// signed as a transaction, and no transaction is signed under another purpose.
 func TestPurposeRegistryTx(t *testing.T) {
 	ctx := context.Background()
 	payload := []byte{0x02, 0xc1, 0x80}
@@ -720,6 +719,11 @@ func TestPurposeRegistryTx(t *testing.T) {
 	} {
 		if _, err := k1.Sign(ctx, PurposeRegistryTx, msg); !errors.Is(err, ErrPurpose) {
 			t.Errorf("%s: got %v, want ErrPurpose", name, err)
+		}
+	}
+	for p := PurposeHTTPRequest; p < purposeEnd; p++ {
+		if _, err := k1.Sign(ctx, p, payload); (p == PurposeRegistryTx) != (err == nil) || (err != nil && !errors.Is(err, ErrPurpose)) {
+			t.Errorf("a transaction under purpose %v: %v", p, err)
 		}
 	}
 	for name, s := range map[string]Signer{"ed25519": mustSigner(t, NewEd25519Signer), "p-256": mustSigner(t, NewP256Signer)} {
