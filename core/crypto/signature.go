@@ -63,7 +63,7 @@ func ParseSignature(alg Alg, b []byte) (Signature, error) {
 		err = checkEd25519Signature(b)
 	case AlgES256K:
 		err = checkECDSASignature(b, 65, secp256k1Order())
-		if err == nil && b[64] > 1 {
+		if err == nil && b[64] > 1 { // #nosec G602 -- the check above requires 65 bytes
 			err = reject(obs.ReasonNonCanonical, "es256k recovery id is not 0 or 1")
 		}
 	case AlgP256:
