@@ -10,13 +10,13 @@
 
 1. **여기서 시작**: [암호학적 개요](./cryptographic-ko.md) - SAGE의 보안 기반 이해
 2. **접근 방식 선택**:
-   - **레거시**: [4단계 핸드셰이크 가이드](./handshake-ko.md) - 기존 연동용으로만 유지; 서버가 nonce/timestamp를 검사하지 않으며 제거 예정(`docs/refactoring/BACKLOG.md`, D-06)
+   - **레거시**: [4단계 핸드셰이크 가이드](./handshake-ko.md) - 기록으로만 유지; 패키지는 삭제되었고, 그 서버는 nonce/timestamp를 검사하지 않았음
    - **현대적 방식**: [HPKE 기반 핸드셰이크 가이드](./hpke-based-handshake-ko.md) - 1-RTT, 신규 프로젝트 권장
 
 ### 개발자용
 
 - **구현 가이드**: [HPKE 상세 튜토리얼](./hpke-detailed-ko.md) - 코드 예제가 포함된 단계별 설명
-- **API 레퍼런스**: `/handshake` 및 `/hpke` 패키지의 코드 문서 참조
+- **API 레퍼런스**: `pkg/agent/hpke` 패키지의 코드 문서 참조
 
 ---
 
@@ -109,8 +109,7 @@ SAGE는 두 가지 핸드셰이크 프로토콜을 지원합니다. 요구사항
 
 1. [cryptographic-ko.md](./cryptographic-ko.md) 읽기 - 보안 기반
 2. [handshake-ko.md](./handshake-ko.md) 읽기 - 4단계 프로토콜
-3. `/handshake` 패키지 코드 검토
-4. 통합 구현
+3. 패키지가 삭제되었으므로 새 연동에는 사용하지 않음
 
 ### 경로 2: HPKE 핸드셰이크 (권장)
 
@@ -179,7 +178,7 @@ SAGE는 두 가지 핸드셰이크 프로토콜을 지원합니다. 요구사항
 
 ### 코드 패키지
 
-- **전통적 방식**: `github.com/sage-x-project/sage/handshake`
+- **전통적 방식**: 삭제됨
 - **HPKE**: `github.com/sage-x-project/sage/hpke`
 - **세션 관리**: `github.com/sage-x-project/sage/session`
 - **암호화**: `github.com/sage-x-project/sage/crypto/keys`
@@ -200,7 +199,7 @@ SAGE는 두 가지 핸드셰이크 프로토콜을 지원합니다. 요구사항
 
 1. 영문 및 한국어 버전 모두 업데이트
 2. 코드 예제가 실제 구현과 일치하는지 확인
-3. 테스트 실행: `go test ./handshake/... ./hpke/...`
+3. 테스트 실행: `go test ./pkg/agent/hpke/...`
 4. 새 문서 추가 시 이 README 업데이트
 
 ---

@@ -10,13 +10,13 @@ This folder contains documentation for SAGE's secure handshake protocols for est
 
 1. **Start here**: [Cryptographic Overview](./cryptographic-en.md) - Understand SAGE's security foundations
 2. **Choose your approach**:
-   - **Legacy**: [4-Phase Handshake Guide](./handshake-en.md) - kept for existing integrations; the server does not check its nonce/timestamp fields and the package is scheduled for removal (`docs/refactoring/BACKLOG.md`, D-06)
+   - **Legacy**: [4-Phase Handshake Guide](./handshake-en.md) - kept as a record; the package has been deleted, and its server did not check the nonce/timestamp fields
    - **Modern**: [HPKE-Based Handshake Guide](./hpke-based-handshake-en.md) - 1-RTT, recommended for new projects
 
 ### For Developers
 
 - **Implementation Guide**: [HPKE Detailed Tutorial](./hpke-detailed-en.md) - Step-by-step with code examples
-- **API Reference**: See code documentation in `/handshake` and `/hpke` packages
+- **API Reference**: See code documentation in the `pkg/agent/hpke` package
 
 ---
 
@@ -109,8 +109,7 @@ Client                                    Server
 
 1. Read [cryptographic-en.md](./cryptographic-en.md) - Security foundations
 2. Read [handshake-en.md](./handshake-en.md) - 4-phase protocol
-3. Review code in `/handshake` package
-4. Build your integration
+3. Do not build on it: the package has been deleted
 
 ### Path 2: HPKE Handshake (Recommended)
 
@@ -179,7 +178,7 @@ Both handshake protocols provide:
 
 ### Code Packages
 
-- **Traditional**: `github.com/sage-x-project/sage/handshake`
+- **Traditional**: deleted
 - **HPKE**: `github.com/sage-x-project/sage/hpke`
 - **Session Management**: `github.com/sage-x-project/sage/session`
 - **Cryptography**: `github.com/sage-x-project/sage/crypto/keys`
@@ -200,7 +199,7 @@ When updating handshake documentation:
 
 1. Update both English and Korean versions
 2. Ensure code examples match actual implementation
-3. Run tests: `go test ./handshake/... ./hpke/...`
+3. Run tests: `go test ./pkg/agent/hpke/...`
 4. Update this README if adding new documents
 
 ---

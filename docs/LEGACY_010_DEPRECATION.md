@@ -80,7 +80,8 @@ to retire the feature. Until then their documentation states that they are not
      `hpke` client and server, the A2A card proof and the tests of the legacy
      APIs themselves are intended legacy callers. P2 gives each a scoped
      `//nolint:staticcheck` with that reason.
-   - Done: the `handshake` package comment names `CompletionEndpoint010`.
+   - Done: the `handshake` package comment named `CompletionEndpoint010`; the
+     package has since been deleted.
 3. **P2. Mark class A.** Done: each class A symbol carries `// Deprecated:`
    naming its replacement, `CHANGELOG.md` lists them under Deprecated, and the
    intended legacy callers carry a scoped `//nolint:staticcheck` with the
