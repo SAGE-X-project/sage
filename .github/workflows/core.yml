@@ -52,7 +52,8 @@ jobs:
       # context race in stop). A count sets no deadline. The counts are the
       # fewest executions seen in 30 s on ubuntu-latest, except those of the
       # proof of possession, the session record, the transport envelope, the
-      # handshake and the two outbound checks, which were set by hand.
+      # handshake, the agent card and the two outbound checks, which were set by
+      # hand.
       - name: Fuzz the log detail escaping
         run: go test -run='^$' -fuzz=FuzzUnverified -fuzztime=2000000x ./obs
       - name: Fuzz the vector file reader
@@ -77,12 +78,16 @@ jobs:
         run: go test -run='^$' -fuzz='^FuzzParseInit$' -fuzztime=1000000x ./internal/handshake
       - name: Fuzz the HPKE response parser
         run: go test -run='^$' -fuzz='^FuzzComplete$' -fuzztime=1000000x ./internal/handshake
+      - name: Fuzz the agent card parser
+        run: go test -run='^$' -fuzz='^FuzzParse$' -fuzztime=1000000x ./card
       - name: Fuzz the outbound address policy
         run: go test -run='^$' -fuzz=FuzzAddress -fuzztime=500000x ./fetch
       - name: Fuzz the outbound URL check
         run: go test -run='^$' -fuzz=FuzzCheckURL -fuzztime=500000x ./fetch
       - name: Fuzz the HTTP signature field parser
         run: go test -run='^$' -fuzz='^FuzzParse$' -fuzztime=1000000x ./httpsig
+      - name: Fuzz the metadata headers of the HTTP transport
+        run: go test -run='^$' -fuzz=FuzzMetadata -fuzztime=200000x ./httpwire
       # A session sets a timer, so the coverage of one input varies and the
       # fuzzer would spend up to 60 s per input on minimizing it.
       - name: Fuzz the session record opener

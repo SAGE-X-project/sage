@@ -27,12 +27,15 @@ import (
 	"go/token"
 	"io/fs"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/decred/dcrd/dcrec/secp256k1/v4"
+	"github.com/decred/dcrd/dcrec/secp256k1/v4/ecdsa"
+	"golang.org/x/crypto/sha3"
 
 	"github.com/sage-x-project/sage/core"
 	"github.com/sage-x-project/sage/core/clock"
@@ -274,19 +277,26 @@ func TestEvaluateUsesTheStoredDID(t *testing.T) {
 
 // TestEvaluateRegistrationSignature: the deployed registry's EIP-191
 // registration value is not a proof (E06-09), even signed by the listed key.
+// A signer of the core does not make that value, so the test makes it.
 func TestEvaluateRegistrationSignature(t *testing.T) {
 	k := newEvalKeys(t)
 	ctx := context.Background()
 	inner := sha256.Sum256([]byte("SAGE Agent Registration:"))
 	msg := append([]byte("\x19Ethereum Signed Message:\n32"), inner[:]...)
-	sig, err := k.k1.Sign(ctx, crypto.PurposeHTTPRequest, msg)
-	if err != nil {
-		t.Fatal(err)
+	if _, err := k.k1.Sign(ctx, crypto.PurposeHTTPRequest, msg); !errors.Is(err, crypto.ErrPurpose) {
+		t.Errorf("a signer of the core signs a message of Ethereum: %v", err)
 	}
-	b := sig.Bytes()
-	b[64] += 27
+	seed := sha256.Sum256([]byte("sage-core/did-test/secp256k1-a"))
+	h := sha3.NewLegacyKeccak256()
+	h.Write(msg)
+	compact := ecdsa.SignCompact(secp256k1.PrivKeyFromBytes(seed[:]), h.Sum(nil), false) // 27 + v, r, s
+	b := append(slices.Clone(compact[1:]), compact[0])
+	raw := append(slices.Clone(compact[1:]), compact[0]-27)
+	if sig, err := crypto.ParseSignature(crypto.AlgES256K, raw); err != nil || crypto.Verify(k.k1.Public(), sig, msg) != nil {
+		t.Fatalf("the value is not a signature of the key: %v", err)
+	}
 	reg := entry(t, k.k1, evalDID, nil)
-	for _, s := range [][]byte{sig.Bytes(), b} {
+	for _, s := range [][]byte{raw, b} {
 		reg.Signature = s
 		_, err := evaluate(t, activeRecord(t, reg))
 		wantRejection(t, err, obs.ReasonKeyNotEligible)

@@ -24,6 +24,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -691,5 +692,118 @@ func TestWriteAuthenticationFailure(t *testing.T) {
 		if err := WriteAuthenticationFailure(httptest.NewRecorder(), c); !errors.Is(err, ErrChallenge) {
 			t.Errorf("%q: %v", c, err)
 		}
+	}
+}
+
+// recorder keeps the events of a verifier.
+type recorder struct {
+	mu  sync.Mutex
+	all []obs.Event
+}
+
+func (r *recorder) Trace(_ context.Context, e obs.Event) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.all = append(r.all, e)
+}
+
+func (r *recorder) take() []obs.Event {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := r.all
+	r.all = nil
+	return out
+}
+
+// failingStore cannot be reached.
+type failingStore struct{ replay.Store }
+
+func (failingStore) Reserve(context.Context, replay.Reservation) error {
+	return errors.New("connection refused by 10.0.0.7")
+}
+
+// TestVerifierEvents: each refusal is reported once, with the reason that the
+// error has and the unverified keyid; an accepted message and a fault of the
+// caller are not reported.
+func TestVerifierEvents(t *testing.T) {
+	ctx := context.Background()
+	s, cs := testSigner(t, 1, vecDID+"#key-1")
+	other, _ := testSigner(t, 2, vecDID+"#key-1")
+	f := newFixture(t, recordFor(t, cs, vecDID))
+	ev := &recorder{}
+	set, err := core.NewSettings(core.WithSpecVersion(string(core.V0_9_0_Draft1_1)), core.WithTracer(ev))
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := f.v.guard.store
+	if f.v, err = NewVerifier(f.clock, set, store, f.res); err != nil {
+		t.Fatal(err)
+	}
+	good := signedAt(t, s, nonce(0))
+	resp := Response{Status: 200, Header: http.Header{"Content-Type": {"application/json"}}, Body: []byte(`{"ok":true}`)}
+	fields, err := s.SignResponse(ctx, resp, good, Params{Created: tVerify})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fields.Apply(resp.Header)
+	if _, err := f.v.VerifyRequest(ctx, good, Expect{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.v.VerifyResponse(ctx, resp, good, Expect{}); err != nil {
+		t.Fatal(err)
+	}
+	// Faults of the caller.
+	_, err1 := f.v.VerifyResponse(ctx, resp, good, Expect{Authorities: []string{"a"}})
+	_, err2 := f.v.VerifyResponse(ctx, resp, testRequest(), Expect{})
+	if err1 == nil || err2 == nil {
+		t.Fatal(err1, err2)
+	}
+	if got := ev.take(); len(got) != 0 {
+		t.Fatalf("events %+v", got)
+	}
+
+	request := func(r Request, e Expect) func() error {
+		return func() error { _, err := f.v.VerifyRequest(ctx, r, e); return err }
+	}
+	response := func(r Response, e Expect) func() error {
+		return func() error { _, err := f.v.VerifyResponse(ctx, r, good, e); return err }
+	}
+	large := make([]byte, core.DefaultLimits().MaxDigestBodyBytes+1)
+	keyid, none := obs.Unverified(vecDID+"#key-1"), obs.Detail{}
+	for name, c := range map[string]struct {
+		do      func() error
+		want    obs.Reason
+		subject obs.Detail
+	}{
+		"a replay":              {request(good, Expect{}), obs.ReasonReplay, keyid},
+		"another key":           {request(signedAt(t, other, nonce(1)), Expect{}), obs.ReasonSignature, keyid},
+		"no signature":          {request(testRequest(), Expect{}), obs.ReasonMalformed, none},
+		"another agent":         {request(signedAt(t, s, nonce(2)), Expect{DID: mustDID(t, respDID)}), obs.ReasonPeerMismatch, keyid},
+		"another authority":     {request(signedAt(t, s, nonce(3)), Expect{Authorities: []string{"other.example"}}), obs.ReasonPeerMismatch, keyid},
+		"a large request":       {request(Request{Body: large}, Expect{}), obs.ReasonTooLarge, none},
+		"a large response":      {response(Response{Body: large}, Expect{}), obs.ReasonTooLarge, none},
+		"an unsigned response":  {response(Response{Status: 200, Header: http.Header{}}, Expect{}), obs.ReasonMalformed, none},
+		"another status":        {response(Response{Status: 201, Header: resp.Header, Body: resp.Body}, Expect{}), obs.ReasonSignature, keyid},
+		"another agent answers": {response(resp, Expect{DID: mustDID(t, respDID)}), obs.ReasonPeerMismatch, keyid},
+	} {
+		wantReason(t, c.do(), c.want)
+		got := ev.take()
+		if len(got) != 1 || got[0].Outcome != obs.OutcomeRejected || got[0].Reason != c.want || got[0].Subject != c.subject ||
+			got[0].Spec != string(core.V0_9_0_Draft1_1) {
+			t.Errorf("%s: events %+v, want one with %v", name, got, c.want)
+		}
+	}
+	// A store that fails is a refusal without a reason, and its text stays
+	// with the caller.
+	if f.v, err = NewVerifier(f.clock, set, failingStore{store}, f.res); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.v.VerifyRequest(ctx, signedAt(t, s, nonce(4)), Expect{}); !errors.Is(err, core.ErrAuthentication) {
+		t.Fatal(err)
+	}
+	got := ev.take()
+	if len(got) != 1 || got[0].Outcome != obs.OutcomeRejected || got[0].Stage != obs.StageReplay || got[0].Subject != keyid ||
+		strings.Contains(fmt.Sprintf("%+v", got), "10.0.0.7") {
+		t.Fatalf("events %+v", got)
 	}
 }

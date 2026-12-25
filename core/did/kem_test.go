@@ -37,6 +37,7 @@ func TestEvaluateKEMKey(t *testing.T) {
 	unflagged := a
 	unflagged.Verified = false
 	short := Key{Type: KeyTypeX25519, KeyData: a.KeyData[:31], Verified: true}
+	long := Key{Type: KeyTypeX25519, KeyData: append(bytes.Clone(a.KeyData), 0xa1), Verified: true}
 	otherType := Key{Type: 7, KeyData: a.KeyData, Verified: true}
 	for name, c := range map[string]struct {
 		field []byte
@@ -59,6 +60,8 @@ func TestEvaluateKEMKey(t *testing.T) {
 		"a prefix of a listed key":                 {field: a.KeyData[:31], keys: []Key{sign, a}},
 		"the first listed is not 32 bytes":         {keys: []Key{sign, short, a}},
 		"the field is a listed key of 31 bytes":    {field: short.KeyData, keys: []Key{sign, short, a}},
+		"the first listed has 33 bytes":            {keys: []Key{sign, long, a}},
+		"the field is a listed key of 33 bytes":    {field: long.KeyData, keys: []Key{sign, long, a}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			rec := activeRecord(t, c.keys...)

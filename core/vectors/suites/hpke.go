@@ -40,7 +40,6 @@ const (
 	hpkeCtx      = "ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f"
 	hpkeNonce    = "9c1d2e3f-4a5b-6c7d-8e9f-0a1b2c3d4e5f"
 	hpkeKid      = "kid-3f6a9c12-8b7e-4d21-a5c4-0e1f2a3b4c5d"
-	labelX25519A = "sage-spec/vectors/x25519/agent-a"
 	labelX25519B = "sage-spec/vectors/x25519/agent-b"
 	labelHPKE    = "sage-spec/vectors/hpke/"
 )

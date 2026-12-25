@@ -55,14 +55,31 @@ type Signer interface {
 	// a Keccak-256, an Ed25519 signer signs the 32 bytes as the message, and
 	// a P-256 signer refuses. Because the signer hashes, a PoP request
 	// cannot obtain a signature over a digest of the caller's choosing.
-	// SignPoP is the caller for that purpose.
+	// SignPoP is the caller for that purpose. For PurposeRegistryTx, msg is
+	// the signing payload of an EIP-1559 transaction, 0x02 || rlp([...]), of
+	// which an es256k signer signs the Keccak-256; the other signers refuse.
+	// The adapter builds that payload, not the core. The signers of this
+	// package check its first byte only. A key store should decode it and
+	// check the chain, the recipient and the value. The key is the account
+	// that pays for registry transactions and need not be the signing key of
+	// an agent.
+	//
+	// For every other purpose msg is text, and a key store should refuse one
+	// that does not start with a printable ASCII character, as the signers of
+	// this package do. What Ethereum gives a meaning to starts with another
+	// byte: transactions with 0x01 to 0x04 or 0xc0 and above, authorisations
+	// with 0x05, signed messages and data with 0x19.
 	Sign(ctx context.Context, p Purpose, msg []byte) (Signature, error)
 }
 
 // ErrPurpose is returned by the signers of this package for PurposeUnknown,
 // a value outside the defined purposes, PurposePoP with a message that is
-// not a challenge ("SAGE-PoP:" prefix), and PurposePoP on a P-256 signer
-// (06-did-sage.md §4 defines proofs for Ed25519 and secp256k1 only).
+// not a challenge ("SAGE-PoP:" prefix), PurposePoP on a P-256 signer
+// (06-did-sage.md §4 defines proofs for Ed25519 and secp256k1 only),
+// PurposeRegistryTx with a message that does not start with the type byte
+// 0x02 of an EIP-1559 transaction or on a signer that is not es256k, and any
+// other purpose with a message that does not start with a printable ASCII
+// character.
 var ErrPurpose = errors.New("crypto: signature purpose not supported")
 
 // ErrSigningKey is returned for private key bytes that are not a valid key.
@@ -102,6 +119,9 @@ type ed25519Signer struct {
 func (s *ed25519Signer) Public() PublicKey { return s.pub }
 
 func (s *ed25519Signer) Sign(ctx context.Context, p Purpose, msg []byte) (Signature, error) {
+	if p == PurposeRegistryTx {
+		return Signature{}, ErrPurpose
+	}
 	if err := ready(ctx, p, msg); err != nil {
 		return Signature{}, err
 	}
@@ -191,7 +211,7 @@ type p256Signer struct {
 func (s *p256Signer) Public() PublicKey { return s.pub }
 
 func (s *p256Signer) Sign(ctx context.Context, p Purpose, msg []byte) (Signature, error) {
-	if p == PurposePoP {
+	if p == PurposePoP || p == PurposeRegistryTx {
 		return Signature{}, ErrPurpose
 	}
 	if err := ready(ctx, p, msg); err != nil {
@@ -212,8 +232,21 @@ func (s *p256Signer) Sign(ctx context.Context, p Purpose, msg []byte) (Signature
 	return ParseSignature(AlgP256, out)
 }
 
+// registryTxType starts the signing payload of an EIP-1559 transaction.
+const registryTxType = "\x02"
+
 func ready(ctx context.Context, p Purpose, msg []byte) error {
-	if p == PurposeUnknown || p >= purposeEnd || (p == PurposePoP && !bytes.HasPrefix(msg, []byte(popPrefix))) {
+	ok := false
+	switch {
+	case p == PurposeUnknown, p >= purposeEnd:
+	case p == PurposePoP:
+		ok = bytes.HasPrefix(msg, []byte(popPrefix))
+	case p == PurposeRegistryTx:
+		ok = bytes.HasPrefix(msg, []byte(registryTxType))
+	default: // text or JSON
+		ok = len(msg) > 0 && msg[0] >= ' ' && msg[0] <= '~'
+	}
+	if !ok {
 		return ErrPurpose
 	}
 	return ctx.Err()

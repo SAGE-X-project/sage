@@ -27,11 +27,10 @@ import (
 	"github.com/sage-x-project/sage/core/vectors"
 )
 
-// TestDIDReproducesPublished regenerates the published did vectors this
-// suite covers (parse, chain-aliases, pop-ed25519, pop-secp256k1) and
-// requires values identical to the published file. The published
-// a2a-card-proof-* vectors join the suite with W-040; until then
-// testdata/did.json holds only the cases defined here.
+// TestDIDReproducesPublished regenerates every published did vector and
+// requires values identical to the published file. The output of
+// a2a-card-proof-ed25519, a verify-mode vector, is kept from that file because
+// it verifies; TestCardReproducesPublished compares what core/card makes.
 func TestDIDReproducesPublished(t *testing.T) {
 	s, err := DID()
 	if err != nil {
@@ -40,15 +39,15 @@ func TestDIDReproducesPublished(t *testing.T) {
 	var draft1 []vectors.Case
 	for _, c := range s.Cases {
 		switch c.Name {
-		case "parse", "chain-aliases", "pop-ed25519", "pop-secp256k1":
+		case "parse", "chain-aliases", "pop-ed25519", "pop-secp256k1", "a2a-card-proof-ed25519":
 			draft1 = append(draft1, c)
 		}
 	}
-	if len(draft1) != 4 {
+	if len(draft1) != 5 {
 		t.Fatalf("found %d published cases", len(draft1))
 	}
 	s.Cases = draft1
-	files, err := runner(t, s, publishedGenerator).Generate(nil)
+	files, err := runner(t, s, publishedGenerator).Generate(os.DirFS(published))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,6 +67,9 @@ func TestDIDReproducesPublished(t *testing.T) {
 	}
 	if got.Description != want.Description {
 		t.Fatal("suite description differs from the published file")
+	}
+	if len(got.Vectors) != len(want.Vectors) {
+		t.Fatalf("%d vectors, the published file has %d", len(got.Vectors), len(want.Vectors))
 	}
 	byName := map[string]map[string]any{}
 	for _, v := range want.Vectors {
