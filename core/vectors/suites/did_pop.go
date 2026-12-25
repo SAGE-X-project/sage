@@ -204,7 +204,7 @@ func didPoP() ([]vectors.Case, error) {
 		return nil, err
 	}
 	const (
-		evaluated = "did.Evaluate, observed at the evaluation time"
+		evaluated = "observed at the evaluation time"
 		e10       = "E06-10: the proof is the §4 signature over SHA-256(challenge) for the record's did and key_data as stored; "
 		e11       = "E06-11: "
 	)

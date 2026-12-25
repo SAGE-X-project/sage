@@ -65,6 +65,20 @@ var allowedByteResults = map[string]string{
 	modulePath + "/session.Session.ID":      "the session id, public by 05 §1 (a hash of the seed)",
 	modulePath + "/session.Session.Seal":    "the sealed record, ciphertext for the wire",
 	modulePath + "/session.Session.Open":    "the opened plaintext, the caller's data, not key material",
+
+	modulePath + "/hpke.Session.ID":        "as session.Session.ID",
+	modulePath + "/hpke.Session.Seal":      "as session.Session.Seal",
+	modulePath + "/hpke.Session.Open":      "as session.Session.Open",
+	modulePath + "/hpke.Session.ContextID": "the ctxID, sent in the clear",
+	modulePath + "/hpke.Session.KeyID":     "the kid, sent in the clear",
+	// Redacted handles that pass between two packages of the core. No host can
+	// import the package.
+	modulePath + "/internal/handshake.Agree":        "the seed",
+	modulePath + "/internal/handshake.Decapsulate":  "the exporter",
+	modulePath + "/internal/handshake.Encapsulate":  "the exporter",
+	modulePath + "/internal/handshake.NewEphemeral": "the ephemeral private key",
+	modulePath + "/internal/handshake.Seed":         "the seed",
+	modulePath + "/internal/handshake.SharedSecret": "ssE2E",
 }
 
 // allowedMethodNames return fixed redacted text on every type.

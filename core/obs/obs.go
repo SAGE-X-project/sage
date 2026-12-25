@@ -100,7 +100,7 @@ const (
 	ReasonUnknownMember // S1: a member or parameter outside the fixed set
 
 	ReasonIdentifier     // S2: DID, key id, nonce or ctxID syntax or limit
-	ReasonParameters     // S2: signature parameters
+	ReasonParameters     // S2: a signature parameter, or a member without the value that its protocol step requires
 	ReasonCoverage       // S2: covered components
 	ReasonAlgorithm      // S2: algorithm not allowed or not matching the key
 	ReasonCookie         // S2: denial-of-service cookie

@@ -99,10 +99,6 @@ sage/
 │   ├── solana/             # Solana DID client
 │   ├── manager.go          # Multi-chain DID management
 │   └── resolver.go         # DID document resolution with caching
-├── handshake/               # Secure session establishment
-│   ├── client.go           # Handshake initiator implementation
-│   ├── server.go           # Handshake responder with peer caching
-│   └── types.go            # Invitation, Request, Response, Complete messages
 ├── hpke/                    # HPKE (RFC 9180) implementation
 │   ├── client.go           # HPKE sender (encapsulation)
 │   ├── server.go           # HPKE receiver (decapsulation)

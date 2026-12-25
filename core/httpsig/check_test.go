@@ -77,6 +77,7 @@ func TestCheckRequest(t *testing.T) {
 		"unknown derived":  {`sig1=(` + must + ` "@foo")` + reqParams, noBody, obs.ReasonCoverage},
 		";req":             {`sig1=("@method";req "@target-uri" "@authority")` + reqParams, noBody, obs.ReasonCoverage},
 		";sf":              {`sig1=(` + must + ` "content-type";sf)` + reqParams, noBody, obs.ReasonCoverage},
+		";sf beside it":    {`sig1=(` + must + ` "content-digest" "content-digest";sf)` + reqParams, noBody, obs.ReasonCoverage},
 		";bs":              {`sig1=(` + must + ` "content-type";bs)` + reqParams, noBody, obs.ReasonCoverage},
 		";key":             {`sig1=(` + must + ` "x";key="a")` + reqParams, noBody, obs.ReasonCoverage},
 		";tr":              {`sig1=(` + must + ` "x";tr)` + reqParams, noBody, obs.ReasonCoverage},

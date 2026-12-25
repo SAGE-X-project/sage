@@ -20,6 +20,7 @@ package suites
 
 import (
 	"context"
+	"crypto/ecdh"
 	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/sha256"
@@ -51,7 +52,10 @@ const (
 	labelEd25519B   = "sage-spec/vectors/ed25519/agent-b"
 	labelSecp256k1A = "sage-spec/vectors/secp256k1/agent-a"
 	labelP256A      = "sage-spec/vectors/p256/agent-a"
-	messageA        = "SAGE test vector message: The quick brown fox jumps over the lazy dog."
+	// Followed by -<i>; the nonces of a signature that has no private key.
+	labelP256OffCurveNonce = "sage-spec/vectors/p256/off-curve-nonce"
+
+	messageA = "SAGE test vector message: The quick brown fox jumps over the lazy dog."
 )
 
 // p256SignatureA is the published p256-sha256-sign signature. P-256 signing
@@ -125,6 +129,8 @@ type material struct {
 	ed25519NonCanonicalKey []byte
 	ed25519SmallOrderKey   []byte
 	ed25519SmallOrderSig   []byte
+	p256OffCurveKey        []byte
+	p256OffCurveSig        []byte
 	secp256k1N, p256N, edL *big.Int
 }
 
@@ -168,6 +174,10 @@ func newMaterial() (*material, error) {
 	if m.ed25519NonCanonicalKey, err = nonCanonicalEd25519(); err != nil {
 		return nil, err
 	}
+	m.p256OffCurveKey = append(append([]byte{}, m.p256Pub[:33]...), make([]byte, 32)...)
+	if m.p256OffCurveSig, err = offCurveSignature(m.msg, m.p256N); err != nil {
+		return nil, err
+	}
 	// An order-8 key A, R = the order-4 point with y = 0 (32 zero bytes) and
 	// S = 0. For messageA both [S]B = R + [k]A and its cofactored form
 	// hold, so a verifier that skips the small-order key check accepts it.
@@ -181,6 +191,34 @@ func p256Scalar(label string) []byte {
 	d := new(big.Int).SetBytes(labelSeed(label))
 	d.Mod(d, elliptic.P256().Params().N)
 	return d.FillBytes(make([]byte, 32))
+}
+
+// offCurveSignature returns an ECDSA P-256 signature, r || s with a low s,
+// that needs no private key: a verifier that does not check the key accepts it
+// for every point Q of order 2, and P-256 has none. With r = x(kG) and
+// s = e/k, u1*G + u2*Q is kG or -kG when u2 = r/s is even. k is the first that
+// makes it even of SHA-256("sage-spec/vectors/p256/off-curve-nonce-<i>") mod n, i = 1, 2, …
+func offCurveSignature(msg []byte, n *big.Int) ([]byte, error) {
+	digest := sha256.Sum256(msg)
+	for i := 1; i <= 64; i++ {
+		k := p256Scalar(fmt.Sprintf("%s-%d", labelP256OffCurveNonce, i))
+		point, err := ecdh.P256().NewPrivateKey(k)
+		if err != nil {
+			return nil, err
+		}
+		r := new(big.Int).SetBytes(point.PublicKey().Bytes()[1:33])
+		r.Mod(r, n)
+		s := new(big.Int).ModInverse(new(big.Int).SetBytes(k), n)
+		s.Mod(s.Mul(s, new(big.Int).SetBytes(digest[:])), n)
+		if s.Cmp(new(big.Int).Rsh(n, 1)) > 0 {
+			s.Sub(n, s)
+		}
+		u2 := new(big.Int).ModInverse(s, n)
+		if u2.Mod(u2.Mul(u2, r), n); u2.Bit(0) == 0 {
+			return append(r.FillBytes(make([]byte, 32)), s.FillBytes(make([]byte, 32))...), nil
+		}
+	}
+	return nil, errors.New("no P-256 signature for a key of order 2 found")
 }
 
 // nonCanonicalEd25519 returns the encoding p + y for the smallest y whose
@@ -250,8 +288,8 @@ func cryptoNew(m *material) []vectors.Case {
 			in(crypto.AlgP256, m.p256Pub, derEncode(pR, pS)), obs.ReasonMalformed),
 		r("pubkey-off-curve-secp256k1", "E01-14: secp256k1-keccak-sign with the last byte of Y flipped (not on the curve).",
 			in(crypto.AlgES256K, offCurve(m.k1Pub), m.k1Sig), obs.ReasonMalformed),
-		r("pubkey-off-curve-p256", "E01-14: p256-sha256-sign with the last byte of Y flipped (not on the curve).",
-			in(crypto.AlgP256, offCurve(m.p256Pub), m.p256Sig), obs.ReasonMalformed),
+		r("pubkey-off-curve-p256", "E01-14: the public key of p256-sha256-sign with Y = 0 (not on the curve). Point arithmetic that does not check this takes it for a point of order 2, and the signature then verifies, so only the check of the key rejects it.",
+			in(crypto.AlgP256, m.p256OffCurveKey, m.p256OffCurveSig), obs.ReasonMalformed),
 		r("rsa-rejected", "E01-02: ed25519-sign presented with alg = rsa-pss-sha256.",
 			map[string]any{"alg": "rsa-pss-sha256", "public_key": hex.EncodeToString(m.edPub),
 				"message": hex.EncodeToString(m.msg), "signature": hex.EncodeToString(m.edSig)}, obs.ReasonAlgorithm),
