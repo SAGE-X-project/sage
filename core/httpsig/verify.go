@@ -70,7 +70,8 @@ type Expect struct {
 // (a cancelled context, a store that serves other limits or cannot be
 // reached) has the same Error text and wraps core.ErrAuthentication, but is
 // not a *core.Rejection; it must be treated as a failure too. The host finds
-// the cause with errors.Is and errors.As.
+// the cause with errors.Is and errors.As. Each failure, of either kind, is
+// reported once to the tracer of the settings.
 type Verifier struct {
 	guard    *Guard
 	resolver did.KeyResolver
@@ -102,31 +103,37 @@ func (v *Verifier) VerifyRequest(ctx context.Context, r Request, e Expect) (Veri
 	if !v.ok() {
 		return VerifiedRequest{}, ErrVerifier
 	}
-	if int64(len(r.Body)) > v.lim.MaxDigestBodyBytes {
-		return VerifiedRequest{}, reject(obs.ReasonTooLarge, "body exceeds the Content-Digest limit")
-	}
-	p, err := Parse(r.Header, "", v.lim) // step 1
+	m, p, err := v.verifyRequest(ctx, r, e)
 	if err != nil {
-		return VerifiedRequest{}, err
-	}
-	base, err := RequestBase(p, r) // step 2, and the base of step 6
-	if err != nil {
-		return VerifiedRequest{}, err
-	}
-	ref, err := CheckSigner(p, r.Header, e) // step 3
-	if err != nil {
-		return VerifiedRequest{}, err
-	}
-	if len(e.Authorities) > 0 {
-		if err := checkAuthorities(r.Target, e.Authorities); err != nil {
-			return VerifiedRequest{}, err
-		}
-	}
-	m, err := v.verify(ctx, p, base, ref, r.Header, r.Body)
-	if err != nil {
+		v.trace(ctx, p, err)
 		return VerifiedRequest{}, err
 	}
 	return VerifiedRequest{m: m}, nil
+}
+
+func (v *Verifier) verifyRequest(ctx context.Context, r Request, e Expect) (*verified, Parsed, error) {
+	if int64(len(r.Body)) > v.lim.MaxDigestBodyBytes {
+		return nil, Parsed{}, reject(obs.ReasonTooLarge, "body exceeds the Content-Digest limit")
+	}
+	p, err := Parse(r.Header, "", v.lim) // step 1
+	if err != nil {
+		return nil, p, err
+	}
+	base, err := RequestBase(p, r) // step 2, and the base of step 6
+	if err != nil {
+		return nil, p, err
+	}
+	ref, err := CheckSigner(p, r.Header, e) // step 3
+	if err != nil {
+		return nil, p, err
+	}
+	if len(e.Authorities) > 0 {
+		if err := checkAuthorities(r.Target, e.Authorities); err != nil {
+			return nil, p, err
+		}
+	}
+	m, err := v.verify(ctx, p, base, ref, r.Header, r.Body)
+	return m, p, err
 }
 
 // VerifyResponse verifies a response signature (03 §4, §5) for the signed
@@ -143,26 +150,50 @@ func (v *Verifier) VerifyResponse(ctx context.Context, resp Response, req Reques
 	if len(e.Authorities) > 0 {
 		return VerifiedResponse{}, ErrExpect
 	}
-	if int64(len(resp.Body)) > v.lim.MaxDigestBodyBytes {
-		return VerifiedResponse{}, reject(obs.ReasonTooLarge, "body exceeds the Content-Digest limit")
-	}
-	p, err := Parse(resp.Header, "", v.lim)
+	m, p, err := v.verifyResponse(ctx, resp, req, e)
 	if err != nil {
-		return VerifiedResponse{}, err
-	}
-	base, err := ResponseBase(p, resp, req)
-	if err != nil {
-		return VerifiedResponse{}, err
-	}
-	ref, err := CheckSigner(p, resp.Header, e)
-	if err != nil {
-		return VerifiedResponse{}, err
-	}
-	m, err := v.verify(ctx, p, base, ref, resp.Header, resp.Body)
-	if err != nil {
+		v.trace(ctx, p, err)
 		return VerifiedResponse{}, err
 	}
 	return VerifiedResponse{m: m}, nil
+}
+
+func (v *Verifier) verifyResponse(ctx context.Context, resp Response, req Request, e Expect) (*verified, Parsed, error) {
+	if int64(len(resp.Body)) > v.lim.MaxDigestBodyBytes {
+		return nil, Parsed{}, reject(obs.ReasonTooLarge, "body exceeds the Content-Digest limit")
+	}
+	p, err := Parse(resp.Header, "", v.lim)
+	if err != nil {
+		return nil, p, err
+	}
+	base, err := ResponseBase(p, resp, req)
+	if err != nil {
+		return nil, p, err
+	}
+	ref, err := CheckSigner(p, resp.Header, e)
+	if err != nil {
+		return nil, p, err
+	}
+	m, err := v.verify(ctx, p, base, ref, resp.Header, resp.Body)
+	return m, p, err
+}
+
+// trace reports a refused message once. A fault of the caller, such as a
+// response to a request that was not signed, is not a refusal. keyid is what
+// the message says about itself, and marked as unverified (00 §7.6).
+func (v *Verifier) trace(ctx context.Context, p Parsed, err error) {
+	if !errors.Is(err, core.ErrAuthentication) {
+		return
+	}
+	e := obs.Event{Outcome: obs.OutcomeRejected, Stage: obs.StageReplay, Detail: obs.Known("the replay store failed")}
+	var r *core.Rejection
+	if errors.As(err, &r) {
+		e = r.Event(v.policy.Settings.Spec())
+	}
+	if keyid, ok := p.KeyID(); ok {
+		e.Subject = obs.Unverified(keyid)
+	}
+	v.policy.Settings.Trace(ctx, e)
 }
 
 // verify runs steps 4 to 8 of 03 §5.

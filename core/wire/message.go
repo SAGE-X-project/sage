@@ -32,6 +32,8 @@
 package wire
 
 import (
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/sage-x-project/sage/core"
@@ -112,6 +114,10 @@ func (p Parsed) Metadata(key string) (string, bool) {
 	v, ok := p.get().metadata[key]
 	return v, ok
 }
+
+// MetadataKeys returns the keys of the metadata, sorted. They are unverified;
+// a transport compares them with what travels beside the envelope (08 §3).
+func (p Parsed) MetadataKeys() []string { return slices.Sorted(maps.Keys(p.get().metadata)) }
 
 func (p Parsed) get() envelope {
 	if p.e == nil {
