@@ -51,6 +51,10 @@ var ErrMessage = errors.New("wire: message cannot be signed")
 // Message is what an application sends. ContextID, TaskID, Role and Metadata
 // are optional. They are signed, but they are only what the sender says:
 // they grant no authority (E08-04).
+//
+// It is a plain struct of the host: fmt and slog print its payload and
+// metadata, so do not log it (00 §7.6). The types that this package returns
+// do not print theirs.
 type Message struct {
 	ID        string
 	ContextID string
@@ -81,8 +85,8 @@ func NewParams(c clock.Clock) (Params, error) {
 	return Params{Created: now, Nonce: rand.Text()}, nil
 }
 
-// Signer signs envelopes as one agent. It signs only what has the form 08 §1
-// requires. Whether created is recent enough is for the receiver's clock.
+// Signer signs messages and responses as one agent. It signs only what has
+// the form 08 §1 and §2 require. Whether created is recent enough is for the receiver's clock.
 type Signer struct {
 	did    did.DID
 	signer crypto.Signer

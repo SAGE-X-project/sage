@@ -69,8 +69,9 @@ const (
 	// Failure: the application decided not to, or could not, do it. The data
 	// may say why.
 	Failure
-	// InternalError: the application handler itself failed. The peer learns
-	// only that; there is no data.
+	// InternalError: the application handler itself failed. SignResponse
+	// takes no data with it, so the peer learns only that. Another
+	// implementation may send data with it.
 	InternalError
 )
 
@@ -89,7 +90,8 @@ func (o Outcome) String() string {
 }
 
 // Response is what an application answers. TaskID is optional; it is sent as
-// it is, not taken from the request.
+// it is, not taken from the request. It is a plain struct of the host, like
+// Message: fmt and slog print its data, so do not log it (00 §7.6).
 type Response struct {
 	Outcome Outcome
 	TaskID  string
@@ -124,8 +126,9 @@ func parseResponse(data []byte, lim core.Limits) (*response, error) {
 	if err != nil {
 		return nil, err
 	}
-	// First, so that the host's log tells the answer to a refused message
-	// from a broken one. Nothing else of it is read.
+	// First, so that the host's log tells an unsigned response, such as
+	// FailureBody, from a broken one. Nothing else of it is read: anyone can
+	// have written it.
 	if _, signed := root.Get(memberSignature); !signed {
 		return nil, reject(obs.ReasonSignature, "the response is not signed")
 	}
@@ -257,14 +260,21 @@ type verifiedResponse struct {
 // request_hash, and have been created within the window of 08 §1. A response
 // that fails, an unsigned one among them, is a failure of the request: the
 // error is as for VerifyMessage, and nothing the response says is returned.
+// The error is ErrVerifier when sent is the zero value or a message of
+// another agent than the one of v.
 //
-// There is no replay store for responses: a response fits one message only.
+// A response fits one message only, so there is no replay store for them
+// (00 §7.4). The same response verifies again, and a responder can sign more
+// than one for a message: act on the first that verifies, and on no other.
 func (v *Verifier) VerifyResponse(ctx context.Context, sent SignedMessage, data []byte) (VerifiedResponse, error) {
 	if v == nil || v.clock == nil {
 		return VerifiedResponse{}, ErrVerifier
 	}
 	if sent.s == nil {
 		return VerifiedResponse{}, fmt.Errorf("%w: no message was sent", ErrVerifier)
+	}
+	if !sent.get().p.did.Equal(v.self) {
+		return VerifiedResponse{}, fmt.Errorf("%w: the message was sent by another agent", ErrVerifier)
 	}
 	m, r, err := v.verifyResponse(ctx, sent.get().p, data)
 	if err != nil {

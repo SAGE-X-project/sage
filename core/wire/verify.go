@@ -37,7 +37,8 @@ import (
 )
 
 // ErrVerifier is returned by NewVerifier for a missing clock, store, resolver
-// or own DID or invalid settings, and by a Verifier not made by it.
+// or own DID or invalid settings, by a Verifier not made by it, and by
+// VerifyResponse for a message that this agent did not send.
 var ErrVerifier = errors.New("wire: invalid verifier configuration")
 
 // Provenance says who signed a verified message, with which key and when.

@@ -120,10 +120,13 @@ type registry struct {
 	hook  func()
 }
 
-func (r *registry) Resolve(_ context.Context, d did.DID) (did.Record, did.Observation, error) {
+func (r *registry) Resolve(ctx context.Context, d did.DID) (did.Record, did.Observation, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.calls++
+	if err := ctx.Err(); err != nil {
+		return did.Record{}, did.Observation{}, err
+	}
 	if r.hook != nil {
 		r.hook()
 	}
@@ -162,9 +165,15 @@ type fixture struct {
 	ev    *events
 }
 
-// bob returns the verifier of bobDID at t0; its store was restored an hour
-// earlier and its registry holds recs.
+// bob returns the verifier of bobDID.
 func bob(t testing.TB, recs ...did.Record) fixture {
+	t.Helper()
+	return agent(t, bobDID, core.DefaultLimits(), recs...)
+}
+
+// agent returns the verifier of self at t0; its store was restored an hour
+// earlier and its registry holds recs.
+func agent(t testing.TB, self string, lim core.Limits, recs ...did.Record) fixture {
 	t.Helper()
 	c := clock.NewFixed(t0().Add(-time.Hour))
 	store, err := replay.NewMemStore(c, replay.Capacity{PerOwner: 4, PerScope: 64, Total: 64})
@@ -173,7 +182,7 @@ func bob(t testing.TB, recs ...did.Record) fixture {
 	}
 	c.Set(t0())
 	ev := &events{}
-	s, err := core.NewSettings(core.WithSpecVersion(string(core.V0_9_0_Draft1_1)), core.WithTracer(ev))
+	s, err := core.NewSettings(core.WithSpecVersion(string(core.V0_9_0_Draft1_1)), core.WithTracer(ev), core.WithLimits(lim))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,7 +190,7 @@ func bob(t testing.TB, recs ...did.Record) fixture {
 	for _, r := range recs {
 		reg.recs[r.DID.String()] = r
 	}
-	v, err := NewVerifier(c, s, store, reg, parseDID(t, bobDID))
+	v, err := NewVerifier(c, s, store, reg, parseDID(t, self))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -26,9 +26,9 @@
 // it a second time (E08-01). A Verifier hands out the payload only after every
 // check of 08 §1 has passed, in the order given there.
 //
-// A response names the request it answers by the hash of the bytes that were
-// signed, so nobody can change it, drop its signature or pass off the answer
-// to another request (E08-02).
+// A response is signed too, and names the request it answers by the hash of
+// the bytes that were signed. A changed response, one without a signature and
+// the answer to another request are refused (E08-02).
 package wire
 
 import (

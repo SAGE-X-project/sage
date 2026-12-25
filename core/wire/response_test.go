@@ -20,6 +20,7 @@ package wire
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
@@ -57,7 +58,7 @@ func newExchange(t testing.TB, bobKey, carolKey crypto.Signer) exchange {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return exchange{fixture: bob(t, record(t, bobKey, bobDID, true), record(t, carolKey, carolDID, true)),
+	return exchange{fixture: agent(t, aliceDID, core.DefaultLimits(), record(t, bobKey, bobDID, true), record(t, carolKey, carolDID, true)),
 		sent: sent, req: req, bobKey: bobKey, bob: s}
 }
 
@@ -354,6 +355,12 @@ func TestResponseOrder(t *testing.T) {
 	refusedResponse(t, e, good, obs.ReasonResolution)
 	e.reg.recs[bobDID] = record(t, k, bobDID, true)
 	acceptedResponse(t, e, good)
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	var rej *core.Rejection
+	if _, err := e.v.VerifyResponse(cancelled, e.sent, good); !errors.As(err, &rej) || rej.Reason() != obs.ReasonResolution {
+		t.Fatalf("the resolver does not get the caller's context: %v", err)
+	}
 	reads := &failingClock{Clock: e.clock, left: -1}
 	e.v.clock = reads
 	acceptedResponse(t, e, good)
@@ -361,6 +368,31 @@ func TestResponseOrder(t *testing.T) {
 		e.v.clock = &failingClock{Clock: e.clock, left: left}
 		if _, err := e.v.VerifyResponse(ctx, e.sent, good); !errors.Is(err, core.ErrAuthentication) {
 			t.Fatalf("after %d reads: %v", left, err)
+		}
+	}
+}
+
+// TestConfiguredSize: a host that lowers MaxBodyBytes gets it for messages
+// and for responses, to the byte.
+func TestConfiguredSize(t *testing.T) {
+	alice, k := edKey(t, 1), edKey(t, 2)
+	e := newExchange(t, k, k)
+	response := e.answer(t, Response{Outcome: Success, Data: make([]byte, 2000)})
+	for _, less := range []int64{0, 1} {
+		lim := core.DefaultLimits()
+		lim.MaxBodyBytes = int64(len(response)) - less
+		e.fixture = agent(t, aliceDID, lim, record(t, k, bobDID, true))
+		if less == 0 {
+			acceptedResponse(t, e, response)
+		} else {
+			refusedResponse(t, e, response, obs.ReasonTooLarge)
+		}
+		lim.MaxBodyBytes = int64(len(e.sent.Bytes())) - less
+		b := agent(t, bobDID, lim, record(t, alice, aliceDID, true))
+		if less == 0 {
+			accepted(t, b, e.sent.Bytes())
+		} else {
+			refused(t, b, e.sent.Bytes(), obs.ReasonTooLarge)
 		}
 	}
 }
@@ -445,7 +477,12 @@ func TestSignResponseRefuses(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := e.v.VerifyResponse(ctx, SignedMessage{}, e.answer(t, ok)); !errors.Is(err, ErrVerifier) {
+	// The verifier of another agent, and a message that was never sent.
+	carol := agent(t, carolDID, core.DefaultLimits(), record(t, k, bobDID, true))
+	if r, err := carol.v.VerifyResponse(ctx, e.sent, e.answer(t, ok)); !errors.Is(err, ErrVerifier) || r.Valid() {
+		t.Fatal(err)
+	}
+	if r, err := e.v.VerifyResponse(ctx, SignedMessage{}, e.answer(t, ok)); !errors.Is(err, ErrVerifier) || r.Valid() {
 		t.Fatal(err)
 	}
 }
