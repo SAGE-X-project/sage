@@ -185,7 +185,7 @@ sage-did commit did:sage:ethereum:my-agent --name "My agent" --endpoint https://
 
 이 컴퓨터에서 전에 등록한 DID이면 `commit`이 거부한다. 다른 사람이 이미 등록한 DID인지는 다음 단계에서야 레지스트리가 알려 주는데, 그때는 스테이크를 이미 낸 뒤다. 노드가 DID를 미리 알아도 괜찮으면 `sage-did resolve`를 먼저 실행한다. 아직 등록되지 않은 DID이면 `agent not registered`로 끝난다.
 
-**5. 1분 뒤부터 1시간 안에 register를 실행한다.**
+**5. 1분 뒤부터 55분 안에 register를 실행한다.**
 
 ```bash
 sage-did register did:sage:ethereum:my-agent

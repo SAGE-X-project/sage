@@ -185,7 +185,7 @@ Verifiers use the first `secp256k1` key of the list. If there is none, they use 
 
 `commit` refuses a DID that you registered from this computer before. If somebody else has the DID, the registry says so only in the next step, when the stake is paid. If the nodes may learn the DID, run `sage-did resolve` first; for a free DID it ends with `agent not registered`.
 
-**5. Register, one minute to one hour later.**
+**5. Register, 1 to 55 minutes later.**
 
 ```bash
 sage-did register did:sage:ethereum:my-agent

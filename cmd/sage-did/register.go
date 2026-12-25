@@ -137,10 +137,10 @@ func (t *tool) register() *cobra.Command {
 	w := &writer{tool: t}
 	c := &cobra.Command{
 		Use:   "register DID",
-		Short: "Continue a registration: list the agent, one minute to one hour after commit",
-		Long: `Continue a registration: list the agent, one minute to one hour after commit.
+		Short: "Continue a registration: list the agent, 1 to 55 minutes after commit",
+		Long: `Continue a registration: list the agent, 1 to 55 minutes after commit.
 
-It stops five minutes before the hour ends, because the transaction needs time.
+The commitment is open for an hour, but the transaction needs time.
 From here on everybody can read the DID and the public keys.
 
 The registry gives a DID to the first one that registers it. Somebody who can

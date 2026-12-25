@@ -87,7 +87,7 @@ sage-did commit did:sage:ethereum:my-agent \
   --name "My Agent" \
   --endpoint https://agent.example.com
 
-# Wait 1-60 minutes
+# Wait 1-55 minutes
 
 # Phase 2: Register
 sage-did register did:sage:ethereum:my-agent
