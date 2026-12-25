@@ -37,28 +37,27 @@ import (
 var ErrCache = errors.New("did: invalid cache configuration")
 
 // CachingResolver is a KeyResolver that keeps the results of another one, so
-// that a verifier does not read the registry for every message. It never
-// makes a result look younger: the Observation is that of the read, and
-// Evaluate checks its age again.
+// that a verifier does not read the registry for every message. The
+// Observation is always that of the read, and Evaluate checks its age again.
 //
 //   - A result is served for at most MaxResolutionAge after its observation
-//     (06 §3, E06-12). A revoked key is therefore refused at the latest
-//     MaxResolutionAge after the wrapped resolver stopped reporting it; a
-//     resolver that reads an older, finalized block adds the age of that
+//     (06 §3, E06-12), so a change in the registry is seen when the entry
+//     expires: a revoked key, and also a new key or an agent made active
+//     again. A resolver that reads a finalized block adds the age of that
 //     block.
 //   - When there is no such result, the wrapped resolver is asked. If it
-//     fails, its error is the answer, and the older result is gone: neither
-//     this call nor a later one gets it. Errors are not kept.
-//   - Calls for one DID that need a read at the same time share one, because
-//     a sender that is not authenticated yet can cause a read. A call that
-//     waits ends with its own context, and reads itself when the read it
-//     waited for failed because the context of that call had ended.
-//   - Every call gets a copy of the record of its own.
+//     fails, its error is the answer, and the older result is gone for good.
+//     Errors are not kept.
+//   - Calls for one DID that need a read at the same time share one. A call
+//     that waits for it ends with its own context. The read itself does not
+//     end with any context, so that callers that hang up cannot stop it for
+//     the others; the call that makes it can outlive its context. The wrapped
+//     resolver must therefore limit the time of a read.
+//   - Lookups of DIDs that are not registered are not bounded: each costs a
+//     read. A host that serves unauthenticated senders needs a rate limit.
 //
 // It starts no goroutine and is safe for concurrent use if the wrapped
-// resolver is. A read that never returns keeps every call for its DID
-// waiting, so the wrapped resolver must observe its context and limit the
-// time of a read.
+// resolver is. Every call gets its own copy of the record.
 type CachingResolver struct {
 	clock      clock.Clock
 	resolver   KeyResolver
@@ -79,22 +78,20 @@ type read struct {
 	rec  Record // a copy that nobody else holds
 	obs  Observation
 	err  error
-	// abandoned says that the read failed because the context of the call
-	// that made it had ended, which says nothing about the DID.
-	abandoned bool
 }
 
 // NewCachingResolver returns a cache of at most maxEntries results of r. It
 // takes MaxResolutionAge from s. Use the clock and the settings of the
-// verifiers that use the cache: r must date its observations by the same
-// clock, and a verifier with a lower MaxResolutionAge would refuse results
-// that the cache still serves.
+// verifiers that use the cache: a verifier with a lower MaxResolutionAge would
+// refuse results that the cache still serves. r must date its observations by
+// the same clock and keep the monotonic reading, without which an entry looks
+// younger after the wall clock was set back.
 //
 // A full cache drops the entries that are too old to serve, then the one with
-// the oldest observation; that costs a new read, never a wrong answer. The
-// members that E06-14 limits take at most 23 KiB of an entry; the size of the
-// keys and of the other members is what r lets through. Storing a result in a
-// full cache looks at every entry.
+// the oldest observation, which costs a new read. To find them it looks at
+// every entry while all other calls wait, about 0.4 ms for 10,000 entries, so
+// maxEntries should be in the thousands. The members that E06-14 limits take
+// at most 23 KiB of an entry; r must limit the keys and the other members.
 func NewCachingResolver(c clock.Clock, s core.Settings, r KeyResolver, maxEntries int) (*CachingResolver, error) {
 	if c == nil || r == nil || maxEntries < 1 || s.Validate() != nil {
 		return nil, ErrCache
@@ -111,9 +108,9 @@ func NewCachingResolver(c clock.Clock, s core.Settings, r KeyResolver, maxEntrie
 // call this one waited for.
 //
 // What the wrapped resolver returns without an error is passed on as it is,
-// for Evaluate to judge. It is kept only when Evaluate could accept it from
-// here: not when it is dated in the future or already too old, is a record of
-// another DID, or is over the limits of E06-14.
+// for Evaluate to judge. It is kept, also when the agent is inactive or has no
+// eligible key, unless it is dated in the future, is already too old, is a
+// record of another DID or is over the limits of E06-14.
 func (c *CachingResolver) Resolve(ctx context.Context, d DID) (Record, Observation, error) {
 	if c == nil || c.resolver == nil {
 		return Record{}, Observation{}, ErrCache
@@ -121,26 +118,24 @@ func (c *CachingResolver) Resolve(ctx context.Context, d DID) (Record, Observati
 	if d.IsZero() {
 		return Record{}, Observation{}, core.Reject(obs.ReasonResolution, obs.Known("no DID to resolve"))
 	}
-	for {
-		if err := ctx.Err(); err != nil {
-			return Record{}, Observation{}, err
-		}
-		r, mine, err := c.join(d.String())
-		if err != nil {
-			return Record{}, Observation{}, err
-		}
-		if mine {
-			c.run(ctx, d, r)
-			return r.result()
-		}
-		select {
-		case <-r.done:
-		case <-ctx.Done():
-			return Record{}, Observation{}, ctx.Err()
-		}
-		if !r.abandoned {
-			return r.result()
-		}
+	if err := ctx.Err(); err != nil {
+		return Record{}, Observation{}, err
+	}
+	// The entry serves every spelling, so none of them may choose what is read.
+	canonical := DID{asSent: d.String(), chain: d.chain, id: d.id}
+	r, mine, err := c.join(canonical.asSent)
+	if err != nil {
+		return Record{}, Observation{}, err
+	}
+	if mine {
+		c.run(ctx, canonical, r)
+		return r.result()
+	}
+	select {
+	case <-r.done:
+		return r.result()
+	case <-ctx.Done():
+		return Record{}, Observation{}, ctx.Err()
 	}
 }
 
@@ -179,9 +174,9 @@ func (c *CachingResolver) join(key string) (r *read, mine bool, err error) {
 func (c *CachingResolver) run(ctx context.Context, d DID, r *read) {
 	r.err = core.Reject(obs.ReasonResolution, obs.Known("the resolver did not return"))
 	defer c.finish(d, r)
-	rec, o, err := c.resolver.Resolve(ctx, d)
+	rec, o, err := c.resolver.Resolve(context.WithoutCancel(ctx), d)
 	if err != nil {
-		r.err, r.abandoned = err, ended(ctx)
+		r.err = err
 		return
 	}
 	r.rec, r.obs, r.err = cloneRecord(rec), o, nil
@@ -199,11 +194,13 @@ func (c *CachingResolver) finish(d DID, r *read) {
 	if r.err != nil {
 		return
 	}
+	// Set first, for the waiting calls if the clock panics.
+	r.err = core.Reject(obs.ReasonClock, obs.Known("the clock failed"))
 	now, err := clock.Read(c.clock)
 	if err != nil {
-		r.err = core.Reject(obs.ReasonClock, obs.Known("the clock failed"))
 		return
 	}
+	r.err = nil
 	if c.servable(r, now) && r.rec.DID.Equal(d) && checkLimits(r.rec) == nil {
 		c.makeRoom(now)
 		c.entries[key] = r
@@ -242,14 +239,6 @@ func (r *read) result() (Record, Observation, error) {
 		return Record{}, Observation{}, r.err
 	}
 	return cloneRecord(r.rec), r.obs, nil
-}
-
-// ended reports whether ctx is over. A connection that took its deadline from
-// ctx can fail a moment before ctx says so itself, so a deadline that has
-// passed counts too.
-func ended(ctx context.Context) bool {
-	deadline, ok := ctx.Deadline()
-	return ctx.Err() != nil || (ok && !time.Now().Before(deadline))
 }
 
 // cloneRecord returns a copy of rec that shares no slice with it.

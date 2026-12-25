@@ -422,9 +422,7 @@ func TestCacheKeys(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if rec, _ := resolve(t, cr, d); rec.DID.AsSent() != "did:sage:eth:0xabc" {
-			t.Fatalf("%s: stored did %s", s, rec.DID.AsSent())
-		}
+		resolve(t, cr, d)
 	}
 	r.wantReads(t, 1)
 	wantHeld(t, cr, "0xabc")
@@ -444,23 +442,58 @@ func TestCacheKeys(t *testing.T) {
 	r.wantReads(t, 4)
 }
 
-// TestCacheInactive: an inactive record is kept as long as any other.
-func TestCacheInactive(t *testing.T) {
-	p := policy(t)
-	c := p.Clock.(*clock.Fixed)
-	r := &registry{answer: func(_ context.Context, d DID) (Record, Observation, error) {
-		return Record{DID: d}, Observation{At: evalAt}, nil
-	}}
-	cr := newCache(t, c, r, 8)
-	for range 3 {
-		_, err := ResolveAgent(context.Background(), cr, wantDID(t), p)
-		wantRejection(t, err, obs.ReasonInactive)
+// TestCacheAsksForTheCanonicalDID: with a resolver that looks up the DID as
+// sent, the spelling that the first caller used does not choose the
+// registration that the others get.
+func TestCacheAsksForTheCanonicalDID(t *testing.T) {
+	k := newEvalKeys(t)
+	alias, err := Parse(strings.Replace(evalDID, "ethereum", "eth", 1))
+	if err != nil {
+		t.Fatal(err)
 	}
-	r.wantReads(t, 1)
-	c.Advance(core.RecommendedResolutionAge + time.Second)
-	r.set(lists(c))
-	if rec, _ := resolve(t, cr, wantDID(t)); !rec.IsActive {
-		t.Fatal("an inactive record was served after it expired")
+	registered := map[string]Record{
+		evalDID:        activeRecord(t, entry(t, k.k1, evalDID, nil)),
+		alias.AsSent(): {DID: alias, IsActive: true, Keys: []Key{entry(t, k.k1b, alias.AsSent(), nil)}},
+	}
+	p := policy(t)
+	for _, order := range [][]DID{{alias, wantDID(t)}, {wantDID(t), alias}} {
+		r := &registry{answer: func(_ context.Context, d DID) (Record, Observation, error) {
+			return registered[d.AsSent()], fresh(), nil
+		}}
+		cr := newCache(t, p.Clock, r, 8)
+		for _, d := range order {
+			rec, o, err := cr.Resolve(context.Background(), d)
+			if err != nil {
+				t.Fatal(err)
+			}
+			a, err := Evaluate(context.Background(), d, rec, o, p)
+			wantKey(t, a, err, k.k1)
+		}
+		r.wantReads(t, 1)
+	}
+}
+
+// TestCacheNegativeResults: a record that gives no agent is kept as long as
+// any other, and a change in the registry is seen when it expires.
+func TestCacheNegativeResults(t *testing.T) {
+	for reason, active := range map[obs.Reason]bool{obs.ReasonInactive: false, obs.ReasonKeyNotEligible: true} {
+		k := newEvalKeys(t)
+		p := policy(t)
+		c := p.Clock.(*clock.Fixed)
+		r := &registry{answer: func(_ context.Context, d DID) (Record, Observation, error) {
+			return Record{DID: d, IsActive: active}, Observation{At: evalAt}, nil
+		}}
+		cr := newCache(t, c, r, 8)
+		_, err := ResolveAgent(context.Background(), cr, wantDID(t), p)
+		wantRejection(t, err, reason)
+		r.set(lists(c, entry(t, k.k1, evalDID, nil)))
+		c.Advance(core.RecommendedResolutionAge)
+		_, err = ResolveAgent(context.Background(), cr, wantDID(t), p)
+		wantRejection(t, err, reason)
+		r.wantReads(t, 1)
+		c.Advance(time.Nanosecond)
+		a, err := ResolveAgent(context.Background(), cr, wantDID(t), p)
+		wantKey(t, a, err, k.k1)
 	}
 }
 
@@ -669,7 +702,7 @@ func call(ctx context.Context, c KeyResolver, d DID) <-chan result {
 	return out
 }
 
-// gate is an answer that waits until it is opened or its context ends.
+// gate is an answer that waits until it is opened.
 type gate struct {
 	open  chan struct{}
 	after resolveFunc
@@ -678,13 +711,8 @@ type gate struct {
 func newGate(after resolveFunc) *gate { return &gate{open: make(chan struct{}), after: after} }
 
 func (g *gate) answer(ctx context.Context, d DID) (Record, Observation, error) {
-	select {
-	case <-g.open:
-		return g.after(ctx, d)
-	case <-ctx.Done():
-		// Without %w: a resolver need not say that the context was the cause.
-		return Record{}, Observation{}, errors.New("read stopped: " + ctx.Err().Error())
-	}
+	<-g.open
+	return g.after(ctx, d)
 }
 
 const waiters = 10
@@ -806,6 +834,30 @@ func TestCacheSharesAClockError(t *testing.T) {
 	})
 }
 
+// TestCacheClockPanics: when the clock panics after the read, a waiting call
+// gets an error and no undated result.
+func TestCacheClockPanics(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := &hookClock{Fixed: clock.NewFixed(evalAt), hook: func() { panic("clock") }}
+		c.at.Store(3) // after one reading by each of the two calls
+		g := newGate(lists(c.Fixed))
+		r := &registry{answer: g.answer}
+		cr := newCache(t, c, r, 8)
+		first := call(context.Background(), cr, cacheDID(t, "a"))
+		synctest.Wait()
+		second := call(context.Background(), cr, cacheDID(t, "a"))
+		synctest.Wait()
+		close(g.open)
+		if res := <-first; res.panicked != "clock" {
+			t.Fatalf("the panic did not reach the caller: %+v", res)
+		}
+		wantRejection(t, (<-second).err, obs.ReasonClock)
+		wantHeld(t, cr)
+		resolve(t, cr, cacheDID(t, "a"))
+		r.wantReads(t, 2)
+	})
+}
+
 // TestCacheSharesAnUnstoredResult: a result that is not stored still answers
 // every call that waited for it.
 func TestCacheSharesAnUnstoredResult(t *testing.T) {
@@ -894,121 +946,46 @@ func TestCacheWaiterContext(t *testing.T) {
 	})
 }
 
-// deadlineContext has a deadline that has passed, and does not say yet that
-// it has ended.
-type deadlineContext struct{ context.Context }
+type contextKey struct{}
 
-func (deadlineContext) Deadline() (time.Time, bool) { return time.Now(), true }
-
-// TestCacheAbandonedRead: when a read fails because the context of its call
-// ended, one of the waiting calls reads in its place.
-func TestCacheAbandonedRead(t *testing.T) {
-	for name, end := range map[string]func() (ctx context.Context, end func()){
-		"cancelled": func() (context.Context, func()) { return context.WithCancel(context.Background()) },
-		"timed out": func() (context.Context, func()) {
-			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-			context.AfterFunc(ctx, cancel)
-			return ctx, func() { time.Sleep(time.Second) }
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				c := clock.System()
-				g := newGate(lists(c))
-				r := &registry{answer: g.answer}
-				cr := newCache(t, c, r, 8)
-				a := cacheDID(t, "a")
-				ctx, endFirst := end()
-				first := call(ctx, cr, a)
-				synctest.Wait()
-				var calls []<-chan result
-				for range waiters {
-					calls = append(calls, call(context.Background(), cr, a))
-				}
-				synctest.Wait()
-				r.wantReads(t, 1)
-				endFirst()
-				if res := <-first; res.err == nil {
-					t.Fatal("the first call has a result")
-				}
-				synctest.Wait()
-				r.wantReads(t, 2)
-				close(g.open)
-				for _, ch := range calls {
-					if res := <-ch; res.err != nil {
-						t.Fatal(res.err)
-					}
-				}
-				r.wantReads(t, 2)
-			})
-		})
-	}
-	t.Run("deadline passed", func(t *testing.T) {
-		synctest.Test(t, func(t *testing.T) {
-			c := clock.System()
-			g := newGate(fails(errRegistry))
-			r := &registry{answer: g.answer}
-			cr := newCache(t, c, r, 8)
-			first := call(deadlineContext{context.Background()}, cr, cacheDID(t, "a"))
-			synctest.Wait()
-			second := call(context.Background(), cr, cacheDID(t, "a"))
-			synctest.Wait()
-			r.set(lists(c))
-			close(g.open)
-			if res := <-first; !errors.Is(res.err, errRegistry) {
-				t.Fatalf("%+v", res)
-			}
-			if res := <-second; res.err != nil {
-				t.Fatal(res.err)
-			}
-			r.wantReads(t, 2)
-		})
-	})
-}
-
-// TestCacheFailedReadOfALiveCall: a failure that the context did not cause is
-// the answer to every call, so an outage costs one read, not one per call.
-func TestCacheFailedReadOfALiveCall(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		// The resolver's own time limit, not the caller's.
-		g := newGate(fails(context.DeadlineExceeded))
-		r := &registry{answer: g.answer}
-		cr := newCache(t, clock.System(), r, 8)
-		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-		defer cancel()
-		var calls []<-chan result
-		for range waiters {
-			calls = append(calls, call(ctx, cr, cacheDID(t, "a")))
-		}
-		synctest.Wait()
-		close(g.open)
-		for _, ch := range calls {
-			if res := <-ch; res.err != context.DeadlineExceeded {
-				t.Fatalf("%+v", res)
-			}
-		}
-		r.wantReads(t, 1)
-	})
-}
-
-// TestCacheResultOfAnEndedCall: a read that succeeded counts, even when the
-// context of its call has ended meanwhile.
-func TestCacheResultOfAnEndedCall(t *testing.T) {
+// TestCacheCallersThatHangUp: a call with time to wait gets the result of the
+// first read, however many others start and end meanwhile. The read keeps the
+// values of the context of the call that makes it.
+func TestCacheCallersThatHangUp(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		c := clock.System()
-		ctx, cancel := context.WithCancel(context.Background())
 		r := &registry{answer: func(ctx context.Context, d DID) (Record, Observation, error) {
-			time.Sleep(time.Second)
-			cancel()
-			return lists(c)(ctx, d)
+			if ctx.Value(contextKey{}) != "first" {
+				t.Error("the read has another context")
+			}
+			select {
+			case <-time.After(time.Second):
+				return lists(c)(ctx, d)
+			case <-ctx.Done():
+				return Record{}, Observation{}, ctx.Err()
+			}
 		}}
 		cr := newCache(t, c, r, 8)
-		first := call(ctx, cr, cacheDID(t, "a"))
-		synctest.Wait()
-		second := call(context.Background(), cr, cacheDID(t, "a"))
-		if one, two := <-first, <-second; one.err != nil || two.err != nil {
-			t.Fatalf("%v, %v", one.err, two.err)
+		a := cacheDID(t, "a")
+		hangUp := func(name string) <-chan result {
+			ctx := context.WithValue(context.Background(), contextKey{}, name)
+			ctx, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
+			context.AfterFunc(ctx, cancel)
+			return call(ctx, cr, a)
 		}
+		hangUp("first")
+		synctest.Wait()
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		honest := call(ctx, cr, a)
+		for range waiters {
+			time.Sleep(50 * time.Millisecond)
+			hangUp("other")
+		}
+		if res := <-honest; res.err != nil {
+			t.Fatal(res.err)
+		}
+		resolve(t, cr, a) // the result is kept although its call has hung up
 		r.wantReads(t, 1)
 	})
 }
@@ -1068,8 +1045,7 @@ func TestCacheRace(t *testing.T) {
 		case 0:
 			return Record{}, Observation{}, errRegistry
 		case 1:
-			<-ctx.Done()
-			return Record{}, Observation{}, ctx.Err()
+			time.Sleep(2 * time.Millisecond) // longer than a caller waits
 		}
 		runtime.Gosched()
 		return lists(c, Key{KeyData: []byte(d.Identifier())})(ctx, d)
