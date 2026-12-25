@@ -1,0 +1,5 @@
+# Packages that this module may import besides the standard library and the
+# core module (adapters/scripts/check-budget.sh). An entry covers the packages
+# below it.
+golang.org/x/crypto/argon2
+golang.org/x/crypto/chacha20poly1305
