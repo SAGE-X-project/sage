@@ -35,8 +35,10 @@ import (
 
 // ErrRequest is returned by RoundTrip for a request that cannot be sent signed:
 // one that has a signature already, names in Host another authority than its
-// URL, has user information in its URL or trailers, or has a body over
-// MaxDigestBodyBytes of the limits.
+// URL, has user information in its URL or trailers, has a URL with characters
+// that need an escape, or has a body over MaxDigestBodyBytes of the limits. For
+// a URL that is not in normal form, such as one with upper-case letters in the
+// host or with the default port, the error is httpsig.ErrOrigin.
 var ErrRequest = errors.New("httpwire: the request cannot be sent signed")
 
 // TransportOptions say whom a Transport talks to.
@@ -59,9 +61,19 @@ type TransportOptions struct {
 // limited by MaxResponseBytes of the fetch.Client, 1 MiB by default.
 //
 // The signature of the request covers the method, the URL, the body,
-// Content-Type for a request with a body, X-SAGE-DID and Date. Any other header
-// is sent, but the peer cannot trust it. An http.Client follows a redirect only
-// if UnsignedHeaders has "Location", which the signature does not cover.
+// Content-Type for a request with a body, X-SAGE-DID and Date. A request with a
+// body and without a Content-Type is sent as application/octet-stream. Any other
+// header is sent, but the peer cannot trust it.
+//
+// An http.Client follows a redirect only if UnsignedHeaders has "Location".
+// Then anyone on the way can choose what this agent signs next on the same
+// origin, for a 307 or 308 with the method and the body of the first request.
+// Leave it out, or decide in CheckRedirect.
+//
+// With a fetch.Client that reuses connections, net/http sends a request without
+// a body again when the connection ends before an answer. If the first one
+// arrived, the peer refuses the second as a replay. An httptrace.ClientTrace
+// sees what was received, before any check.
 type Transport struct {
 	agent    *agent
 	http     *fetch.Client
@@ -84,9 +96,11 @@ func NewTransport(c Config, f *fetch.Client, o TransportOptions) (*Transport, er
 }
 
 // RoundTrip sends r signed and returns the verified response. The error wraps
-// core.ErrAuthentication when an answer came and failed a check, and nothing of
-// that answer is returned. An unsigned 401 is one: the peer refused the request,
-// or someone on the way says so.
+// core.ErrAuthentication when an HTTP answer came and failed a check, and nothing
+// of that answer is returned. An unsigned 401 is one: the peer refused the
+// request, or someone on the way says so. The errors of package fetch are those
+// of the connection, also when it ends within an answer or the headers are over
+// the limit; they are not reported to the tracer.
 func (t *Transport) RoundTrip(r *http.Request) (*http.Response, error) {
 	if r.Body != nil {
 		defer func() { _ = r.Body.Close() }() // a RoundTripper closes it on every path
@@ -132,6 +146,9 @@ func (t *Transport) sign(r *http.Request) (httpsig.Request, error) {
 	if req.Body, err = t.body(r); err != nil {
 		return none, err
 	}
+	if len(req.Body) > 0 && len(lines(req.Header, "Content-Type")) == 0 {
+		req.Header.Set("Content-Type", "application/octet-stream") // 03 §3: omitted only without a body
+	}
 	params, err := wire.NewParams(t.agent.clock)
 	if err != nil {
 		return none, err
@@ -172,7 +189,11 @@ func (t *Transport) verify(r *http.Request, req httpsig.Request, resp *http.Resp
 	if err != nil {
 		return nil, t.agent.refuse(ctx, err)
 	}
-	body, err := readAll(resp.Body, resp.ContentLength, lim.MaxDigestBodyBytes)
+	size := resp.ContentLength
+	if r.Method == http.MethodHead {
+		size = -1 // that of the answer to a GET
+	}
+	body, err := readAll(resp.Body, size, lim.MaxDigestBodyBytes)
 	if err != nil {
 		return nil, t.agent.refuse(ctx, err)
 	}
