@@ -395,14 +395,14 @@ sage-did deactivate did:sage:ethereum:my-agent
 
 ### Q: What happens to my stake?
 
-**A:** Your 0.01 ETH stake is:
-1. Locked during commit phase
-2. Held during registration phase
-3. **Refunded** upon successful activation
+**A:** In the registry of SAGE 0.9.0-draft.1.1:
+1. `sage-did commit` pays it to the registry, where it belongs to your account until the registration.
+2. With the registration it becomes the stake of the agent. Activation and deactivation do not return it.
+3. `sage-did close DID` returns it, 30 days or more after the registration. The agent has to be inactive and ends for good.
 
 ### Q: Can I cancel a commitment?
 
-**A:** Yes, but only after the 60-minute reveal window expires. The stake is forfeited if you don't complete registration within the window.
+**A:** Yes, at any time before the registration: `sage-did withdraw DID` ends it and returns the stake. The end of the 60 minutes does not cost you the stake either. You can withdraw it, or run `sage-did commit` again, which counts it.
 
 ### Q: Do I need to migrate existing agents?
 
@@ -510,7 +510,7 @@ These are errors of the Go API. The [CLI guide](cli/cli-guide-en.md#troubleshoot
 
 **Cause:** Waited more than 60 minutes to register.
 
-**Solution:** Start over with a new commitment. The old stake is forfeited.
+**Solution:** Start over with a new commitment. The registry still has the stake and counts it, so it is not paid twice. To give up instead, run `sage-did withdraw DID`.
 
 ### Error: "agent not found"
 
