@@ -1298,6 +1298,16 @@ jobs:
       - name: Check Go contract bindings for drift
         run: make bindings-check
 
+      # Every adapter is a module of its own, so no ./... of the root reaches it.
+      - name: Build, vet and test the adapter modules
+        run: |
+          mods=$(git ls-files ':(glob)adapters/**/go.mod')
+          test -n "$mods"
+          for mod in $mods; do
+            echo "== $mod"
+            (cd "$(dirname "$mod")" && test -z "$(gofmt -l .)" && go build ./... && go vet ./... && go test -race -count=1 ./...)
+          done
+
   # Linting and code quality
   lint:
     name: Lint
