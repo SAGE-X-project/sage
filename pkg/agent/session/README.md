@@ -858,7 +858,6 @@ See [HPKE documentation](../hpke/) for complete integration guide.
 ## See Also
 
 - [HPKE Package](../hpke/) - Key agreement and session bootstrap
-- [Handshake Protocol](../handshake/) - Agent authentication
 - [Crypto Package](../crypto/README.md) - Key management
 - [Transport Layer](../transport/README.md) - Message transport
 

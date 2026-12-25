@@ -57,8 +57,10 @@ func TargetFrom(origin string, r *http.Request) (string, error) {
 // reporting, E03-17) to every failure before the application handler:
 // HTTP 401, the body "authentication failed" and the deployment's constant
 // WWW-Authenticate value (RFC 9110 §15.5.2). Nothing in it depends on which
-// check failed; log the rejection's reason locally instead. An endpoint
-// that carries 08-transport.md envelopes answers as 08 §2 fixes instead.
+// check failed; log the rejection's reason locally instead. It closes the
+// connection, because net/http does so by itself for some reasons only, such
+// as a body that was not read to its end. An endpoint that carries
+// 08-transport.md envelopes answers as 08 §2 fixes instead.
 func WriteAuthenticationFailure(w http.ResponseWriter, challenge string) error {
 	if challenge == "" || unsafeValue(challenge) {
 		return ErrChallenge
@@ -70,6 +72,7 @@ func WriteAuthenticationFailure(w http.ResponseWriter, challenge string) error {
 	h.Set("WWW-Authenticate", challenge)
 	h.Set("Content-Type", "text/plain; charset=utf-8")
 	h.Set("Cache-Control", "no-store")
+	h.Set("Connection", "close")
 	w.WriteHeader(http.StatusUnauthorized)
 	_, err := w.Write([]byte(FailureBody))
 	return err

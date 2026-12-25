@@ -20,7 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `hpke.CombineSecrets`, `hpke.MakeAckTag`, `hpke.DefaultInfo`, `hpke.DefaultExportContext`, `hpke.InfoBuilder`, `hpke.DefaultInfoBuilder` -> `hpke.CombineSecrets010`, `hpke.MakeAckTag010`, `hpke.VerifyAckTag010`, `hpke.BuildDomains010`
   - `hpke.Client`, `hpke.NewClient`, `hpke.Server`, `hpke.NewServer` -> `hpke.CompletionEndpoint010`
   - `session.SecureSession`, `session.NewSecureSession*`, `session.DeriveSessionSeed`, `session.ComputeSessionIDFromSeed`, `session.Params`, `session.Manager` -> `session.RecordSession010` through `hpke.CompletionEndpoint010`
-- In-repository legacy callers (the sage-spec 1.0.0-draft.1 vectors, the legacy registry CLI, the legacy handshake and their tests) keep using them with a scoped `//nolint:staticcheck` that states why.
+- In-repository legacy callers (the sage-spec 1.0.0-draft.1 vectors, the legacy registry CLI and their tests) keep using them with a scoped `//nolint:staticcheck` that states why.
 
 ### Changed
 - `did.ValidationOptions.ValidateEndpoint` is no longer supported: `ValidateAgent` returns `did.ErrEndpointValidation` when it is set, and sends no request. The option was off by default. It contacted whatever address the agent had registered, private addresses included.
@@ -51,6 +51,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - CI installs npm packages with `--ignore-scripts`, verifies Go modules against `go.sum` (`go mod verify`, `GOFLAGS=-mod=readonly`), and Trivy now scans the Go binaries inside the image.
 
 ### Security
+- **Breaking (behaviour):** JWK import is strict (`formats.NewJWKImporter`, used by the key storage, the CLIs and `pkg/oidc/auth0`). For Ed25519, X25519, secp256k1 and P-256, `d`, `x` and `y` must be exactly 32 bytes in unpadded base64url; `d` must not be zero or, on the EC curves, reach the group order; a private JWK must carry the public members that belong to `d`; and a public key must be a valid point, for Ed25519 a canonical one that is not of small order. The key id is computed from the public key and the `kid` of the file is ignored. Before, a short Ed25519 seed made the import panic, a 3-byte public key was accepted and made the verification panic, and a secp256k1 `d` of zero or above the order was accepted. `keys.NewSecp256k1KeyPair` refuses a missing or zero key. Releases up to 1.5.2 left out leading zero bytes of EC members, so about 1 in 85 of the EC key files they wrote is refused now; pad the short member with zero bytes on the left to 32 bytes to keep such a key. The error names the member and this remedy. Errors no longer repeat an unsupported `kty` or `crv`.
 - **Breaking (behaviour):** the SAGE "Message" signature verifiers refuse every message with `rfc9421.ErrMessageFormatRemoved`: `rfc9421.Verifier.VerifySignature` and `VerifyWithMetadata`, `core.VerificationService.VerifyAgentMessage`, `VerifyMessageFromHeaders` and `QuickVerify`, and the `core.Core` methods of the same names. The format is not part of SAGE 0.9.0-draft.1.1, which accepts only RFC 9421 HTTP message signatures (errata E03-19), and its verifier accepted forgeries: values copied into `Headers` under aliased `SignedFields` let one captured signature authorise any body with a fresh nonce (security review C1). `QuickVerify` also verified arbitrary bytes without a freshness check under an algorithm chosen from the DID's chain (forbidden by E01-11). `VerifyWithMetadata` and `VerifyAgentMessage` return an invalid result together with the error. The symbols stay, marked `Deprecated:`, until the legacy draft.1 code is removed (VERSION_POLICY rule 3); use `SignHTTPRequest` and `VerifyHTTPRequest` with `StrictHTTPVerificationOptions()` (nil options are not strict, security review H4).
 - Ethereum DID resolution now applies a key policy: only keys whose on-chain `verified` flag is set are used (the registry expresses revocation by clearing that flag, so revoked keys are no longer trusted), the signing key falls back to a verified Ed25519 key for agents without an ECDSA key, and a verified X25519 key from the key list is used as the KEM key when the agent record carries none. `ResolvePublicKey` returns `did.ErrNoSigningKey` instead of a nil key.
 ### Security
@@ -92,10 +93,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `internal/cli.LoadKeyPair`, shared by the CLIs.
 
 ### Removed
+- **Breaking:** `pkg/agent/handshake` (the deprecated four-phase handshake) and its session adapter `internal/session_creator.go`. The server did not check the nonce and timestamp of a message and its peer cache had no size limit. Use `pkg/agent/hpke`.
 - The cgo library `lib/` (exported only a hard-coded version string and two no-op functions; never built in CI) with its Makefile targets and the library sections of `docs/BUILD.md` and `INSTALL.md`; `make package` / `make release` no longer depend on it. The simulation-only random tester (`cmd/random-test`, `tests/random`) and the unused message-validation packages `core/message/{dedupe,order,validator}` (replaced by `session.ReplayGuard` and the RFC 9421 verifiers).
 
 ### Deprecated
-- `pkg/agent/handshake` (four-phase handshake) and `internal/sessioninit`: retained for existing integrations, scheduled for removal; use `pkg/agent/hpke`.
 - The mock `ethereum.Resolver`, `DIDCache`, `DIDDocument` and `ParsedDID` types, which returned `"mock-public-key"` for every DID and were reachable from `sage-did debug`. `sage-did debug` now parses the DID with `did.ParseDID` and resolves it through the configured Ethereum client (`--did`, `--parse`, `--resolve`, `--rpc`, `--contract`).
 
 

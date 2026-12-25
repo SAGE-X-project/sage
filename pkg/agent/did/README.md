@@ -833,7 +833,7 @@ See [A2A Integration Guide](../../../docs/archive/2026-09/SAGE_A2A_INTEGRATION_G
 
 - [Crypto Package](../crypto/README.md) - Key generation and signing
 - [Session Management](../session/README.md) - Secure agent sessions
-- [Handshake Protocol](../handshake/) - Session establishment
+- [HPKE Package](../hpke/) - Session establishment
 - [V4 Deployment Guide](../../../docs/V4_UPDATE_DEPLOYMENT_GUIDE.md) - V4 migration
 - [A2A Integration Guide](../../../docs/archive/2026-09/SAGE_A2A_INTEGRATION_GUIDE.md) - A2A protocol
 

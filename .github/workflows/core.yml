@@ -52,7 +52,8 @@ jobs:
       # context race in stop). A count sets no deadline. The counts are the
       # fewest executions seen in 30 s on ubuntu-latest, except those of the
       # proof of possession, the session record, the transport envelope, the
-      # agent card and the two outbound checks, which were set by hand.
+      # handshake, the agent card and the two outbound checks, which were set by
+      # hand.
       - name: Fuzz the log detail escaping
         run: go test -run='^$' -fuzz=FuzzUnverified -fuzztime=2000000x ./obs
       - name: Fuzz the vector file reader
@@ -73,6 +74,10 @@ jobs:
         run: go test -run='^$' -fuzz='^FuzzParse$' -fuzztime=1000000x ./wire
       - name: Fuzz the transport response parser
         run: go test -run='^$' -fuzz='^FuzzParseResponse$' -fuzztime=1000000x ./wire
+      - name: Fuzz the HPKE init parser
+        run: go test -run='^$' -fuzz='^FuzzParseInit$' -fuzztime=1000000x ./internal/handshake
+      - name: Fuzz the HPKE response parser
+        run: go test -run='^$' -fuzz='^FuzzComplete$' -fuzztime=1000000x ./internal/handshake
       - name: Fuzz the agent card parser
         run: go test -run='^$' -fuzz='^FuzzParse$' -fuzztime=1000000x ./card
       - name: Fuzz the outbound address policy

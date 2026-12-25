@@ -89,7 +89,6 @@ Package-level READMEs under pkg/ and internal/.
 | [`docs/did/did-ko.md`](did/did-ko.md) | SAGE DID Package (DID 패키지 및 sage-did CLI) | MIXED |
 | [`internal/qualification/nativelimits/README.md`](../internal/qualification/nativelimits/README.md) | Native resource primitive observations |  |
 | [`internal/registryworker/README.md`](../internal/registryworker/README.md) | Owning Registry worker candidate |  |
-| [`internal/sessioninit/README.md`](../internal/sessioninit/README.md) | SessionInit Package (handshake-to-session Creator adapter) | MIXED |
 | [`pkg/agent/crypto/README.md`](../pkg/agent/crypto/README.md) | SAGE Cryptographic Operations (Crypto key management package) | MIXED |
 | [`pkg/agent/did/README.md`](../pkg/agent/did/README.md) | SAGE Decentralized Identity (DID) Management (DID management package) | STALE |
 | [`pkg/agent/execution010/README.md`](../pkg/agent/execution010/README.md) | Durable execution storage for 0.10.0 |  |
