@@ -164,6 +164,12 @@ func TestTools(t *testing.T) {
 	w.fails("exists", "sage-did", commit...)
 	w.run("sage-did", "withdraw", d)
 	applications(0)
+	// The stake comes back without the application too.
+	w.run("sage-did", commit...)
+	if err := os.RemoveAll(filepath.Join(w.home, ".sage", "applications")); err != nil {
+		t.Fatal(err)
+	}
+	w.run("sage-did", "withdraw", d)
 	w.run("sage-did", commit...)
 	c.pass(2 * time.Hour)
 	status("expired")
