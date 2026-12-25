@@ -51,8 +51,8 @@ jobs:
       # as a failure (internal/fuzz: the deadline context and the worker
       # context race in stop). A count sets no deadline. The counts are the
       # fewest executions seen in 30 s on ubuntu-latest, except those of the
-      # proof of possession, the session record and the transport envelope,
-      # which were set by hand.
+      # proof of possession, the session record, the transport envelope and
+      # the two outbound checks, which were set by hand.
       - name: Fuzz the log detail escaping
         run: go test -run='^$' -fuzz=FuzzUnverified -fuzztime=2000000x ./obs
       - name: Fuzz the vector file reader
@@ -73,6 +73,10 @@ jobs:
         run: go test -run='^$' -fuzz='^FuzzParse$' -fuzztime=1000000x ./wire
       - name: Fuzz the transport response parser
         run: go test -run='^$' -fuzz='^FuzzParseResponse$' -fuzztime=1000000x ./wire
+      - name: Fuzz the outbound address policy
+        run: go test -run='^$' -fuzz=FuzzAddress -fuzztime=500000x ./fetch
+      - name: Fuzz the outbound URL check
+        run: go test -run='^$' -fuzz=FuzzCheckURL -fuzztime=500000x ./fetch
       - name: Fuzz the HTTP signature field parser
         run: go test -run='^$' -fuzz='^FuzzParse$' -fuzztime=1000000x ./httpsig
       # A session sets a timer, so the coverage of one input varies and the
