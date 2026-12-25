@@ -92,7 +92,6 @@ func signedText(t testing.TB, k crypto.Signer, label string, o map[string]any) [
 // very message is an error without its content, with one event, and ends the
 // connection. The changes are those of the reject vectors for a response.
 func TestRefusedResponses(t *testing.T) {
-	var w *world
 	set := func(name string, v any) func([]byte) []byte {
 		return func(b []byte) []byte {
 			o := object(t, b)
@@ -112,11 +111,10 @@ func TestRefusedResponses(t *testing.T) {
 		}
 	}
 	none := func(map[string]any) {}
-	var earlier []byte
 	for name, c := range map[string]struct {
 		kind   int
-		change func([]byte) []byte
-		want   obs.Reason // unknown to accept
+		change func([]byte) []byte // nil for the answer to an earlier message
+		want   obs.Reason          // unknown to accept
 	}{
 		"unchanged":           {change: func(b []byte) []byte { return b }},
 		"signed again":        {change: resigned(edKey(t, 2), wire.ResponseLabel, none)},
@@ -130,26 +128,28 @@ func TestRefusedResponses(t *testing.T) {
 		"another agent":       {change: resigned(edKey(t, 3), wire.ResponseLabel, func(o map[string]any) { o["did"] = carolDID }), want: obs.ReasonPeerMismatch},
 		"an unsigned success": {change: func([]byte) []byte { return []byte(`{"success":true,"message_id":"m","data":"eWVz"}`) }, want: obs.ReasonSignature},
 		"the failure body":    {change: func([]byte) []byte { return []byte(wire.FailureBody) }, want: obs.ReasonSignature},
-		"an earlier answer":   {change: func([]byte) []byte { return earlier }, want: obs.ReasonPeerMismatch},
+		"an earlier answer":   {want: obs.ReasonPeerMismatch},
 		"a binary frame":      {kind: websocket.BinaryMessage, change: func(b []byte) []byte { return b }, want: obs.ReasonMalformed},
 		"1 MiB of nothing":    {change: func([]byte) []byte { return bytes.Repeat([]byte(" "), 1<<20) }, want: obs.ReasonMalformed},
 		"1 MiB + 1":           {change: func([]byte) []byte { return bytes.Repeat([]byte(" "), 1<<20+1) }, want: obs.ReasonTooLarge},
 	} {
 		t.Run(name, func(t *testing.T) {
-			w = newWorld(t, setup{})
-			var err error
+			w := newWorld(t, setup{})
 			first := w.envelope(t, message(t, "m"))
-			resp, err := w.server.responder.Respond(ctx, first.Bytes())
+			earlier, err := w.server.responder.Respond(ctx, first.Bytes())
 			if err != nil {
 				t.Fatal(err)
 			}
-			earlier = resp.Bytes()
 			w.answerWith(fake(t, func(conn *websocket.Conn, req []byte) {
 				a, err := w.server.responder.Respond(ctx, req)
 				if err != nil {
 					t.Error(err)
 				}
-				_ = conn.WriteMessage(max(c.kind, websocket.TextMessage), c.change(a.Bytes()))
+				answer := earlier.Bytes()
+				if c.change != nil {
+					answer = c.change(a.Bytes())
+				}
+				_ = conn.WriteMessage(max(c.kind, websocket.TextMessage), answer)
 			}))
 			conn := w.dial(t)
 			r, err := conn.Send(ctx, message(t, "m"))

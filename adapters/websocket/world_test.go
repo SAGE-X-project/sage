@@ -248,8 +248,12 @@ func newWorld(t testing.TB, s setup) *world {
 	if w.server, err = NewServer(bob, so); err != nil {
 		t.Fatal(err)
 	}
+	var serving sync.WaitGroup // Close of the test server below does not wait for a WebSocket connection
+	t.Cleanup(serving.Wait)
 	t.Cleanup(w.server.Close)
 	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		serving.Add(1)
+		defer serving.Done()
 		if h := w.other.Load(); h != nil {
 			(*h)(rw, r)
 			return
