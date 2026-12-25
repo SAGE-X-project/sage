@@ -108,16 +108,16 @@ sage-crypto, sage-did and sage-verify.
 
 | Binary | Purpose |
 |---|---|
-| `sage-crypto` (`cmd/sage-crypto`) | key generation, import/export (JWK, PEM), signing, verification and address derivation |
-| `sage-did` (`cmd/sage-did`) | agent registration (commit -> register -> activate), resolution, key and A2A card management |
+| `sage-crypto` (`cmd/sage-crypto`) | an encrypted store for the keys of agents: generate, import (hex, JWK, PEM), show, list, delete |
+| `sage-did` (`cmd/sage-did`) | agents in the registry: commit, register, activate, update, close, keys, cards, and what a verifier accepts |
 | `sage-verify` (`cmd/sage-verify`) | health, blockchain and system checks; `deployment` prints the configuration and deployment record for a network and tests the RPC and registry code |
 
 Guides:
 
 | Document | Title | Freshness |
 |---|---|---|
-| [`docs/cli/cli-guide-en.md`](cli/cli-guide-en.md) | SAGE CLI Tools Documentation (sage-crypto / sage-did CLI reference) | MIXED |
-| [`docs/cli/cli-guide-ko.md`](cli/cli-guide-ko.md) | SAGE CLI 도구 문서 (sage-crypto / sage-did CLI 가이드) | MIXED |
+| [`docs/cli/cli-guide-en.md`](cli/cli-guide-en.md) | SAGE command-line tools (sage-crypto / sage-did CLI reference) | CURRENT |
+| [`docs/cli/cli-guide-ko.md`](cli/cli-guide-ko.md) | SAGE 명령줄 도구 (sage-crypto / sage-did CLI 가이드) | CURRENT |
 
 ## Smart contracts
 
@@ -160,13 +160,12 @@ Test guides and specification verification records.
 | [`docs/test/SPECIFICATION_VERIFICATION_MATRIX.md`](test/SPECIFICATION_VERIFICATION_MATRIX.md) | SAGE 명세서 검증 매트릭스 (Specification verification matrix (83 items) TOC) | MIXED |
 | [`docs/test/TESTING.md`](test/TESTING.md) | SAGE Testing Guide (Test environment and execution guide) | MIXED |
 | [`docs/test/TESTING_GUIDE.md`](test/TESTING_GUIDE.md) | SAGE Testing Guide (Running tests without skips (env setup)) | STALE |
-| [`docs/test/sage-cli-commands-copy-paste.md`](test/sage-cli-commands-copy-paste.md) | SAGE CLI 명령어 - 복사 붙여넣기 버전 (CLI copy-paste command set) | MIXED |
 | [`docs/test/sections/SECTION_1_RFC9421.md`](test/sections/SECTION_1_RFC9421.md) | SECTION_1_RFC9421 (RFC 9421 test items 1.x verification record) | CURRENT |
-| [`docs/test/sections/SECTION_2_CRYPTO.md`](test/sections/SECTION_2_CRYPTO.md) | 출력: -----BEGIN PRIVATE KEY----- ... (Key management test items 2.x record) | CURRENT |
-| [`docs/test/sections/SECTION_3_DID.md`](test/sections/SECTION_3_DID.md) | 사전 요구사항: Hardhat 로컬 노드 및 V4 컨트랙트 배포 필요 (DID test items 3.x verification record) | STALE |
+| [`docs/test/sections/SECTION_2_CRYPTO.md`](test/sections/SECTION_2_CRYPTO.md) | SECTION_2_CRYPTO (Key management test items 2.x record) | CURRENT |
+| [`docs/test/sections/SECTION_3_DID.md`](test/sections/SECTION_3_DID.md) | 방법 1: 통합 테스트 스크립트 사용 (권장) (DID test items 3.x verification record) | STALE |
 | [`docs/test/sections/SECTION_4_BLOCKCHAIN.md`](test/sections/SECTION_4_BLOCKCHAIN.md) | Hardhat 노드 시작 (Blockchain test items 4.x verification record) | CURRENT |
 | [`docs/test/sections/SECTION_5_MESSAGE.md`](test/sections/SECTION_5_MESSAGE.md) | Sequence 검증 (Message nonce/order/dedupe test items 5.x record) | CURRENT |
-| [`docs/test/sections/SECTION_6_CLI.md`](test/sections/SECTION_6_CLI.md) | 메시지 작성 (CLI test items 6.x verification record) | MIXED |
+| [`docs/test/sections/SECTION_6_CLI.md`](test/sections/SECTION_6_CLI.md) | SECTION_6_CLI (CLI test items 6.x verification record) | MIXED |
 | [`docs/test/sections/SECTION_7_SESSION.md`](test/sections/SECTION_7_SESSION.md) | SECTION_7_SESSION (Session test items 7.x verification record) | CURRENT |
 | [`docs/test/sections/SECTION_8_HPKE.md`](test/sections/SECTION_8_HPKE.md) | SECTION_8_HPKE (HPKE test items 8.x verification record) | CURRENT |
 | [`docs/test/sections/SECTION_9_HEALTH.md`](test/sections/SECTION_9_HEALTH.md) | 1. Hardhat 노드 시작 (별도 터미널) (Health-check test items 9.x record and overall run summary) | CURRENT |

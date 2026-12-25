@@ -15,9 +15,13 @@ go test -v github.com/sage-x-project/sage/pkg/agent/crypto/keys -run 'TestSecp25
 **CLI 검증**:
 
 ```bash
-./build/bin/sage-crypto generate --type secp256k1 --format jwk --output /tmp/test-secp256k1.jwk
-cat /tmp/test-secp256k1.jwk | jq '.'
+T="$(mktemp -d)"
+echo test-passphrase > "$T/pass"
+./build/bin/sage-crypto generate did:sage:ethereum:test --type secp256k1 \
+  --keys "$T/keys" --passphrase-file "$T/pass"
 ```
+
+공개키를 16진수 130자리(65바이트)로 출력한다. 개인키는 암호화된 키 저장소에만 있다.
 
 **예상 결과**:
 
@@ -80,9 +84,13 @@ go test -v github.com/sage-x-project/sage/pkg/agent/crypto/keys -run 'TestEd2551
 **CLI 검증**:
 
 ```bash
-./build/bin/sage-crypto generate --type ed25519 --format jwk --output /tmp/test-ed25519.jwk
-cat /tmp/test-ed25519.jwk | jq '.'
+T="$(mktemp -d)"
+echo test-passphrase > "$T/pass"
+./build/bin/sage-crypto generate did:sage:ethereum:test --type ed25519 \
+  --keys "$T/keys" --passphrase-file "$T/pass"
 ```
+
+공개키를 16진수 64자리(32바이트)로 출력한다. 개인키는 암호화된 키 저장소에만 있다.
 
 **예상 결과**:
 
@@ -140,14 +148,6 @@ cat /tmp/test-ed25519.jwk | jq '.'
 
 ```bash
 go test -v github.com/sage-x-project/sage/pkg/agent/crypto/keys -run 'Test.*PEM'
-```
-
-**CLI 검증**:
-
-```bash
-./build/bin/sage-crypto generate --type ed25519 --format pem --output /tmp/test.pem
-cat /tmp/test.pem
-# 출력: -----BEGIN PRIVATE KEY----- ...
 ```
 
 **예상 결과**:
@@ -222,25 +222,6 @@ cd adapters/keystore/file && go test -race ./...
 go test -v github.com/sage-x-project/sage/pkg/agent/crypto/keys -run 'TestSecp256k1KeyPair/SignAndVerify'
 ```
 
-**CLI 검증** ( 실제 동작 확인됨):
-
-```bash
-# 1. Secp256k1 키 생성
-./build/bin/sage-crypto generate --type secp256k1 --format jwk --output secp256k1.jwk
-
-# 2. 메시지 파일 생성
-echo "test message for secp256k1" > message.txt
-
-# 3. 서명 생성 (65 bytes: 64 bytes ECDSA + 1 byte recovery)
-./build/bin/sage-crypto sign --key secp256k1.jwk --message-file message.txt --output signature.bin
-
-# 4. 서명 검증 (주소 복구 포함)
-./build/bin/sage-crypto verify --key secp256k1.jwk --message-file message.txt --signature-file signature.bin
-# 출력: Signature verification PASSED
-#       Key Type: Secp256k1
-#       Key ID: [key_id]
-```
-
 **예상 결과**:
 
 ```
@@ -283,7 +264,6 @@ echo "test message for secp256k1" > message.txt
 - 서명 생성: `pkg/agent/crypto/keys/secp256k1.go` - `Sign()`
 - 서명 검증: `pkg/agent/crypto/keys/secp256k1.go` - `Verify()`
 - 주소 복구: `github.com/ethereum/go-ethereum/crypto` - `SigToPub()`
-- CLI: `cmd/sage-crypto/sign.go`, `cmd/sage-crypto/verify.go`
 
 ---
 
@@ -297,25 +277,6 @@ echo "test message for secp256k1" > message.txt
 
 ```bash
 go test -v github.com/sage-x-project/sage/pkg/agent/crypto/keys -run 'TestEd25519KeyPair/SignAndVerify'
-```
-
-**CLI 검증** ( 실제 동작 확인됨):
-
-```bash
-# 1. Ed25519 키 생성
-./build/bin/sage-crypto generate --type ed25519 --format jwk --output ed25519.jwk
-
-# 2. 메시지 파일 생성
-echo "test message" > message.txt
-
-# 3. 서명 생성 (64 bytes)
-./build/bin/sage-crypto sign --key ed25519.jwk --message-file message.txt --output signature.bin
-
-# 4. 서명 검증
-./build/bin/sage-crypto verify --key ed25519.jwk --message-file message.txt --signature-file signature.bin
-# 출력: Signature verification PASSED
-#       Key Type: Ed25519
-#       Key ID: [key_id]
 ```
 
 **예상 결과**:
@@ -358,7 +319,6 @@ echo "test message" > message.txt
 - 서명 생성: `pkg/agent/crypto/keys/ed25519.go` - `Sign()`
 - 서명 검증: `pkg/agent/crypto/keys/ed25519.go` - `Verify()`
 - Native: `crypto/ed25519` 표준 라이브러리 사용
-- CLI: `cmd/sage-crypto/sign.go`, `cmd/sage-crypto/verify.go`
 
 ---
 

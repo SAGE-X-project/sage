@@ -197,103 +197,34 @@ if result.Valid {
 
 ### 2. CLI 도구 사용
 
-#### 에이전트 등록
+`sage-did`는 Ethereum에 에이전트를 등록하고 등록한 내용을 바꿉니다. Solana는 지원하지 않습니다. 키는 `sage-crypto`의 암호화된 키 저장소에 있고, 네트워크와 레지스트리와 노드는 `~/.sage/network.json`에 적습니다.
 
 ```bash
-# Ethereum에 에이전트 등록
-./sage-did register \
-    --chain ethereum \
-    --name "나의 어시스턴트" \
-    --endpoint "https://api.myagent.com" \
-    --description "AI 코딩 어시스턴트" \
-    --capabilities '{"chat":true,"code":true}' \
-    --key agent-key.jwk \
-    --private-key "0x..." # 가스비용
+# 서명 키, kem 키, 비용을 내는 계정을 만든다
+sage-crypto generate did:sage:ethereum:my-agent
+sage-crypto generate did:sage:ethereum:my-agent --role kem
+sage-crypto generate did:sage:ethereum:my-agent --role account
 
-# 저장소의 키로 Solana에 등록
-./sage-did register \
-    --chain solana \
-    --name "Solana 에이전트" \
-    --endpoint "https://api.solana-agent.com" \
-    --storage-dir ./keys \
-    --key-id my-agent-key \
-    --rpc "https://api.devnet.solana.com" # 테스트용 devnet 사용
+# 계정으로 이더를 보낸 뒤 등록을 신청한다
+sage-did commit did:sage:ethereum:my-agent --name "My agent" \
+    --endpoint https://agent.example --capabilities capabilities.json
+# 1분 뒤부터 1시간 안에 등록한다
+sage-did register did:sage:ethereum:my-agent
+# 활성화 대기 시간(기본 1시간)이 지나면 활성화한다
+sage-did activate did:sage:ethereum:my-agent
+
+# 검증자가 받아들이는 내용을 JSON으로 본다
+sage-did resolve did:sage:ethereum:my-agent
+
+# 엔드포인트와 기능 목록을 함께 바꾼다
+sage-did update did:sage:ethereum:my-agent \
+    --endpoint https://moved.example --capabilities capabilities.json
+
+# 비활성화하면 검증자가 이 에이전트의 키를 믿지 않는다. activate로 되살린다
+sage-did deactivate did:sage:ethereum:my-agent
 ```
 
-#### DID 조회
-
-```bash
-# 에이전트 메타데이터 조회
-./sage-did resolve did:sage:ethereum:agent001
-
-# 메타데이터를 파일로 저장
-./sage-did resolve did:sage:solana:agent002 \
-    --output agent-metadata.json \
-    --format json
-
-# 커스텀 RPC 엔드포인트
-./sage-did resolve did:sage:ethereum:agent001 \
-    --rpc "https://eth-mainnet.g.alchemy.com/v2/your-key"
-```
-
-#### 소유자별 에이전트 목록 조회
-
-```bash
-# Ethereum 주소가 소유한 모든 에이전트 조회
-./sage-did list \
-    --chain ethereum \
-    --owner 0x742d35Cc6634C0532925a3b844Bc9e7595f2bd80
-
-# JSON 출력으로 Solana 에이전트 조회
-./sage-did list \
-    --chain solana \
-    --owner 9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM \
-    --format json \
-    --output my-agents.json
-```
-
-#### 에이전트 메타데이터 업데이트
-
-```bash
-# 에이전트 이름과 엔드포인트 업데이트
-./sage-did update did:sage:ethereum:agent001 \
-    --name "업데이트된 에이전트 이름" \
-    --endpoint "https://new-api.myagent.com" \
-    --key agent-key.jwk
-
-# 기능 업데이트
-./sage-did update did:sage:solana:agent002 \
-    --capabilities '{"chat":true,"code":true,"image":true}' \
-    --storage-dir ./keys \
-    --key-id my-agent-key
-```
-
-#### 에이전트 비활성화
-
-```bash
-# 에이전트 비활성화 (확인 필요)
-./sage-did deactivate did:sage:ethereum:agent001 \
-    --key agent-key.jwk
-
-# 확인 프롬프트 건너뛰기
-./sage-did deactivate did:sage:solana:agent002 \
-    --storage-dir ./keys \
-    --key-id my-agent-key \
-    --yes
-```
-
-#### 메타데이터 검증
-
-```bash
-# 로컬 메타데이터를 블록체인과 비교 검증
-./sage-did verify did:sage:ethereum:agent001 \
-    --metadata local-metadata.json
-
-# 커스텀 RPC로 검증
-./sage-did verify did:sage:solana:agent002 \
-    --metadata agent-data.json \
-    --rpc "https://api.mainnet-beta.solana.com"
-```
+레지스트리 주소에는 기본값이 없습니다. 이전에 배포한 레지스트리의 기록은 키 증명에 관한 SAGE 0.9.0-draft.1.1의 규칙을 만족하지 않으므로 `sage-did`가 받아들이지 않습니다. 네트워크 파일, 키를 교체하는 순서, 옛 명령 대신 쓸 명령은 [CLI 안내서](../cli/cli-guide-ko.md)에 있습니다.
 
 ## 블록체인 설정
 
@@ -330,71 +261,7 @@ did:sage:<chain>:<agent-id>
 
 ## 실제 사용 예제
 
-### 1. 전체 에이전트 생명주기
-
-```bash
-# 1. 블록체인에 맞는 키 생성
-./sage-crypto generate --type ed25519 --format storage \
-    --storage-dir ./keys --key-id solana-agent
-
-# 2. Solana에 에이전트 등록
-./sage-did register \
-    --chain solana \
-    --name "AI Assistant v1" \
-    --endpoint "https://assistant.example.com/api" \
-    --description "범용 AI 어시스턴트" \
-    --capabilities '{"chat":true,"code":true,"search":true}' \
-    --storage-dir ./keys \
-    --key-id solana-agent
-
-# 3. 등록 확인 및 조회
-./sage-did resolve did:sage:solana:agent_12345 --format json
-
-# 4. 마이그레이션 후 엔드포인트 업데이트
-./sage-did update did:sage:solana:agent_12345 \
-    --endpoint "https://new.assistant.example.com/api" \
-    --storage-dir ./keys \
-    --key-id solana-agent
-
-# 5. 주소가 소유한 모든 에이전트 조회
-./sage-did list --chain solana \
-    --owner YourSolanaAddress111111111111111111111111111
-
-# 6. 더 이상 필요없을 때 에이전트 비활성화
-./sage-did deactivate did:sage:solana:agent_12345 \
-    --storage-dir ./keys \
-    --key-id solana-agent \
-    --yes
-```
-
-### 2. 멀티체인 에이전트 관리
-
-```bash
-# 동일한 에이전트를 여러 체인에 등록
-# 먼저 Ethereum에 등록
-./sage-crypto generate --type secp256k1 --format storage \
-    --storage-dir ./keys --key-id eth-agent
-
-./sage-did register \
-    --chain ethereum \
-    --name "CrossChain AI" \
-    --endpoint "https://api.crosschain-ai.com" \
-    --storage-dir ./keys \
-    --key-id eth-agent
-
-# 그 다음 Solana에 등록
-./sage-crypto generate --type ed25519 --format storage \
-    --storage-dir ./keys --key-id sol-agent
-
-./sage-did register \
-    --chain solana \
-    --name "CrossChain AI" \
-    --endpoint "https://api.crosschain-ai.com" \
-    --storage-dir ./keys \
-    --key-id sol-agent
-```
-
-### 3. 프로그래밍 통합 예제
+### 프로그래밍 통합 예제
 
 ```go
 package main
@@ -457,43 +324,25 @@ func main() {
 
 ## 보안 고려사항
 
-1. **개인키 관리**: 개인키를 절대 노출하지 마세요. 환경 변수나 안전한 키 관리 시스템을 사용하세요.
+1. **개인키 관리**: 개인키를 절대 노출하지 마세요. 도구는 개인키를 암호화된 키 저장소(`adapters/keystore/file`)에 보관합니다.
 
 2. **트랜잭션 수수료**: Ethereum과 Solana 모두 트랜잭션 수수료를 위한 네이티브 토큰(ETH/SOL)이 필요합니다.
 
-3. **에이전트 비활성화**: 비활성화된 에이전트는 재활성화할 수 없습니다. 비활성화 전에 확실히 결정하세요.
+3. **에이전트 비활성화**: 검증자는 비활성화된 에이전트의 키를 믿지 않습니다. 소유자는 `sage-did activate`로 에이전트를 되살릴 수 있습니다.
 
-4. **메타데이터 업데이트**: 에이전트 소유자(키 보유자)만 에이전트를 업데이트하거나 비활성화할 수 있습니다.
+4. **메타데이터 업데이트**: 에이전트를 등록한 계정만 에이전트를 업데이트하거나 비활성화할 수 있습니다.
 
 ## 오류 처리
 
 ### 일반적인 오류
 
+`sage-did`의 오류는 [CLI 안내서](../cli/cli-guide-ko.md#문제-해결)에 있습니다.
+
 #### DID를 찾을 수 없음
 ```
-Error: DID not found in registry
+DID not found in registry
 ```
-지정된 DID가 블록체인에 존재하지 않습니다.
-
-#### 잘못된 키 타입
-```
-Error: Ethereum requires Secp256k1 keys, got Ed25519
-```
-각 블록체인에 맞는 키 타입을 사용하세요:
-- Ethereum: Secp256k1
-- Solana: Ed25519
-
-#### 잔액 부족
-```
-Error: insufficient funds for gas
-```
-트랜잭션 서명자가 충분한 ETH/SOL을 보유하고 있는지 확인하세요.
-
-#### 권한 거부
-```
-Error: only agent owner can update metadata
-```
-에이전트를 등록한 동일한 키를 사용하세요.
+DID가 레지스트리에 없으면 라이브러리가 `did.ErrDIDNotFound`를 반환합니다.
 
 ## 고급 기능
 
@@ -503,7 +352,7 @@ Error: only agent owner can update metadata
 
 1. 블록체인에 맞는 컨트랙트 배포
 2. 컨트랙트 주소로 DID 매니저 설정
-3. 커스텀 `--contract` 플래그와 함께 동일한 CLI 명령 사용
+3. `sage-did`의 네트워크 파일에 있는 `registry`에 컨트랙트 주소를 적기
 
 ### 오프체인 인덱싱
 

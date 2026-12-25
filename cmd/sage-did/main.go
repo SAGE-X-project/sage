@@ -16,40 +16,90 @@
 // You should have received a copy of the GNU Lesser General Public License
 // along with SAGE. If not, see <https://www.gnu.org/licenses/>.
 
+// Command sage-did registers SAGE agents in the registry of the chain
+// "ethereum", changes their entries and shows what a verifier accepts.
 package main
 
 import (
+	"context"
 	"fmt"
+	"io"
 	"os"
+	"os/signal"
 
 	"github.com/spf13/cobra"
 
-	"github.com/sage-x-project/sage/internal/app"
+	"github.com/sage-x-project/sage/internal/cli"
+	"github.com/sage-x-project/sage/pkg/version"
 )
 
-var rootCmd = &cobra.Command{
-	Use:   "sage-did",
-	Short: "SAGE DID CLI - Decentralized Identifier management",
-	Long: `SAGE DID CLI provides tools for managing Decentralized Identifiers (DIDs)
-and AI agent registration on blockchain for the SAGE project.
-
-This tool supports:
-- Agent registration on Ethereum and Solana
-- DID resolution and verification
-- Agent metadata management
-- Agent search and discovery
-- Multi-chain DID operations`,
-}
-
 func main() {
-	app.RegisterDefaults()
-	if err := rootCmd.Execute(); err != nil {
-		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
-		os.Exit(1)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	context.AfterFunc(ctx, stop) // a second Ctrl-C ends the program at once
+	if err := newCommand(os.Stdin, os.Stdout, os.Stderr).ExecuteContext(ctx); err != nil {
+		_, _ = fmt.Fprintln(os.Stderr, "Error:", err)
+		os.Exit(1) //nolint:gocritic // stop only ends the wait for a signal
 	}
 }
 
-func init() {
-	// Disable default completion command
-	rootCmd.CompletionOptions.DisableDefaultCmd = true
+// tool is what the commands share.
+type tool struct {
+	keys    cli.Keys
+	network string
+	in      io.Reader
+	out     io.Writer
+	errOut  io.Writer
+}
+
+func newCommand(in io.Reader, out, errOut io.Writer) *cobra.Command {
+	t := &tool{keys: cli.Keys{Prompt: errOut}, in: in, out: out, errOut: errOut}
+	root := &cobra.Command{
+		Use:   "sage-did",
+		Short: "Register SAGE agents and manage their registry entries",
+		Long: `Register SAGE agents and manage their registry entries (SAGE 0.9.0).
+
+The network is a JSON file, so that no RPC URL, which often holds an access
+key, is an argument that others can see:
+
+  {
+    "chainId": 11155111,
+    "registry": "0x...",
+    "endpoints": ["https://node-a.example/key", "https://node-b.example/key"]
+  }
+
+A result counts only if all nodes agree. For a single node that you run
+yourself, set "singleTrustedNode": true. Optional: "confirmations" (0 reads
+finalized blocks) and "maxBlockAge" (default "30m").
+
+Keys come from the encrypted store that sage-crypto manages.
+
+To register an agent:
+  sage-crypto generate DID                  its signing key
+  sage-crypto generate DID --role kem       the key that others encrypt to
+  sage-crypto generate DID --role account   pays, and owns the agent
+  sage-did commit DID --name ... --endpoint ...
+  sage-did register DID                     1 to 55 minutes later
+  sage-did activate DID                     after the activation delay`,
+		Version:       version.String(),
+		SilenceUsage:  true,
+		SilenceErrors: true,
+	}
+	root.CompletionOptions.DisableDefaultCmd = true
+	root.SetIn(in)
+	root.SetOut(out)
+	root.SetErr(errOut)
+	t.keys.AddFlags(root.PersistentFlags())
+	root.PersistentFlags().StringVar(&t.network, "network", "", "JSON file that names the network (default ~/.sage/network.json)")
+	root.AddCommand(t.resolve(), t.commit(), t.status(), t.register(), t.activate(), t.withdraw(),
+		t.update(), t.key(), t.card(), t.deactivate(), t.close())
+	return root
+}
+
+// group makes c a command that only has subcommands. Without this cobra prints
+// the help and reports success when the name of the subcommand is wrong.
+func group(c *cobra.Command) *cobra.Command {
+	c.Args = cobra.NoArgs
+	c.RunE = func(c *cobra.Command, _ []string) error { return c.Help() }
+	return c
 }

@@ -18,6 +18,8 @@ WORKDIR /app
 # Copy go mod files, also those of the modules that go.mod replaces with a folder
 COPY go.mod go.sum ./
 COPY core/go.mod core/go.sum ./core/
+COPY adapters/keystore/file/go.mod adapters/keystore/file/go.sum ./adapters/keystore/file/
+COPY adapters/registry/ethereum/go.mod adapters/registry/ethereum/go.sum ./adapters/registry/ethereum/
 
 # Download dependencies
 RUN go mod download

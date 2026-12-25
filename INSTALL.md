@@ -85,9 +85,8 @@ GOOS=linux GOARCH=amd64 go build -o build/bin/sage-crypto-linux ./cmd/sage-crypt
 ```bash
 # Include version information
 VERSION=$(git describe --tags --match 'v*' --always --dirty)
-BUILD_TIME=$(date -u '+%Y-%m-%d_%H:%M:%S')
 
-go build -ldflags="-X main.Version=$VERSION -X main.BuildTime=$BUILD_TIME" \
+go build -ldflags="-X github.com/sage-x-project/sage/pkg/version.Version=$VERSION" \
   -o build/bin/sage-crypto ./cmd/sage-crypto
 ```
 

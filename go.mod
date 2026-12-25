@@ -20,12 +20,17 @@ require (
 	github.com/prometheus/client_golang v1.25.0
 	github.com/sage-x-project/did-go v0.0.0-20261018163844-6cd2c9c6cbe8
 	github.com/sage-x-project/did-go/advanced/sage v0.0.0-20261018163844-6cd2c9c6cbe8
-	github.com/sage-x-project/sage/core v0.0.0-20261225054743-1b2dbf2287f7
+	github.com/sage-x-project/sage/adapters/keystore/file v0.0.0-20261225130922-3a72eea70d99
+	github.com/sage-x-project/sage/adapters/registry/ethereum v0.0.0-20261225130922-3a72eea70d99
+	github.com/sage-x-project/sage/adapters/websocket v0.0.0-20261225130922-3a72eea70d99
+	github.com/sage-x-project/sage/core v0.0.0-20261225130922-3a72eea70d99
 	github.com/spf13/cobra v1.10.2
+	github.com/spf13/pflag v1.0.10
 	github.com/stretchr/testify v1.12.1
 	go.yaml.in/yaml/v3 v3.0.6
 	golang.org/x/crypto v0.59.0
 	golang.org/x/sys v0.50.0
+	golang.org/x/term v0.48.0
 )
 
 require (
@@ -74,11 +79,7 @@ require (
 	github.com/prometheus/client_model v0.6.3 // indirect
 	github.com/prometheus/common v0.72.0 // indirect
 	github.com/prometheus/procfs v0.22.0 // indirect
-	github.com/sage-x-project/sage/adapters/keystore/file v0.0.0-00010101000000-000000000000
-	github.com/sage-x-project/sage/adapters/registry/ethereum v0.0.0-00010101000000-000000000000
-	github.com/sage-x-project/sage/adapters/websocket v0.0.0-00010101000000-000000000000
 	github.com/shirou/gopsutil v3.21.11+incompatible // indirect
-	github.com/spf13/pflag v1.0.10 // indirect
 	github.com/streamingfast/logging v0.0.0-20250918142248-ac5a1e292845 // indirect
 	github.com/stretchr/objx v0.5.3 // indirect
 	github.com/supranational/blst v0.3.16 // indirect
@@ -95,17 +96,16 @@ require (
 	go.uber.org/ratelimit v0.3.1 // indirect
 	go.uber.org/zap v1.27.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
-	golang.org/x/term v0.48.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
 	golang.org/x/time v0.14.0 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
 	gopkg.in/yaml.v2 v2.4.0 // indirect
 )
 
+replace github.com/sage-x-project/sage/core => ./core
+
 replace github.com/sage-x-project/sage/adapters/keystore/file => ./adapters/keystore/file
 
 replace github.com/sage-x-project/sage/adapters/registry/ethereum => ./adapters/registry/ethereum
-
-replace github.com/sage-x-project/sage/core => ./core
 
 replace github.com/sage-x-project/sage/adapters/websocket => ./adapters/websocket

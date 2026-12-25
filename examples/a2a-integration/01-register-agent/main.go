@@ -231,12 +231,8 @@ func main() {
 	fmt.Println("Ed25519 keys require approval by the registry contract owner.")
 	fmt.Println("Until approved, the Ed25519 key will be marked as 'unverified'.")
 	fmt.Println()
-	fmt.Println("To approve (as contract owner):")
-	fmt.Println("  ./build/bin/sage-did key approve <keyhash> \\")
-	fmt.Println("    --chain ethereum \\")
-	fmt.Println("    --contract-address", registryAddress, "\\")
-	fmt.Println("    --rpc-url", rpcURL, "\\")
-	fmt.Println("    --private-key $OWNER_PRIVATE_KEY")
+	fmt.Println("sage-did has no command for that. It works with the registry of")
+	fmt.Println("SAGE 0.9.0-draft.1.1, which checks the proof of a key itself.")
 	fmt.Println()
 
 	// Summary
@@ -247,7 +243,7 @@ func main() {
 	fmt.Println(" Success! Your multi-key agent is now registered on-chain.")
 	fmt.Println()
 	fmt.Println("Next steps:")
-	fmt.Println("  1. Approve the Ed25519 key (see command above)")
+	fmt.Println("  1. Ask the owner of the registry contract to approve the Ed25519 key")
 	fmt.Println("  2. Run example 02 to generate an A2A Agent Card")
 	fmt.Println("  3. Use the agent for secure communication")
 	fmt.Println()

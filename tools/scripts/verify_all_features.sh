@@ -542,70 +542,91 @@ run_test "Out-of-order 감지" \
 #==============================================================================
 print_header "[6/9] CLI 도구"
 
+# 임시 HOME 과 암호 파일을 쓴다. 실제 ~/.sage 는 건드리지 않고 네트워크에도 연결하지 않는다.
+CLI_HOME="$(mktemp -d)"
+trap 'rm -rf "${CLI_HOME:?}"' EXIT
+CLI_DID="did:sage:ethereum:cli-test"
+SAGE_CRYPTO="HOME='$CLI_HOME' ./build/bin/sage-crypto"
+SAGE_DID="HOME='$CLI_HOME' ./build/bin/sage-did"
+CLI_PASS="--passphrase-file '$CLI_HOME/passphrase'"
+(umask 077 && head -c 24 /dev/urandom | base64 > "$CLI_HOME/passphrase")
+
 ## 6.1 sage-crypto
 print_category "6.1 sage-crypto"
 TEST_NUM=1
 
-print_test $TEST_NUM 5 "키페어 생성 (Ed25519 JWK)"
-run_cli_test "Ed25519 JWK 생성" \
-    "./build/bin/sage-crypto generate --type ed25519 --format jwk --stdout-private" \
-    "private_key" \
-    "/tmp/sage-test-logs/cli_ed25519_jwk.json"
+print_test $TEST_NUM 7 "서명 키 생성 (Ed25519)"
+run_cli_test "Ed25519 서명 키 생성" \
+    "$SAGE_CRYPTO generate $CLI_DID $CLI_PASS" \
+    "^type  *ed25519" \
+    "/tmp/sage-test-logs/cli_generate_ed25519.log"
 TEST_NUM=$((TEST_NUM + 1))
 
-print_test $TEST_NUM 5 "키페어 생성 (Secp256k1 PEM)"
-run_cli_test "Secp256k1 PEM 생성" \
-    "./build/bin/sage-crypto generate --type secp256k1 --format pem --stdout-private" \
-    "BEGIN EC PRIVATE KEY" \
-    "/tmp/sage-test-logs/cli_secp256k1_pem.txt"
+print_test $TEST_NUM 7 "서명 키 생성 (Secp256k1)"
+run_cli_test "Secp256k1 서명 키 생성" \
+    "$SAGE_CRYPTO generate $CLI_DID --name backup --type secp256k1 $CLI_PASS" \
+    "^type  *secp256k1" \
+    "/tmp/sage-test-logs/cli_generate_secp256k1.log"
 TEST_NUM=$((TEST_NUM + 1))
 
-print_test $TEST_NUM 5 "키 저장소 저장"
-TOTAL_TESTS=$((TOTAL_TESTS + 1))
-if ./build/bin/sage-crypto generate --type ed25519 --format storage --storage-dir /tmp/sage-keys --key-id test-key > /tmp/sage-test-logs/cli_storage.log 2>&1; then
-    if [ -f "/tmp/sage-keys/test-key.key" ]; then
-        print_success "키 저장소 저장 성공"
-        PASSED_TESTS=$((PASSED_TESTS + 1))
-        rm -rf /tmp/sage-keys
-    else
-        print_error "키 파일 생성 실패"
-        FAILED_TESTS=$((FAILED_TESTS + 1))
-    fi
-else
-    print_error "키 저장소 저장 실패"
-    FAILED_TESTS=$((FAILED_TESTS + 1))
-fi
+print_test $TEST_NUM 7 "KEM 키 생성 (X25519)"
+run_cli_test "X25519 KEM 키 생성" \
+    "$SAGE_CRYPTO generate $CLI_DID --role kem $CLI_PASS" \
+    "^type  *x25519" \
+    "/tmp/sage-test-logs/cli_generate_kem.log"
 TEST_NUM=$((TEST_NUM + 1))
 
-print_test $TEST_NUM 5 "Help 명령 확인"
+# 개인키가 1 이면 주소는 잘 알려진 0x7E5F4552091A69125d5DfCb7b8C2659029395Bdf 이다.
+print_test $TEST_NUM 7 "계정 키 가져오기와 Ethereum 주소"
+run_cli_test "계정 키 가져오기와 Ethereum 주소" \
+    "printf '%064d' 1 | $SAGE_CRYPTO import $CLI_DID --role account --in - $CLI_PASS" \
+    "^address  *0x7E5F4552091A69125d5DfCb7b8C2659029395Bdf" \
+    "/tmp/sage-test-logs/cli_import_account.log"
+TEST_NUM=$((TEST_NUM + 1))
+
+print_test $TEST_NUM 7 "키 목록 (암호 없이)"
+run_cli_test "키 목록" \
+    "$SAGE_CRYPTO list" \
+    "$CLI_DID  *signing  *backup  *secp256k1" \
+    "/tmp/sage-test-logs/cli_list.log"
+TEST_NUM=$((TEST_NUM + 1))
+
+print_test $TEST_NUM 7 "틀린 암호 거부"
+run_cli_test "틀린 암호 거부" \
+    "echo wrong > '$CLI_HOME/wrong'; ! $SAGE_CRYPTO show $CLI_DID --passphrase-file '$CLI_HOME/wrong'" \
+    "wrong passphrase or changed entry" \
+    "/tmp/sage-test-logs/cli_wrong_passphrase.log"
+TEST_NUM=$((TEST_NUM + 1))
+
+print_test $TEST_NUM 7 "Help 명령 확인"
 run_cli_test "sage-crypto help" \
-    "./build/bin/sage-crypto --help" \
+    "$SAGE_CRYPTO --help" \
     "generate" \
     "/tmp/sage-test-logs/cli_crypto_help.log"
-TEST_NUM=$((TEST_NUM + 1))
-
-print_test $TEST_NUM 5 "Generate 명령 Help"
-run_cli_test "sage-crypto generate help" \
-    "./build/bin/sage-crypto generate --help" \
-    "Supported key types" \
-    "/tmp/sage-test-logs/cli_crypto_gen_help.log"
 
 ## 6.2 sage-did
 print_category "6.2 sage-did"
 TEST_NUM=1
 
-print_test $TEST_NUM 2 "Help 명령 확인"
+print_test $TEST_NUM 3 "Help 명령 확인"
 run_cli_test "sage-did help" \
-    "./build/bin/sage-did --help" \
+    "$SAGE_DID --help" \
     "register" \
     "/tmp/sage-test-logs/cli_did_help.log"
 TEST_NUM=$((TEST_NUM + 1))
 
-print_test $TEST_NUM 2 "Register 명령 Help"
-run_cli_test "sage-did register help" \
-    "./build/bin/sage-did register --help" \
-    "chain" \
-    "/tmp/sage-test-logs/cli_did_register_help.log"
+print_test $TEST_NUM 3 "Commit 명령 Help"
+run_cli_test "sage-did commit help" \
+    "$SAGE_DID commit --help" \
+    "endpoint" \
+    "/tmp/sage-test-logs/cli_did_commit_help.log"
+TEST_NUM=$((TEST_NUM + 1))
+
+print_test $TEST_NUM 3 "네트워크 파일이 없으면 거부"
+run_cli_test "네트워크 파일이 없으면 거부" \
+    "! $SAGE_DID resolve $CLI_DID" \
+    "network.json: no such file or directory" \
+    "/tmp/sage-test-logs/cli_did_no_network.log"
 
 ## 6.3 sage-verify
 print_category "6.3 sage-verify"

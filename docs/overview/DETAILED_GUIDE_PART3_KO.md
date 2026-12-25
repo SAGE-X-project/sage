@@ -896,114 +896,15 @@ defer sub.Unsubscribe()
 
 **CLI 명령어**:
 
-```go
-// cmd/sage-did/register.go
+지금의 `sage-did`는 등록을 세 트랜잭션으로 나누고, 이 문서의 `did.Manager`를 쓰지 않습니다. 순서와 준비할 것은 [CLI 안내서](../cli/cli-guide-ko.md#에이전트-등록하기)에 있습니다.
 
-var registerCmd = &cobra.Command{
-    Use:   "register",
-    Short: "Register a new AI agent DID",
-    RunE:  runRegister,
-}
-
-func init() {
-    registerCmd.Flags().String("chain", "ethereum", "Blockchain network")
-    registerCmd.Flags().String("key", "", "Path to Secp256k1 private key")
-    registerCmd.Flags().String("ed-key", "", "Path to Ed25519 public key")
-    registerCmd.Flags().String("name", "", "Agent name")
-    registerCmd.Flags().String("endpoint", "", "Agent API endpoint")
-    registerCmd.Flags().StringSlice("capabilities", nil, "Agent capabilities")
-    registerCmd.MarkFlagRequired("key")
-    registerCmd.MarkFlagRequired("ed-key")
-    registerCmd.MarkFlagRequired("name")
-}
-
-func runRegister(cmd *cobra.Command, args []string) error {
-    // 1. 플래그 파싱
-    chain, _ := cmd.Flags().GetString("chain")
-    keyPath, _ := cmd.Flags().GetString("key")
-    edKeyPath, _ := cmd.Flags().GetString("ed-key")
-    name, _ := cmd.Flags().GetString("name")
-    endpoint, _ := cmd.Flags().GetString("endpoint")
-    caps, _ := cmd.Flags().GetStringSlice("capabilities")
-
-    // 2. 키 로드
-    secp256k1Key, err := loadSecp256k1Key(keyPath)
-    if err != nil {
-        return fmt.Errorf("failed to load Secp256k1 key: %w", err)
-    }
-
-    ed25519PubKey, err := loadEd25519PublicKey(edKeyPath)
-    if err != nil {
-        return fmt.Errorf("failed to load Ed25519 key: %w", err)
-    }
-
-    // 3. DID 생성
-    addr := crypto.PubkeyToAddress(secp256k1Key.PublicKey)
-    did := fmt.Sprintf("did:sage:%s:%s", chain, addr.Hex())
-
-    fmt.Printf("Registering DID: %s\n", did)
-
-    // 4. DID Manager 초기화
-    manager := did.NewManager()
-    err = manager.Configure(did.Chain(chain), &did.RegistryConfig{
-        RPCEndpoint:     getEnv("ETHEREUM_RPC_URL"),
-        ContractAddress: getEnv("SAGE_REGISTRY_ADDRESS"),
-        ChainID:         getChainID(chain),
-    })
-    if err != nil {
-        return err
-    }
-
-    // Ethereum 클라이언트 설정
-    ethClient, err := ethereum.NewEthereumClient(
-        getEnv("ETHEREUM_RPC_URL"),
-        getEnv("SAGE_REGISTRY_ADDRESS"),
-        secp256k1KeyToHex(secp256k1Key),
-    )
-    if err != nil {
-        return err
-    }
-    manager.SetClient(did.ChainEthereum, ethClient)
-
-    // 5. 소유권 증명 서명 생성
-    signature, err := generateOwnershipSignature(
-        secp256k1Key,
-        ed25519PubKey,
-        ethClient,
-    )
-    if err != nil {
-        return fmt.Errorf("failed to generate signature: %w", err)
-    }
-
-    // 6. 등록 요청
-    req := &did.RegistrationRequest{
-        DID:          did.AgentDID(did),
-        Name:         name,
-        Description:  "",
-        Endpoint:     endpoint,
-        PublicKey:    ed25519PubKey,
-        Capabilities: caps,
-        Signature:    signature,
-    }
-
-    fmt.Println("Sending registration transaction...")
-    result, err := manager.RegisterAgent(context.Background(), did.ChainEthereum, req)
-    if err != nil {
-        return fmt.Errorf("registration failed: %w", err)
-    }
-
-    // 7. 결과 출력
-    fmt.Printf("\nYes Registration successful!\n")
-    fmt.Printf("   Transaction: %s\n", result.TxHash)
-    fmt.Printf("   Agent ID: %s\n", result.AgentID)
-    fmt.Printf("   Block: %d\n", result.BlockNumber)
-    fmt.Printf("\n")
-    fmt.Printf("View on Etherscan:\n")
-    fmt.Printf("   https://etherscan.io/tx/%s\n", result.TxHash)
-
-    return nil
-}
+```bash
+sage-did commit did:sage:ethereum:my-agent --name "My agent" --endpoint https://agent.example
+sage-did register did:sage:ethereum:my-agent   # 1분 뒤부터 1시간 안에
+sage-did activate did:sage:ethereum:my-agent   # 활성화 대기 시간이 지난 뒤
 ```
+
+아래 코드는 V2 시대의 라이브러리를 설명합니다.
 
 **소유권 증명 서명**:
 
@@ -1670,56 +1571,12 @@ No publicKey: 키 변경 불가 (새로 등록 필요)
 No createdAt: 생성 시간 불변
 ```
 
-**업데이트 코드**:
+**CLI 명령어**:
 
-```go
-// cmd/sage-did/update.go
+지금의 레지스트리에서는 엔드포인트와 기능 목록만 바꿀 수 있고, 두 값은 함께 바뀝니다. 키는 `sage-did key` 명령으로 교체합니다.
 
-func runUpdate(cmd *cobra.Command, args []string) error {
-    did := args[0]
-
-    // 변경할 필드들
-    updates := make(map[string]interface{})
-
-    if cmd.Flags().Changed("name") {
-        name, _ := cmd.Flags().GetString("name")
-        updates["name"] = name
-    }
-
-    if cmd.Flags().Changed("endpoint") {
-        endpoint, _ := cmd.Flags().GetString("endpoint")
-        updates["endpoint"] = endpoint
-    }
-
-    if cmd.Flags().Changed("capabilities") {
-        caps, _ := cmd.Flags().GetStringSlice("capabilities")
-        updates["capabilities"] = caps
-    }
-
-    // 개인키 로드 (소유자 증명)
-    keyPath, _ := cmd.Flags().GetString("key")
-    keyPair, err := loadKey(keyPath)
-    if err != nil {
-        return err
-    }
-
-    // DID Manager 초기화
-    manager := initManager()
-
-    // 업데이트 실행
-    err = manager.UpdateAgent(
-        context.Background(),
-        did.AgentDID(did),
-        updates,
-        keyPair,
-    )
-    if err != nil {
-        return fmt.Errorf("update failed: %w", err)
-    }
-
-    fmt.Printf("Yes Agent updated successfully\n")
-    return nil
-}
+```bash
+sage-did update did:sage:ethereum:my-agent --endpoint https://moved.example --capabilities capabilities.json
 ```
 
 **스마트 컨트랙트 업데이트**:
@@ -1775,50 +1632,11 @@ function updateAgent(
 - 프라이버시: 민감 정보는 오프체인 저장 권장
 ```
 
-**비활성화 코드**:
+**CLI 명령어**:
 
-```go
-// cmd/sage-did/deactivate.go
-
-func runDeactivate(cmd *cobra.Command, args []string) error {
-    did := args[0]
-
-    // 소유자 확인
-    keyPath, _ := cmd.Flags().GetString("key")
-    keyPair, err := loadKey(keyPath)
-    if err != nil {
-        return err
-    }
-
-    // 확인 메시지
-    fmt.Printf("Warning  Warning: This will deactivate the agent:\n")
-    fmt.Printf("   DID: %s\n", did)
-    fmt.Printf("   This action can be reverted later.\n")
-    fmt.Printf("\nContinue? (yes/no): ")
-
-    var confirm string
-    fmt.Scanln(&confirm)
-    if confirm != "yes" {
-        fmt.Println("Cancelled.")
-        return nil
-    }
-
-    // DID Manager
-    manager := initManager()
-
-    // 비활성화
-    err = manager.DeactivateAgent(
-        context.Background(),
-        did.AgentDID(did),
-        keyPair,
-    )
-    if err != nil {
-        return fmt.Errorf("deactivation failed: %w", err)
-    }
-
-    fmt.Printf("Yes Agent deactivated\n")
-    return nil
-}
+```bash
+sage-did deactivate did:sage:ethereum:my-agent
+sage-did activate did:sage:ethereum:my-agent     # 에이전트를 되살린다
 ```
 
 **스마트 컨트랙트**:

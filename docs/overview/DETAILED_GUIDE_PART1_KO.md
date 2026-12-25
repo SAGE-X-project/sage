@@ -485,68 +485,83 @@ did:sage:ethereum:0x1234567890abcdef...
 
 ```bash
 # 명령어 실행
-./sage-crypto generate -t ed25519 -o agent-key.pem
+./sage-crypto generate did:sage:ethereum:my-agent                 # 서명 키
+./sage-crypto generate did:sage:ethereum:my-agent --role kem      # 암호화 키
+./sage-crypto generate did:sage:ethereum:my-agent --role account  # 비용을 내는 계정
+```
 
+```
 내부 동작:
 1. 랜덤한 256비트 숫자 생성 (개인키)
 2. 수학 공식으로 공개키 계산
-3. 파일로 안전하게 저장
+3. 암호를 물어 개인키를 암호화하고 ~/.sage/keys에 저장
 
 결과:
-- agent-key.pem (개인키 - 절대 공유하면 안됨!)
-- agent-key.pub (공개키 - 공개해도 됨)
+- 공개키를 화면에 출력 (공개해도 됨)
+- 개인키는 암호화된 파일에만 있음 (출력하거나 내보내는 명령이 없음)
 ```
 
 2. **스마트 컨트랙트에 등록**:
 
 ```bash
-./sage-did register \
-  --chain ethereum \
-  --key agent-key.pem \
+# 네트워크와 레지스트리 주소는 ~/.sage/network.json에 있다
+./sage-did commit did:sage:ethereum:my-agent \
   --name "My AI Agent" \
   --endpoint "https://my-agent.com/api" \
-  --capabilities "chat,code,analysis"
+  --capabilities capabilities.json
 
+# 1분 뒤부터 1시간 안에
+./sage-did register did:sage:ethereum:my-agent
+
+# 활성화 대기 시간(기본 1시간)이 지난 뒤
+./sage-did activate did:sage:ethereum:my-agent
+```
+
+```
 내부 동작:
-1. 공개키 읽기
-2. 소유권 증명을 위한 서명 생성
-3. Ethereum 트랜잭션 생성:
-   - 함수: registerAgent()
-   - 파라미터: name, endpoint, publicKey, signature
-4. 트랜잭션 전송 (가스비 지불)
-5. 블록체인에 영구 기록
+1. 저장소에서 키를 열고, 키를 갖고 있다는 증명 서명을 생성
+2. commit: 스테이크와 함께 등록 내용의 해시만 보냄 (남이 DID를 가로채지 못함)
+3. register: 등록 내용을 공개함
+4. activate: 에이전트를 활성화함
+5. 트랜잭션마다 가스비를 내고, 블록체인에 영구 기록됨
 
 결과:
-- DID 생성: did:sage:ethereum:0x...
 - 누구나 조회 가능한 공개 정보:
+  * DID: did:sage:ethereum:my-agent
   * 이름: "My AI Agent"
   * 엔드포인트: "https://my-agent.com/api"
-  * 공개키: 0x1234...
-  * 기능: ["chat", "code", "analysis"]
+  * 공개키와 그 증명
+  * 기능: capabilities.json의 내용
 ```
 
 3. **DID 조회 및 검증**:
 
 ```bash
-./sage-did resolve did:sage:ethereum:0x...
+./sage-did resolve did:sage:ethereum:my-agent
+```
 
+```
 내부 동작:
-1. Ethereum 노드에 연결
-2. 스마트 컨트랙트 읽기 (getAgent 함수 호출)
-3. 블록체인에서 데이터 가져오기
-4. JSON 형식으로 파싱
+1. 네트워크 파일에 있는 Ethereum 노드에 모두 연결
+2. 확정된 블록에서 스마트 컨트랙트 읽기
+3. 노드의 답이 모두 같은지 확인
+4. 검증자처럼 키의 증명을 검사하고 결과를 JSON으로 출력
 
-반환 데이터:
+출력 (일부):
 {
-  "did": "did:sage:ethereum:0x...",
+  "did": "did:sage:ethereum:my-agent",
+  "accepted": true,
+  "signingKey": "1234...",
+  "active": true,
+  "owner": "0xOwnerAddress...",
   "name": "My AI Agent",
   "endpoint": "https://my-agent.com/api",
-  "publicKey": "0x1234...",
-  "capabilities": ["chat", "code", "analysis"],
-  "active": true,
-  "owner": "0xOwnerAddress..."
+  "capabilities": {"skills": ["chat", "code", "analysis"]},
+  "keys": [{"type": "ed25519", "key": "1234..."}]
 }
 ```
+
+전체 순서와 문제 해결은 [CLI 안내서](../cli/cli-guide-ko.md)에 있습니다.
 
 #### 해결책 2: 완벽한 Forward Secrecy
 
@@ -1137,16 +1152,13 @@ sage/
 ├── cmd/                      # 실행 가능한 CLI 도구들
 │   ├── sage-crypto/         # 암호화 키 관리 CLI
 │   │   ├── main.go          # 진입점
-│   │   ├── generate.go      # 키 생성 명령어
-│   │   ├── sign.go          # 서명 명령어
-│   │   ├── verify.go        # 검증 명령어
-│   │   └── ...
+│   │   └── keys.go          # 키 생성, 가져오기, 조회, 삭제 명령어
 │   │
 │   ├── sage-did/            # DID 관리 CLI
 │   │   ├── main.go          # 진입점
-│   │   ├── register.go      # DID 등록
+│   │   ├── register.go      # DID 등록, 업데이트, 비활성화
+│   │   ├── key.go           # 키 추가와 폐기
 │   │   ├── resolve.go       # DID 조회
-│   │   ├── update.go        # DID 업데이트
 │   │   └── ...
 │   │
 │   └── sage-verify/         # 메시지 검증 CLI

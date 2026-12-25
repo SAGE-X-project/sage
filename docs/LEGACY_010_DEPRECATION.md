@@ -24,10 +24,10 @@ deprecated code leaves no earlier than `v1.8.0`.
 - **Exported helpers call legacy APIs on purpose.** `pkg/vectors` (imported
   by sage-inspector) generates and checks the published sage-spec
   `1.0.0-draft.1` vector suites, whose outputs are defined by the legacy DID,
-  HPKE and session APIs. `cmd/sage-did` operates the legacy on-chain registry
-  through `did.Manager` (class C) and reads the chain from legacy DIDs with
-  `did.ParseDID`. Moving either to 0.10.0 APIs would change published vector
-  outputs or break the CLI, so both stay legacy callers.
+  HPKE and session APIs. Moving it to 0.10.0 APIs would change published
+  vector outputs, so it stays a legacy caller. `cmd/sage-did` was one too before
+  SAGE 0.9.0-draft.1.1 (W-043); it now uses `core/did` and `adapters/registry/ethereum`, and no
+  API of this document.
 - **External consumers exist** (pins vary): sage-adk
   `core/guardbinding/load.go` calls `jcs.Canonicalize`; sage-gateway and
   sage-adk use `core/rfc9421`, `did.Manager` and the multi-chain resolver;
@@ -62,7 +62,7 @@ deprecated code leaves no earlier than `v1.8.0`.
 |---|---|---|
 | `core/rfc9421` general signer/verifier, `HTTPVerifier`, `Canonicalizer`, parsers | sage-gateway (prod), sage-inspector (prod), sage-adk `adapters/sage` (prod) | 0.10.0 only provides session-bound HTTP (`hpke/http010`); no general RFC 9421 replacement |
 | `did.Manager`, `did.Resolver`, multi-chain resolver, `ethereum.AgentCardClient` | sage-gateway, sage-adk (prod) | `registry010.Gate` needs a trusted Source; it is not a network resolver |
-| `did` key proof-of-possession (`SAGE-PoP`) | `pkg/vectors`, `cmd/sage-did`, sage-inspector harness | `registry010.PoPChallenge010` builds challenge bytes only |
+| `did` key proof-of-possession (`SAGE-PoP`) | `pkg/vectors`, sage-inspector harness | `registry010.PoPChallenge010` builds challenge bytes only |
 | A2A card proof (`did/a2a_proof.go`) | sage-inspector (prod) | No 0.10.0 card verifier; depends on `ParseDID` and `jcs.Marshal` |
 
 Class C items must not be marked until a replacement exists or the owners decide
@@ -76,8 +76,8 @@ to retire the feature. Until then their documentation states that they are not
    - Done: 0.10.0 packages call `pkg/agent/internal/rfc8785` instead of
      `crypto/jcs`; output is unchanged because both run the same code.
    - Reviewed: no remaining internal caller should move. `pkg/vectors`
-     (1.0.0-draft.1 suites), `cmd/sage-did` (legacy registry CLI), the legacy
-     `hpke` client and server, the A2A card proof and the tests of the legacy
+     (1.0.0-draft.1 suites), `cmd/sage-did` (the legacy registry CLI at that
+     time, replaced since), the legacy `hpke` client and server, the A2A card proof and the tests of the legacy
      APIs themselves are intended legacy callers. P2 gives each a scoped
      `//nolint:staticcheck` with that reason.
    - Done: the `handshake` package comment named `CompletionEndpoint010`; the
