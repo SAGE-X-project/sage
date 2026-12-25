@@ -757,6 +757,8 @@ Agent A가 Agent B의 공개키와 엔드포인트를 알게 됨
 
 ### 2.4 Phase 4: 핸드셰이크 (Handshake)
 
+> **Removed.** 이 절의 예제가 쓰는 4단계 `handshake` 패키지는 삭제되었습니다. 새 코드는 `pkg/agent/hpke`를 사용하세요.
+
 이제 Agent A와 B가 서로를 알게 되었으니 안전한 통신 채널을 만듭니다.
 
 #### Step 4-1: Invitation (초대)

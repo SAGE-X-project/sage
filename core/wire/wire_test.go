@@ -250,6 +250,32 @@ func resign(t testing.TB, k crypto.Signer, env map[string]any) []byte {
 	return marshal(t, env)
 }
 
+// TestVerifiedMessageParsed: a check of unverified messages sees the same
+// envelope after the verification as before it.
+func TestVerifiedMessageParsed(t *testing.T) {
+	k := edKey(t, 1)
+	m := message(t)
+	m.Metadata = map[string]string{"cookie": "c1"}
+	data := sign(t, k, aliceDID, m, Params{Created: t0(), Nonce: nonce1}).Bytes()
+	before, err := Parse(data, core.DefaultLimits())
+	if err != nil {
+		t.Fatal(err)
+	}
+	verified, err := bob(t, record(t, k, aliceDID, true)).v.VerifyMessage(ctx, data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	after := verified.Parsed()
+	cookie, ok := after.Metadata("cookie")
+	if after.ID() != before.ID() || after.ContextID() != before.ContextID() || after.TaskID() != before.TaskID() ||
+		after.DID().AsSent() != before.DID().AsSent() || cookie != "c1" || !ok || after.ID() == "" {
+		t.Fatal(after.ID(), after.ContextID(), after.TaskID(), after.DID(), cookie)
+	}
+	if none := (VerifiedMessage{}).Parsed(); none.ID() != "" || !none.DID().IsZero() {
+		t.Fatal("the zero message has content")
+	}
+}
+
 // refused requires that data is rejected with want, that the error says
 // nothing, and that the tracer got exactly one event with the reason.
 func refused(t *testing.T, f fixture, data []byte, want obs.Reason) {

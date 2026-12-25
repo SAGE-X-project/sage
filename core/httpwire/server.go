@@ -39,8 +39,13 @@ type ServerOptions struct {
 	// such as "https://agent-b.example", without a path. Behind a proxy it
 	// is the address of the proxy. A request that was signed for another
 	// address is refused (03 §2, E03-22), so with a wrong Origin every request
-	// is, with the reason "signature".
+	// is, with the reason "signature". It begins with "https://", except for a
+	// loopback address with PlaintextLoopback.
 	Origin string
+	// Plaintext says which requests without TLS are taken: none, unless the
+	// host decides otherwise. The others are refused like any message that
+	// fails, with the reason "plaintext".
+	Plaintext Plaintext
 	// Handler is the application. Like Precheck, it is called by several
 	// goroutines at the same time.
 	Handler wire.Handler
@@ -75,6 +80,7 @@ type Server struct {
 	agent     *agent
 	responder *wire.Responder
 	target    string
+	plaintext Plaintext
 	precheck  func(context.Context, wire.Parsed) error
 }
 
@@ -88,11 +94,14 @@ func NewServer(c Config, o ServerOptions) (*Server, error) {
 	if err != nil {
 		return nil, errors.Join(ErrConfig, err)
 	}
+	if !o.Plaintext.allows(o.Origin) {
+		return nil, ErrConfig
+	}
 	r, err := wire.NewResponder(a.messages, a.envelopes, o.Handler)
 	if err != nil {
 		return nil, errors.Join(ErrConfig, err)
 	}
-	return &Server{agent: a, responder: r, target: target, precheck: o.Precheck}, nil
+	return &Server{agent: a, responder: r, target: target, plaintext: o.Plaintext, precheck: o.Precheck}, nil
 }
 
 // messagesAt returns the target URI of the endpoint at origin.
@@ -132,8 +141,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		err = s.write(ctx, w, answer.Bytes(), req)
 	}
 	if err != nil {
-		s.agent.settings.Trace(ctx, obs.Event{Outcome: obs.OutcomeDiagnostic, Stage: obs.StageDeliver, MessageID: obs.Unverified(parsed.ID()),
-			Detail: obs.Known("the response cannot be signed; the connection is closed without an answer")})
+		s.agent.unanswered(ctx, obs.Unverified(parsed.ID()))
 		panic(http.ErrAbortHandler)
 	}
 }
@@ -144,6 +152,9 @@ func (s *Server) read(r *http.Request) (httpsig.Request, wire.Parsed, error) {
 	var none wire.Parsed
 	lim := s.agent.settings.Limits()
 	req := httpsig.Request{Method: r.Method, Target: s.target, Header: r.Header}
+	if err := s.plaintext.Check(r); err != nil {
+		return req, none, err
+	}
 	if r.Method != http.MethodPost || r.RequestURI != Path {
 		return req, none, reject(obs.ReasonMalformed, "the request is not POST /messages")
 	}
@@ -158,10 +169,7 @@ func (s *Server) read(r *http.Request) (httpsig.Request, wire.Parsed, error) {
 	if !slices.ContainsFunc(sig.Components(), func(c httpsig.Component) bool { return c.Name() == "x-sage-did" }) {
 		return req, none, reject(obs.ReasonCoverage, "the signature does not cover x-sage-did")
 	}
-	if req.Body, err = readAll(r.Body, r.ContentLength, lim.MaxBodyBytes); err != nil {
-		if !errors.Is(err, core.ErrAuthentication) {
-			err = reject(obs.ReasonMalformed, "the body could not be read")
-		}
+	if req.Body, err = readBody(r, lim.MaxBodyBytes); err != nil {
 		return req, none, err
 	}
 	p, err := wire.Parse(req.Body, lim)
@@ -186,6 +194,32 @@ func refusal(err error) error {
 		return r
 	}
 	return reject(obs.ReasonCookie, "the precheck refused the message")
+}
+
+// unanswered reports that a request was handled and gets no answer. The signer
+// also fails when the peer has gone and the context has ended.
+func (a *agent) unanswered(ctx context.Context, id obs.Detail) {
+	detail := "the response cannot be signed; the connection is closed without an answer"
+	if ctx.Err() != nil {
+		detail = "the request ended before its response was signed"
+	}
+	a.settings.Trace(ctx, obs.Event{Outcome: obs.OutcomeDiagnostic, Stage: obs.StageDeliver, MessageID: id, Detail: obs.Known(detail)})
+}
+
+// readBody returns the body of r.
+func readBody(r *http.Request, limit int64) ([]byte, error) {
+	if r.Body == nil {
+		return nil, nil
+	}
+	data, err := readAll(r.Body, r.ContentLength, limit)
+	var host *http.MaxBytesError // the limit of the host, if it has a lower one
+	switch {
+	case errors.As(err, &host):
+		return nil, reject(obs.ReasonTooLarge, "the body exceeds the limit of the host")
+	case err != nil && !errors.Is(err, core.ErrAuthentication):
+		return nil, reject(obs.ReasonMalformed, "the body could not be read")
+	}
+	return data, err
 }
 
 // readAll reads a body of at most limit bytes. size is its announced length,

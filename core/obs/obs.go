@@ -92,7 +92,8 @@ type Reason uint8
 const (
 	ReasonUnknown Reason = iota
 
-	ReasonTooLarge // S0: an input exceeds its size limit
+	ReasonTooLarge  // S0: an input exceeds its size limit
+	ReasonPlaintext // S0: a request came without TLS
 
 	ReasonMalformed     // S1: syntax, encoding or JSON strictness
 	ReasonNonCanonical  // S1: a value not in its one accepted form
@@ -100,7 +101,7 @@ const (
 	ReasonUnknownMember // S1: a member or parameter outside the fixed set
 
 	ReasonIdentifier     // S2: DID, key id, nonce or ctxID syntax or limit
-	ReasonParameters     // S2: signature parameters
+	ReasonParameters     // S2: a signature parameter, or a member without the value that its protocol step requires
 	ReasonCoverage       // S2: covered components
 	ReasonAlgorithm      // S2: algorithm not allowed or not matching the key
 	ReasonCookie         // S2: denial-of-service cookie
@@ -147,7 +148,7 @@ func Reasons() []Reason {
 // value outside the defined set.
 func StageOf(r Reason) Stage {
 	switch r {
-	case ReasonTooLarge:
+	case ReasonTooLarge, ReasonPlaintext:
 		return StageRead
 	case ReasonMalformed, ReasonNonCanonical, ReasonDuplicate, ReasonUnknownMember:
 		return StageParse
@@ -180,6 +181,8 @@ func (r Reason) String() string {
 	switch r {
 	case ReasonTooLarge:
 		return "too_large"
+	case ReasonPlaintext:
+		return "plaintext"
 	case ReasonMalformed:
 		return "malformed"
 	case ReasonNonCanonical:

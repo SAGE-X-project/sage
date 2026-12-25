@@ -195,7 +195,7 @@ func NewLocal(seed secret.Bytes, label string, cfg Config) (*Session, error) {
 }
 
 func newSession(seed secret.Bytes, label string, out, in direction, cfg Config) (*Session, error) {
-	if err := cfg.validate(); err != nil {
+	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
 	// The clock is read before any key exists, so a failure leaves none.
@@ -470,9 +470,9 @@ func (w *replayWindow) shift(n uint64) {
 		if j >= len(out) {
 			continue
 		}
-		out[j] |= w.seen[i] << bits
+		out[j] |= w.seen[i] << bits // #nosec G602 -- 0 <= j < len(out), see above
 		if bits != 0 && j+1 < len(out) {
-			out[j+1] |= w.seen[i] >> (64 - bits)
+			out[j+1] |= w.seen[i] >> (64 - bits) // #nosec G602 -- j+1 < len(out)
 		}
 	}
 	w.seen = out

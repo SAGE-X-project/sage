@@ -18,7 +18,7 @@ SAGE uses GitHub Actions for automated testing, security scanning, Docker builds
 
 #### Go Tests
 - Runs on Ubuntu latest
-- Matrix testing with Go 1.24
+- `core` and draft.1 tests on Go 1.26 and Go 1.27
 - Steps:
   - Install dependencies
   - Run unit tests

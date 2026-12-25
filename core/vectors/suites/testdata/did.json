@@ -288,7 +288,7 @@
     {
       "name": "select-secp256k1-first",
       "mode": "deterministic",
-      "description": "E06-11: an Ed25519 key listed before a secp256k1 key, both with valid proofs: the secp256k1 key is the signing key (did.Evaluate, observed at the evaluation time).",
+      "description": "E06-11: an Ed25519 key listed before a secp256k1 key, both with valid proofs: the secp256k1 key is the signing key (observed at the evaluation time).",
       "input": {
         "record": {
           "did": "did:sage:ethereum:0x1111111111111111111111111111111111111111",
@@ -317,7 +317,7 @@
     {
       "name": "select-skips-bad-pop",
       "mode": "deterministic",
-      "description": "E06-11: the first secp256k1 entry carries the deployed registry's EIP-191 registration signature by the same key (no §4 proof; its v is given as 0 or 1, so only the proof check rejects it), the second a valid proof: the second is the signing key (did.Evaluate, observed at the evaluation time).",
+      "description": "E06-11: the first secp256k1 entry carries the deployed registry's EIP-191 registration signature by the same key (no §4 proof; its v is given as 0 or 1, so only the proof check rejects it), the second a valid proof: the second is the signing key (observed at the evaluation time).",
       "input": {
         "record": {
           "did": "did:sage:ethereum:0x1111111111111111111111111111111111111111",
@@ -346,7 +346,7 @@
     {
       "name": "select-ignores-flag",
       "mode": "deterministic",
-      "description": "E06-11: an entry with verified = true and no valid proof (the registry's EIP-191 value with v 27 or 28, as stored) is not eligible; a later entry with a valid proof and verified = false is the signing key (did.Evaluate, observed at the evaluation time).",
+      "description": "E06-11: an entry with verified = true and no valid proof (the registry's EIP-191 value with v 27 or 28, as stored) is not eligible; a later entry with a valid proof and verified = false is the signing key (observed at the evaluation time).",
       "input": {
         "record": {
           "did": "did:sage:ethereum:0x1111111111111111111111111111111111111111",
@@ -375,7 +375,7 @@
     {
       "name": "pop-wrong-did",
       "mode": "reject",
-      "description": "E06-10: the proof is the §4 signature over SHA-256(challenge) for the record's did and key_data as stored; a proof made for another DID (did.Evaluate, observed at the evaluation time).",
+      "description": "E06-10: the proof is the §4 signature over SHA-256(challenge) for the record's did and key_data as stored; a proof made for another DID (observed at the evaluation time).",
       "input": {
         "record": {
           "did": "did:sage:ethereum:0x1111111111111111111111111111111111111111",
@@ -398,7 +398,7 @@
     {
       "name": "pop-wrong-key",
       "mode": "reject",
-      "description": "E06-10: the proof is the §4 signature over SHA-256(challenge) for the record's did and key_data as stored; another key's signature over this key's digest (did.Evaluate, observed at the evaluation time).",
+      "description": "E06-10: the proof is the §4 signature over SHA-256(challenge) for the record's did and key_data as stored; another key's signature over this key's digest (observed at the evaluation time).",
       "input": {
         "record": {
           "did": "did:sage:ethereum:0x1111111111111111111111111111111111111111",
@@ -421,7 +421,7 @@
     {
       "name": "pop-secp256k1-high-s",
       "mode": "reject",
-      "description": "E06-10: the proof is the §4 signature over SHA-256(challenge) for the record's did and key_data as stored; a valid secp256k1 proof re-encoded with high S (E01-05) (did.Evaluate, observed at the evaluation time).",
+      "description": "E06-10: the proof is the §4 signature over SHA-256(challenge) for the record's did and key_data as stored; a valid secp256k1 proof re-encoded with high S (E01-05) (observed at the evaluation time).",
       "input": {
         "record": {
           "did": "did:sage:ethereum:0x1111111111111111111111111111111111111111",
@@ -444,7 +444,7 @@
     {
       "name": "pop-signed-raw-challenge",
       "mode": "reject",
-      "description": "E06-10: the proof is the §4 signature over SHA-256(challenge) for the record's did and key_data as stored; an Ed25519 signature over the challenge itself instead of its SHA-256 (E01-07) (did.Evaluate, observed at the evaluation time).",
+      "description": "E06-10: the proof is the §4 signature over SHA-256(challenge) for the record's did and key_data as stored; an Ed25519 signature over the challenge itself instead of its SHA-256 (E01-07) (observed at the evaluation time).",
       "input": {
         "record": {
           "did": "did:sage:ethereum:0x1111111111111111111111111111111111111111",
@@ -467,7 +467,7 @@
     {
       "name": "select-no-eligible-key",
       "mode": "reject",
-      "description": "E06-11: every signing entry lacks a valid proof, so the record has no signing key (did.Evaluate, observed at the evaluation time).",
+      "description": "E06-11: every signing entry lacks a valid proof, so the record has no signing key (observed at the evaluation time).",
       "input": {
         "record": {
           "did": "did:sage:ethereum:0x1111111111111111111111111111111111111111",
@@ -496,7 +496,7 @@
     {
       "name": "select-malformed-fails",
       "mode": "reject",
-      "description": "E06-11: the first secp256k1 entry's key_data (40 bytes) does not decode; resolution fails and does not fall back to the second entry, which has a valid proof (did.Evaluate, observed at the evaluation time).",
+      "description": "E06-11: the first secp256k1 entry's key_data (40 bytes) does not decode; resolution fails and does not fall back to the second entry, which has a valid proof (observed at the evaluation time).",
       "input": {
         "record": {
           "did": "did:sage:ethereum:0x1111111111111111111111111111111111111111",
@@ -525,7 +525,7 @@
     {
       "name": "inactive-agent",
       "mode": "reject",
-      "description": "06 §3: an inactive agent (is_active false) has no usable keys, although its key has a valid proof (did.Evaluate, observed at the evaluation time).",
+      "description": "06 §3: an inactive agent (is_active false) has no usable keys, although its key has a valid proof (observed at the evaluation time).",
       "input": {
         "record": {
           "did": "did:sage:ethereum:0x1111111111111111111111111111111111111111",
@@ -614,9 +614,9 @@
     {
       "name": "card-hex-base58-differ",
       "mode": "reject",
-      "description": "E07-03: publicKeyHex of #key-1 holds another key than publicKeyBase58. card_json is the card received at verify_at, when the registry returns record for its id.",
+      "description": "E07-03: publicKeyHex of #key-2, which is not the key of the proof, holds another key than publicKeyBase58. card_json is the card received at verify_at, when the registry returns record for its id.",
       "input": {
-        "card_json": "{\"@context\":[\"https://www.w3.org/ns/did/v1\",\"https://w3id.org/security/suites/ed25519-2020/v1\",\"https://w3id.org/security/suites/secp256k1-2019/v1\"],\"capabilities\":[\"message-signing\",\"message-verification\"],\"created\":\"2026-09-01T12:00:00Z\",\"description\":\"SAGE test vector agent\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"name\":\"vector-agent\",\"proof\":{\"created\":\"2026-09-05T12:00:00Z\",\"proofPurpose\":\"assertionMethod\",\"proofValue\":\"4vwBfQjvjqtk6KCk8hb4ywjEbkuRtaeeyRgbVrBTTvXp9ax7FNzWJgN616zRBd5GbY4kyMuZEbL6DvShgyoUDAz3\",\"type\":\"Ed25519Signature2020\",\"verificationMethod\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-1\"},\"publicKey\":[{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-1\",\"publicKeyBase58\":\"2EDSduzb2PKnQxsNW9XUsPceLEPrrvTAkeahqz3hU6AT\",\"publicKeyHex\":\"37af5b79b1d08725d007175621b267e6892e1ce6cab3cb5a39cb75cee280db08\",\"type\":\"Ed25519VerificationKey2020\"},{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-2\",\"publicKeyBase58\":\"7eBFAmv25C3CaeLFb6oNLbbXNZDw9YpNpdnrRaE9gxan\",\"publicKeyHex\":\"62ac31dab9eb6e038a35f60229023d02851059def47cc90cc2a8c085136f1d5b\",\"type\":\"X25519KeyAgreementKey2019\"}],\"service\":[{\"type\":\"MessageService\",\"uri\":\"https://agent-a.example/a2a\"}],\"type\":[\"Agent\",\"AIAgent\"],\"updated\":\"2026-09-01T12:00:00Z\"}",
+        "card_json": "{\"@context\":[\"https://www.w3.org/ns/did/v1\",\"https://w3id.org/security/suites/ed25519-2020/v1\",\"https://w3id.org/security/suites/secp256k1-2019/v1\"],\"capabilities\":[\"message-signing\",\"message-verification\"],\"created\":\"2026-09-01T12:00:00Z\",\"description\":\"SAGE test vector agent\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"name\":\"vector-agent\",\"proof\":{\"created\":\"2026-09-05T12:00:00Z\",\"proofPurpose\":\"assertionMethod\",\"proofValue\":\"4RgVmzQoAJPWvGPXMxKBeymCGiwSVVX2Zxb86tbP3nDEpSkQREfA3CAh42meYsiPTa4stZW6yHK6GoEWvYLvuKD\",\"type\":\"Ed25519Signature2020\",\"verificationMethod\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-1\"},\"publicKey\":[{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-1\",\"publicKeyBase58\":\"2EDSduzb2PKnQxsNW9XUsPceLEPrrvTAkeahqz3hU6AT\",\"publicKeyHex\":\"123e4e4034bebe7db6edcbb65d0f95bf10dab35729cd218da51a72abe7bc7610\",\"type\":\"Ed25519VerificationKey2020\"},{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-2\",\"publicKeyBase58\":\"7eBFAmv25C3CaeLFb6oNLbbXNZDw9YpNpdnrRaE9gxan\",\"publicKeyHex\":\"16b0bdfa44da20778e90ceb3e6361be3f77bbbc627bef2b467e97df28b426418\",\"type\":\"X25519KeyAgreementKey2019\"}],\"service\":[{\"type\":\"MessageService\",\"uri\":\"https://agent-a.example/a2a\"}],\"type\":[\"Agent\",\"AIAgent\"],\"updated\":\"2026-09-01T12:00:00Z\"}",
         "record": {
           "did": "did:sage:ethereum:0x1111111111111111111111111111111111111111",
           "endpoint": "https://agent-a.example/a2a",
@@ -646,9 +646,9 @@
     {
       "name": "card-hex-missing",
       "mode": "reject",
-      "description": "E07-03: #key-1 has no publicKeyHex. card_json is the card received at verify_at, when the registry returns record for its id.",
+      "description": "E07-03: #key-2, which is not the key of the proof, has no publicKeyHex. card_json is the card received at verify_at, when the registry returns record for its id.",
       "input": {
-        "card_json": "{\"@context\":[\"https://www.w3.org/ns/did/v1\",\"https://w3id.org/security/suites/ed25519-2020/v1\",\"https://w3id.org/security/suites/secp256k1-2019/v1\"],\"capabilities\":[\"message-signing\",\"message-verification\"],\"created\":\"2026-09-01T12:00:00Z\",\"description\":\"SAGE test vector agent\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"name\":\"vector-agent\",\"proof\":{\"created\":\"2026-09-05T12:00:00Z\",\"proofPurpose\":\"assertionMethod\",\"proofValue\":\"c9v9hmAkVY7gtGoHjkWJZFQNfkDvWhg8f3zAaiFsQdQShZzjEPHaRDaC7x6KrbRX9pbynzFHW2agnZMCg2q3EXz\",\"type\":\"Ed25519Signature2020\",\"verificationMethod\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-1\"},\"publicKey\":[{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-1\",\"publicKeyBase58\":\"2EDSduzb2PKnQxsNW9XUsPceLEPrrvTAkeahqz3hU6AT\",\"type\":\"Ed25519VerificationKey2020\"},{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-2\",\"publicKeyBase58\":\"7eBFAmv25C3CaeLFb6oNLbbXNZDw9YpNpdnrRaE9gxan\",\"publicKeyHex\":\"62ac31dab9eb6e038a35f60229023d02851059def47cc90cc2a8c085136f1d5b\",\"type\":\"X25519KeyAgreementKey2019\"}],\"service\":[{\"type\":\"MessageService\",\"uri\":\"https://agent-a.example/a2a\"}],\"type\":[\"Agent\",\"AIAgent\"],\"updated\":\"2026-09-01T12:00:00Z\"}",
+        "card_json": "{\"@context\":[\"https://www.w3.org/ns/did/v1\",\"https://w3id.org/security/suites/ed25519-2020/v1\",\"https://w3id.org/security/suites/secp256k1-2019/v1\"],\"capabilities\":[\"message-signing\",\"message-verification\"],\"created\":\"2026-09-01T12:00:00Z\",\"description\":\"SAGE test vector agent\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"name\":\"vector-agent\",\"proof\":{\"created\":\"2026-09-05T12:00:00Z\",\"proofPurpose\":\"assertionMethod\",\"proofValue\":\"4UGSQ7jPSLwRJPpNesSAvahJed1uoJsyXo6hvAB2npGLckw4tF2kMqFGm6BriJbRBTLvvhWFH5yjMf2JHaAdhews\",\"type\":\"Ed25519Signature2020\",\"verificationMethod\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-1\"},\"publicKey\":[{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-1\",\"publicKeyBase58\":\"2EDSduzb2PKnQxsNW9XUsPceLEPrrvTAkeahqz3hU6AT\",\"publicKeyHex\":\"123e4e4034bebe7db6edcbb65d0f95bf10dab35729cd218da51a72abe7bc7610\",\"type\":\"Ed25519VerificationKey2020\"},{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-2\",\"publicKeyBase58\":\"7eBFAmv25C3CaeLFb6oNLbbXNZDw9YpNpdnrRaE9gxan\",\"type\":\"X25519KeyAgreementKey2019\"}],\"service\":[{\"type\":\"MessageService\",\"uri\":\"https://agent-a.example/a2a\"}],\"type\":[\"Agent\",\"AIAgent\"],\"updated\":\"2026-09-01T12:00:00Z\"}",
         "record": {
           "did": "did:sage:ethereum:0x1111111111111111111111111111111111111111",
           "endpoint": "https://agent-a.example/a2a",

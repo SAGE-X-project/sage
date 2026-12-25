@@ -20,17 +20,20 @@
 // 0.9.0-draft.1.1) over HTTP: a Server for the endpoint POST /messages, and a
 // Client that sends a message to one.
 //
-// Both sign and verify twice. The envelope signature (package wire) protects
+// These two sign and verify twice. The envelope signature (package wire) protects
 // the message and its answer; the RFC 9421 signature (package httpsig)
 // protects the HTTP request and response around them (E08-05). There is no
 // mode without one of them, and what either side hands to the application has
 // passed every check of both.
 //
 // Signatures do not hide anything: the payload is readable to whoever
-// terminates TLS (08 §5).
+// terminates TLS (08 §5). So both sides need TLS, except to a loopback address
+// when the host allows it: a server by Plaintext, a client by the policy of its
+// fetch.Client (E08-14).
 //
-// HTTP endpoints that carry no envelope, such as those of an MCP server, are
-// not for this package; package httpsig signs and verifies their messages.
+// For HTTP endpoints that carry no envelope, such as those of an MCP server,
+// there are an Endpoint, which protects an http.Handler, and a Transport, the
+// http.RoundTripper for one. They sign and verify the HTTP messages only.
 package httpwire
 
 import (
@@ -81,6 +84,7 @@ type Config struct {
 type agent struct {
 	clock    clock.Clock
 	settings core.Settings
+	self     string
 
 	messages  *wire.Verifier
 	envelopes *wire.Signer
@@ -89,7 +93,7 @@ type agent struct {
 }
 
 func newAgent(c Config) (*agent, error) {
-	a := &agent{clock: c.Clock, settings: c.Settings}
+	a := &agent{clock: c.Clock, settings: c.Settings, self: c.Self.String()}
 	var err error
 	if a.messages, err = wire.NewVerifier(c.Clock, c.Settings, c.Store, c.Resolver, c.Self); err != nil {
 		return nil, errors.Join(ErrConfig, err)

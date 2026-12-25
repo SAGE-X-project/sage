@@ -196,6 +196,8 @@ sage-did deactivate did:sage:ethereum:my-agent
 
 ## 3. Go 프로젝트 통합
 
+> **Removed.** 이 절의 예제가 쓰는 4단계 `handshake` 패키지는 삭제되었습니다. 새 코드는 `pkg/agent/hpke`를 사용하세요.
+
 ### 3.1 기본 프로젝트 설정
 
 ```bash

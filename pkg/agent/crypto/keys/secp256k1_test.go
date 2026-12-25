@@ -23,6 +23,7 @@ import (
 	"encoding/hex"
 	"testing"
 
+	"github.com/decred/dcrd/dcrec/secp256k1/v4"
 	ethcrypto "github.com/ethereum/go-ethereum/crypto"
 	"github.com/sage-x-project/sage/internal/testutil"
 	"github.com/sage-x-project/sage/pkg/agent/crypto"
@@ -389,4 +390,20 @@ func TestSecp256k1KeyPairBytes(t *testing.T) {
 		"signature_hex":    hex.EncodeToString(signature),
 	}
 	testutil.SaveTestData(t, "keys/secp256k1_byte_conversion.json", testData)
+}
+
+// A zero scalar has no public key; PrivKeyFromBytes makes one from zero bytes.
+func TestNewSecp256k1KeyPairRejectsZeroKey(t *testing.T) {
+	for name, key := range map[string]*secp256k1.PrivateKey{
+		"nil":  nil,
+		"zero": secp256k1.PrivKeyFromBytes(make([]byte, 32)),
+	} {
+		t.Run(name, func(t *testing.T) {
+			require.NotPanics(t, func() {
+				kp, err := NewSecp256k1KeyPair(key, "")
+				assert.Error(t, err)
+				assert.Nil(t, kp)
+			})
+		})
+	}
 }

@@ -96,10 +96,11 @@ type node struct {
 	account   account
 	// hook replaces the answer to a request; ok false leaves it as it is.
 	hook func(w http.ResponseWriter, name string) (ok bool)
-	// stalled is a method that gets no answer, and late how much later the
-	// others get one.
-	stalled string
-	late    time.Duration
+	// stalled is a method that gets no answer for the time stalls, and none at
+	// all if the client gives up before; late is how much later the others get
+	// one.
+	stalled      string
+	stalls, late time.Duration
 }
 
 // account is what the node says to a Registrar.
@@ -109,6 +110,7 @@ type account struct {
 	blockGas            uint64
 	revert              []byte // the answer to eth_estimateGas, if not nil
 	revertCode          int
+	behind              bool // does not know the block that a Registrar reads
 	stake, deposit      *big.Int
 	committed           commitment
 	sent                []*types.Transaction
@@ -172,11 +174,14 @@ func (n *node) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	n.mu.Lock()
-	stalled, late := n.stalled == req.Method, n.late
+	stalled, stalls, late := n.stalled == req.Method, n.stalls, n.late
 	n.mu.Unlock()
 	if stalled {
-		<-r.Context().Done()
-		return
+		select {
+		case <-r.Context().Done():
+			return
+		case <-time.After(stalls):
+		}
 	}
 	time.Sleep(late)
 	n.mu.Lock()
@@ -186,7 +191,7 @@ func (n *node) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if n.hook != nil && n.hook(w, name) {
 		return
 	}
-	if name == "eth_estimateGas" && n.account.revert != nil {
+	if name == "eth_estimateGas" && n.account.revert != nil && failure == "" {
 		_ = json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": 1, "error": map[string]any{
 			"code": n.account.revertCode, "message": "execution reverted", "data": hexutil.Bytes(n.account.revert),
 		}})
@@ -267,6 +272,9 @@ func (n *node) answerAccount(method string, params []json.RawMessage) (name stri
 		var call map[string]any
 		_ = json.Unmarshal(params[0], &call)
 		a.estimated = append(a.estimated, call)
+		if len(params) > 1 && (a.behind || !n.names(params[1], 8)) {
+			return method, nil, "header not found"
+		}
 		return method, hexutil.Uint64(a.gas), ""
 	case "eth_sendRawTransaction":
 		var raw hexutil.Bytes

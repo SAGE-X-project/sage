@@ -59,8 +59,10 @@ var ErrChain = errors.New("ethereum: not a DID of this chain")
 // ErrNotFound is returned for a DID that the registry does not list.
 var ErrNotFound = errors.New("ethereum: agent not registered")
 
-// ErrStale is returned when the block to read is older than MaxBlockAge.
-var ErrStale = errors.New("ethereum: the last readable block is too old")
+// ErrStale is returned when the block to read is older than MaxBlockAge, or
+// than two minutes for a Registrar. A clock of the host that is fast looks the
+// same.
+var ErrStale = errors.New("ethereum: the last readable block is too old, or the clock is fast")
 
 // ErrClock is returned when an endpoint offers a block that is dated more than
 // a minute after the clock. If the clock is behind, MaxBlockAge would accept

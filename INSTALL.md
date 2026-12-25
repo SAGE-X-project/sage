@@ -13,7 +13,7 @@ This document provides detailed instructions for building, installing, and modif
 
 ### Required Tools
 
-- **Go**: Version 1.21 or higher
+- **Go**: Version 1.26 or higher
   - Download: https://golang.org/dl/
   - Verify installation: `go version`
 
@@ -201,7 +201,7 @@ The following information enables users to install modified versions:
 
 #### Tool Chain Information
 
-- **Compiler**: Go compiler version 1.21+
+- **Compiler**: Go compiler version 1.26+
 - **Build System**: Go native build system (`go build`)
 - **Package Manager**: Go modules (`go mod`)
 

@@ -60,7 +60,9 @@ func commit(t testing.TB, a Application, age time.Duration, nodes ...*node) {
 func quiet(t *testing.T, name string, nodes ...*node) {
 	t.Helper()
 	for i, n := range nodes {
-		if len(n.account.estimated)+len(n.account.sent) != 0 {
+		var estimated int
+		n.edit(func(n *node) { estimated = len(n.account.estimated) })
+		if estimated+n.got() != 0 {
 			t.Errorf("%s: node %d learned the transaction", name, i)
 		}
 	}
@@ -211,7 +213,7 @@ func TestRegisterIsAffordable(t *testing.T) {
 		n.blocks[8].amsterdam, o.blocks[8].amsterdam = amsterdam, amsterdam
 		r := newRegistrar(t, n, o)
 		a := apply(t, r)
-		need := new(big.Int).Mul(new(big.Int).SetUint64(margin(gas.Register(a.params(), amsterdam))), price)
+		need := new(big.Int).Mul(new(big.Int).SetUint64(margin(gas.Register(a.params(), amsterdam), amsterdam)), price)
 		less := new(big.Int).Sub(need, big.NewInt(1))
 		first := new(big.Int).Mul(big.NewInt(120_000), price) // what Commit may cost
 		stake := gwei(1e7)
@@ -220,11 +222,11 @@ func TestRegisterIsAffordable(t *testing.T) {
 			blockGas  uint64
 			want      error
 		}{
-			"enough":            {need, need, margin(gas.Register(a.params(), amsterdam)), nil},
+			"enough":            {need, need, margin(gas.Register(a.params(), amsterdam), amsterdam), nil},
 			"fee over limit":    {less, need, 60_000_000, ErrFee},
 			"one wei short":     {need, less, 60_000_000, ErrFunds},
 			"less than a stake": {need, new(big.Int).Neg(stake), 60_000_000, ErrFunds},
-			"small blocks":      {need, need, margin(gas.Register(a.params(), amsterdam)) - 1, ErrGas},
+			"small blocks":      {need, need, margin(gas.Register(a.params(), amsterdam), amsterdam) - 1, ErrGas},
 		} {
 			for step, send := range map[string]func() (TxHash, error){
 				"Commit":   func() (TxHash, error) { return r.Commit(t.Context(), a, stake) },
@@ -258,7 +260,7 @@ func TestRegisterIsAffordable(t *testing.T) {
 				if step == "Register" || name != "one wei short" {
 					quiet(t, step+", "+name, n, o)
 				}
-				if len(n.account.sent)+len(o.account.sent) != 0 {
+				if n.got()+o.got() != 0 {
 					t.Errorf("%s, %s: sent", step, name)
 				}
 			}
@@ -267,18 +269,30 @@ func TestRegisterIsAffordable(t *testing.T) {
 }
 
 func TestWithdraw(t *testing.T) {
-	n, o := newNode(t, oneAgent(t)), newNode(t, oneAgent(t))
-	r := newRegistrar(t, n, o)
-	if _, err := r.Withdraw(t.Context()); !errors.Is(err, ErrStep) {
-		t.Errorf("nothing to withdraw: %v", err)
-	}
-	quiet(t, "nothing to withdraw", n, o)
-	n.account.deposit, o.account.deposit = big.NewInt(1), big.NewInt(1)
-	if _, err := r.Withdraw(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	if tx, args := n.input(t, "withdrawDeposit"); len(args) != 0 || tx.Value().Sign() != 0 {
-		t.Errorf("arguments %v, value %v", args, tx.Value())
+	made := time.Unix(1, 0)
+	for name, c := range map[string]struct {
+		deposit   int64
+		committed commitment
+		want      error
+	}{
+		"nothing":                  {0, commitment{}, ErrStep},
+		"registered":               {0, commitment{common.Hash{1}, made, true}, ErrStep},
+		"a stake":                  {1, commitment{common.Hash{1}, made, false}, nil},
+		"a stake after an earlier": {1, commitment{common.Hash{1}, made, true}, nil},
+		"no stake":                 {0, commitment{common.Hash{1}, made, false}, nil},
+	} {
+		n, o := newNode(t, oneAgent(t)), newNode(t, oneAgent(t))
+		for _, n := range []*node{n, o} {
+			n.account.deposit, n.account.committed = big.NewInt(c.deposit), c.committed
+		}
+		if h, err := newRegistrar(t, n, o).Withdraw(t.Context()); !errors.Is(err, c.want) || (h == TxHash{}) != (c.want != nil) {
+			t.Errorf("%s: %s, %v", name, h, err)
+		}
+		if c.want != nil {
+			quiet(t, name, n, o)
+		} else if tx, args := n.input(t, "withdrawDeposit"); len(args) != 0 || tx.Value().Sign() != 0 {
+			t.Errorf("%s: arguments %v, value %v", name, args, tx.Value())
+		}
 	}
 }
 
@@ -349,12 +363,18 @@ func TestTimeLimit(t *testing.T) {
 	if h, err := deactivate(t, r); !errors.Is(err, context.DeadlineExceeded) || h != (TxHash{}) {
 		t.Errorf("%s, %v", h, err)
 	}
+	n.edit(func(n *node) {
+		n.hook = func(http.ResponseWriter, string) bool { time.Sleep(120 * time.Millisecond); return false }
+	})
+	if _, err := r.Stake(t.Context()); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("Stake: %v", err)
+	}
 }
 
 // stall makes a node keep the requests of one method open until the client
 // gives up, as one does that wants to win time.
 func (n *node) stall(method string) {
-	n.stalled = method
+	n.stalled, n.stalls = method, time.Hour
 }
 
 // registering returns a Registrar whose next step is Register.
@@ -362,10 +382,11 @@ func registering(t *testing.T, timeout time.Duration, account crypto.Signer, nod
 	t.Helper()
 	c := registrarConfig(nodes...)
 	c.Fetch.Timeout = timeout
-	r, err := NewRegistrar(c, account, gwei(1e8))
+	r, err := NewRegistrar(c, account, gwei(1e9))
 	if err != nil {
 		t.Fatal(err)
 	}
+	r.patience = min(timeout, 200*time.Millisecond)
 	a := apply(t, r)
 	commit(t, a, 2*time.Minute, nodes...)
 	return r, a
@@ -373,38 +394,46 @@ func registering(t *testing.T, timeout time.Duration, account crypto.Signer, nod
 
 // Once a node has seen the DID, no node can keep Register from sending the
 // transaction to the others: not by refusing, not by keeping a request open,
-// and not by naming a gas limit.
+// and not by naming a gas limit; and also not when the other one is a few blocks
+// behind at that moment.
 func TestRegisterIsSent(t *testing.T) {
-	const timeout = 500 * time.Millisecond
+	const timeout = 2 * time.Second
 	account := signer(t, "account", crypto.NewSecp256k1Signer)
 	for name, c := range map[string]struct {
 		change func(n *node)
 		want   error // together with the hash
 	}{
-		"no lie":                   {func(*node) {}, nil},
-		"refuses":                  {func(n *node) { n.account.revert = revert("Reveal too soon") }, ErrRefused},
-		"fails":                    {func(n *node) { n.hook = rpcError("eth_estimateGas", "busy") }, nil},
-		"does not answer":          {func(n *node) { n.stall("eth_estimateGas") }, nil},
-		"asks for too much gas":    {func(n *node) { n.account.gas = 17_000_000 }, nil},
-		"asks for too little gas":  {func(n *node) { n.account.gas = 21_000 }, nil},
-		"keeps the transaction":    {func(n *node) { n.stall("eth_sendRawTransaction") }, context.DeadlineExceeded},
+		"no lie":                  {func(*node) {}, nil},
+		"refuses":                 {func(n *node) { n.account.revert = revert("Reveal too soon") }, ErrRefused},
+		"fails":                   {func(n *node) { n.hook = rpcError("eth_estimateGas", "busy") }, nil},
+		"does not answer":         {func(n *node) { n.stall("eth_estimateGas") }, nil},
+		"asks for too much gas":   {func(n *node) { n.account.gas = 17_000_000 }, ErrRefused},
+		"asks for too little gas": {func(n *node) { n.account.gas = 21_000 }, nil},
+		"keeps the transaction":   {func(n *node) { n.stall("eth_sendRawTransaction") }, context.DeadlineExceeded},
 	} {
-		for liar := range 2 {
-			nodes := []*node{newNode(t, oneAgent(t)), newNode(t, oneAgent(t))}
-			r, a := registering(t, timeout, account, nodes...)
-			nodes[liar].edit(c.change)
-			began := time.Now()
-			h, err := r.Register(t.Context(), a)
-			if h == (TxHash{}) || !errors.Is(err, c.want) {
-				t.Errorf("%s, node %d: %s, %v", name, liar, h, err)
-			}
-			if took := time.Since(began); took > 3*timeout {
-				t.Errorf("%s, node %d: took %s", name, liar, took)
-			}
-			tx, _ := nodes[1-liar].input(t, "registerAgentWithParams")
-			if want := margin(gas.Register(a.params(), false)); tx.Gas() != want {
-				t.Errorf("%s, node %d: gas limit %d, want %d", name, liar, tx.Gas(), want)
-			}
+		for i := range 4 {
+			t.Run(fmt.Sprint(name, " ", i), func(t *testing.T) {
+				t.Parallel()
+				liar := i % 2
+				nodes := []*node{newNode(t, oneAgent(t)), newNode(t, oneAgent(t))}
+				r, a := registering(t, timeout, account, nodes...)
+				nodes[liar].edit(c.change)
+				if i > 1 {
+					nodes[1-liar].account.behind, nodes[1-liar].account.revert = true, revert("Reveal too soon")
+				}
+				began := time.Now()
+				h, err := r.Register(t.Context(), a)
+				if h == (TxHash{}) || !errors.Is(err, c.want) {
+					t.Errorf("%s, %v", h, err)
+				}
+				if took := time.Since(began); took > 2*timeout {
+					t.Errorf("took %s", took)
+				}
+				tx, _ := nodes[1-liar].input(t, "registerAgentWithParams")
+				if want := margin(gas.Register(a.params(), false), false); tx.Gas() != want {
+					t.Errorf("gas limit %d, want %d", tx.Gas(), want)
+				}
+			})
 		}
 	}
 
@@ -412,33 +441,63 @@ func TestRegisterIsSent(t *testing.T) {
 	// Then the others have not seen the DID either.
 	for _, late := range []time.Duration{10, 25, 35, 40, 45, 50, 60} {
 		n, o := newNode(t, oneAgent(t)), newNode(t, oneAgent(t))
-		r, a := registering(t, timeout, account, n, o)
+		r, a := registering(t, 500*time.Millisecond, account, n, o)
 		o.edit(func(o *node) { o.late = late * time.Millisecond })
 		if h, err := r.Register(t.Context(), a); h == (TxHash{}) {
 			quiet(t, fmt.Sprintf("%d ms late, %v", late, err), n, o)
-		} else if len(n.account.sent) != 1 {
+		} else if n.got() != 1 {
 			t.Errorf("%d ms late: %s was not sent to the other node, %v", late, h, err)
 		}
 	}
 
-	// What all nodes say counts. Every reason is reported.
+	// A node cannot make the others wait for the transaction.
 	n, o := newNode(t, oneAgent(t)), newNode(t, oneAgent(t))
-	r, a := registering(t, timeout, account, n, o)
+	r, a := registering(t, 5*time.Second, account, n, o)
+	n.edit(func(n *node) { n.stall("eth_estimateGas") })
+	began := time.Now()
+	if h, err := r.Register(t.Context(), a); err != nil || time.Since(began) > 3*time.Second {
+		t.Errorf("a node that does not answer: %s, %v, after %s", h, err, time.Since(began))
+	}
+
+	// All the gas that the transaction can use is not too much.
+	n, o = newNode(t, oneAgent(t)), newNode(t, oneAgent(t))
+	r, a = registering(t, timeout, account, n, o)
+	n.account.gas = margin(gas.Register(a.params(), false), false)
+	if h, err := r.Register(t.Context(), a); h == (TxHash{}) || err != nil {
+		t.Errorf("a node asks for all the gas: %s, %v", h, err)
+	}
+
+	// What all nodes say counts. Every reason is reported.
+	n, o = newNode(t, oneAgent(t)), newNode(t, oneAgent(t))
+	r, a = registering(t, timeout, account, n, o)
 	n.account.revert, o.account.revert = revert("one"), revert("two")
 	if h, err := r.Register(t.Context(), a); h != (TxHash{}) || !errors.Is(err, ErrRefused) ||
-		!strings.Contains(err.Error(), "one") || !strings.Contains(err.Error(), "two") || len(n.account.sent)+len(o.account.sent) != 0 {
+		!strings.Contains(err.Error(), "one") || !strings.Contains(err.Error(), "two") || n.got()+o.got() != 0 {
 		t.Errorf("all nodes refuse: %s, %v", h, err)
+	}
+	for text, change := range map[string]func(*node){
+		`: "one"`: func(n *node) { n.account.revert = revert("one") },
+		": it needs more gas than any did before": func(n *node) { n.account.revert, n.account.gas = nil, 17_000_000 },
+	} {
+		change(n)
+		change(o)
+		if h, err := r.Register(t.Context(), a); h != (TxHash{}) || err == nil || err.Error() != ErrRefused.Error()+text {
+			t.Errorf("all nodes say the same: %s, %v", h, err)
+		}
+	}
+	if n.got()+o.got() != 0 {
+		t.Error("sent although all nodes expect it to fail")
 	}
 }
 
-// onSign calls f before it signs.
+// onSign calls f when it has signed.
 type onSign struct {
 	crypto.Signer
 	f func()
 }
 
 func (s onSign) Sign(ctx context.Context, p crypto.Purpose, msg []byte) (crypto.Signature, error) {
-	s.f()
+	defer s.f()
 	return s.Signer.Sign(ctx, p, msg)
 }
 
@@ -456,29 +515,105 @@ func TestRegisterSignsFirst(t *testing.T) {
 		}
 		return false
 	}
-	if h, err := r.Register(ctx, a); err != nil || h == (TxHash{}) || signed != 1 || len(o.account.sent) != 1 {
+	if h, err := r.Register(ctx, a); err != nil || h == (TxHash{}) || signed != 1 || o.got() != 1 {
 		t.Errorf("%s, %v, %d signatures", h, err, signed)
 	}
 
 	// Whatever ends before that shows nothing.
+	later := func(d time.Duration) func(*node) {
+		return func(n *node) { n.blocks[8].time = n.blocks[8].time.Add(d) }
+	}
+	base := func(fee int64) func(*node) { return func(n *node) { n.account.base = gwei(fee) } }
 	for name, c := range map[string]struct {
-		during func(*Registrar, context.CancelFunc)
+		during func(*node) // what happens on every node until the account has signed
+		clock  time.Duration
 		want   error
 	}{
-		"the caller gave up": {func(_ *Registrar, cancel context.CancelFunc) { cancel() }, context.Canceled},
-		"it took long": {func(r *Registrar, _ context.CancelFunc) {
-			r.reader.clock.(*clock.Fixed).Advance(2 * time.Minute)
-		}, ErrStale},
+		"no new block":           {func(*node) {}, 2 * time.Minute, ErrStale},
+		"a slow person":          {later(50 * time.Minute), 50 * time.Minute, nil},
+		"too slow a person":      {later(54 * time.Minute), 54 * time.Minute, ErrStep},
+		"too slow, clock behind": {later(54 * time.Minute), 0, ErrStep},
+		"the fee rose":           {base(13), 0, nil}, // the transaction offers 21, for a base fee of 10
+		"the fee rose more":      {base(14), 0, ErrChanged},
+		"the fee fell":           {base(1), 0, nil},
+		"another transaction":    {func(n *node) { n.account.pending++ }, 0, ErrPending},
+		"one that is in a block": {func(n *node) { n.account.pending++; n.account.nonce++ }, 0, ErrChanged},
+		"the balance is gone":    {func(n *node) { n.account.balance = new(big.Int) }, 0, ErrFunds},
+		"other rules":            {func(n *node) { n.blocks[8].amsterdam = true }, 0, ErrChanged},
 	} {
 		n, o := newNode(t, oneAgent(t)), newNode(t, oneAgent(t))
-		ctx, cancel := context.WithCancel(t.Context())
 		var r *Registrar
-		r, a := registering(t, time.Second, onSign{account, func() { c.during(r, cancel) }}, n, o)
-		if h, err := r.Register(ctx, a); h != (TxHash{}) || !errors.Is(err, c.want) {
+		r, a := registering(t, time.Second, onSign{account, func() {
+			n.edit(c.during)
+			o.edit(c.during)
+			r.reader.clock.(*clock.Fixed).Advance(c.clock)
+		}}, n, o)
+		h, err := r.Register(t.Context(), a)
+		if !errors.Is(err, c.want) || (h == TxHash{}) != (c.want != nil) {
 			t.Errorf("%s: %s, %v", name, h, err)
 		}
-		quiet(t, name, n, o)
-		cancel()
+		if c.want != nil {
+			quiet(t, name, n, o)
+		}
+	}
+	n, o = newNode(t, oneAgent(t)), newNode(t, oneAgent(t))
+	ctx, cancel = context.WithCancel(t.Context())
+	r, a = registering(t, time.Second, onSign{account, cancel}, n, o)
+	if h, err := r.Register(ctx, a); h != (TxHash{}) || !errors.Is(err, context.Canceled) {
+		t.Errorf("the caller gave up: %s, %v", h, err)
+	}
+	quiet(t, "the caller gave up", n, o)
+
+	// The other steps do not go on after that either.
+	n, o = newNode(t, oneAgent(t)), newNode(t, oneAgent(t))
+	ctx, cancel = context.WithCancel(t.Context())
+	r, _ = registering(t, time.Second, onSign{account, cancel}, n, o)
+	if h, err := r.Deactivate(ctx, mustDID(t, testDID)); h != (TxHash{}) || !errors.Is(err, context.Canceled) {
+		t.Errorf("the caller gave up Deactivate: %s, %v", h, err)
+	}
+}
+
+// Register offers its transaction for most of the minute, longer than the
+// others do.
+func TestRegisterIsOfferedLonger(t *testing.T) {
+	account := signer(t, "account", crypto.NewSecp256k1Signer)
+	n, o := newNode(t, oneAgent(t)), newNode(t, oneAgent(t))
+	r, a := registering(t, time.Second, account, n, o)
+	r.patience = 500 * time.Millisecond
+	var first time.Time
+	n.hook = func(w http.ResponseWriter, method string) bool {
+		if method != "eth_sendRawTransaction" {
+			return false
+		}
+		if first.IsZero() {
+			first = time.Now()
+		}
+		if time.Since(first) > 2*r.patience {
+			return false
+		}
+		n.account.sent = nil // it did not take it
+		return replyError(w, "too many requests")
+	}
+	if h, err := r.Register(t.Context(), a); h == (TxHash{}) || err != nil || n.got() != 1 {
+		t.Errorf("%s, %v, sent %d", h, err, n.got())
+	}
+}
+
+// What the nodes say against the transaction is asked at the block that they
+// have after the signature. They may have forgotten the one before it.
+func TestObjectionsAreForTheNewBlock(t *testing.T) {
+	account := signer(t, "account", crypto.NewSecp256k1Signer)
+	n, o := newNode(t, oneAgent(t)), newNode(t, oneAgent(t))
+	r, a := registering(t, time.Second, onSign{account, func() {
+		for _, n := range []*node{n, o} {
+			n.edit(func(n *node) {
+				n.blocks[8].hash = common.Hash{8, 8}
+				n.account.revert = revert("Reveal too soon")
+			})
+		}
+	}}, n, o)
+	if h, err := r.Register(t.Context(), a); h != (TxHash{}) || !errors.Is(err, ErrRefused) {
+		t.Errorf("%s, %v", h, err)
 	}
 }
 
@@ -524,6 +659,20 @@ func TestOldBlocks(t *testing.T) {
 	}
 }
 
+type noClock struct{}
+
+func (noClock) Now() (time.Time, error) { return time.Time{}, errAny }
+
+// Without a clock nobody knows how old the block is.
+func TestClockFails(t *testing.T) {
+	n, o := newNode(t, oneAgent(t)), newNode(t, oneAgent(t))
+	r := newRegistrar(t, n, o)
+	r.reader.clock = noClock{}
+	if stake, err := r.Stake(t.Context()); err == nil || errors.Is(err, ErrStale) || stake != nil {
+		t.Errorf("%v, %v", stake, err)
+	}
+}
+
 // Without the balance for both steps the stake would be paid for nothing.
 func TestCommitLeavesEnoughForRegister(t *testing.T) {
 	stake := gwei(1e7)
@@ -531,7 +680,7 @@ func TestCommitLeavesEnoughForRegister(t *testing.T) {
 		n, o := newNode(t, oneAgent(t)), newNode(t, oneAgent(t))
 		r := newRegistrar(t, n, o)
 		a := apply(t, r)
-		both := new(big.Int).SetUint64(margin(gas.Register(a.params(), false)) + 120_000)
+		both := new(big.Int).SetUint64(margin(gas.Register(a.params(), false), false) + 120_000)
 		both.Mul(both, gwei(21)).Add(both, stake).Sub(both, big.NewInt(short))
 		n.account.balance, o.account.balance = both, both
 		if _, err := r.Commit(t.Context(), a, stake); !errors.Is(err, want) {
