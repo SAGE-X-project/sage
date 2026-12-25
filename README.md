@@ -57,17 +57,16 @@ CI fails when `core` or an adapter imports anything else ([core](core/scripts/ch
 
 ## Quick start
 
-You need Go 1.26 or later. The version of a module will be the one of the specification, `v0.9.0-draft.1.1`, with a tag that begins with the directory of the module, such as `core/v0.9.0-draft.1.1`. There are no such tags yet, so name a commit of the branch `spec/0.9.0-draft.1.1`. The first command prints the newest one, which replaces `COMMIT` in the others. You need the last one only for WebSocket:
+You need Go 1.26 or later. The version of a module will be the one of the specification, `v0.9.0-draft.1.1`, with a tag that begins with the directory of the module, such as `core/v0.9.0-draft.1.1`. There are no such tags yet, so take the branch `main`; your `go.mod` then names the commit that you got. You need the last command only for WebSocket:
 
 ```bash
-git ls-remote https://github.com/SAGE-X-project/sage.git spec/0.9.0-draft.1.1
-go get github.com/sage-x-project/sage/core@COMMIT
-go get github.com/sage-x-project/sage/adapters/keystore/file@COMMIT
-go get github.com/sage-x-project/sage/adapters/registry/ethereum@COMMIT
-go get github.com/sage-x-project/sage/adapters/websocket@COMMIT
+go get github.com/sage-x-project/sage/core@main
+go get github.com/sage-x-project/sage/adapters/keystore/file@main
+go get github.com/sage-x-project/sage/adapters/registry/ethereum@main
+go get github.com/sage-x-project/sage/adapters/websocket@main
 ```
 
-The default module proxy does not take the name of this branch. For the root module, `@latest` is the earlier code.
+For the root module, `@latest` is the earlier code.
 
 The examples leave out the imports: `file`, `ethereum` and `websocket` are the adapters, the other SAGE packages are in `core/`. CI compiles and runs them ([internal/readme](internal/readme/example_test.go)).
 
@@ -282,14 +281,14 @@ The client signs the method, the address, the body with its content type, the da
 `sage-crypto` manages the keys of your agents in an encrypted store. `sage-did` registers agents, changes their entries, and makes and checks agent cards.
 
 ```bash
-git clone --branch spec/0.9.0-draft.1.1 https://github.com/SAGE-X-project/sage.git
+git clone https://github.com/SAGE-X-project/sage.git
 cd sage
 make build-crypto build-did
 ./build/bin/sage-crypto --help
 ./build/bin/sage-did --help
 ```
 
-`sage-vectors` checks this implementation against the test vectors of the specification. Take the branch that the command above names. The branch `main` and the releases up to `v1.5.2` have earlier tools with the same names: their `sage-crypto generate` writes the private key to the screen or into a plain file. Until the first release of 0.9.0, `--version` prints `1.5.2` for both, so look for the command `import` in `sage-crypto --help`, which only the new tool has. The guide goes through every task: [English](docs/cli/cli-guide-en.md), [Korean](docs/cli/cli-guide-ko.md).
+`sage-vectors` checks this implementation against the test vectors of the specification. The releases up to `v1.5.2` and older builds of `main` have earlier tools with the same names: their `sage-crypto generate` writes the private key to the screen or into a plain file. Until the first release of 0.9.0, `--version` prints `1.5.2` for both, so look for the command `import` in `sage-crypto --help`, which only the new tool has. The guide goes through every task: [English](docs/cli/cli-guide-en.md), [Korean](docs/cli/cli-guide-ko.md).
 
 ## Networks
 
