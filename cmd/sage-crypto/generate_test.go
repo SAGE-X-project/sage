@@ -22,6 +22,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -90,6 +91,49 @@ func TestGenerateKeepsPrivateKeyOffStdout(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, text, "successfully stored")
 	assert.False(t, holdsPrivateKey(text), text)
+}
+
+// TestGenerateKeepsWhatIsThere: a new key never goes into a file that exists,
+// nor to where a link points.
+func TestGenerateKeepsWhatIsThere(t *testing.T) {
+	for _, format := range []string{"jwk", "pem", "storage"} {
+		t.Run(format, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "k.key")
+			args := []string{"generate", "--format", format, "--output", path}
+			if format == "storage" {
+				args = []string{"generate", "--format", format, "--storage-dir", dir, "--key-id", "k"}
+			}
+			refused := func() {
+				t.Helper()
+				text, err := runCLI(t, args...)
+				require.ErrorContains(t, err, path+" already exists")
+				assert.Empty(t, text)
+			}
+
+			require.NoError(t, os.WriteFile(path, []byte("old key"), 0o644))
+			refused()
+			old, err := os.ReadFile(path)
+			require.NoError(t, err)
+			assert.Equal(t, "old key", string(old))
+
+			require.NoError(t, os.Remove(path))
+			target := filepath.Join(dir, "target")
+			require.NoError(t, os.Symlink(target, path))
+			refused()
+			assert.NoFileExists(t, target)
+
+			require.NoError(t, os.Remove(path))
+			_, err = runCLI(t, args...)
+			require.NoError(t, err)
+			if runtime.GOOS != "windows" {
+				info, err := os.Lstat(path)
+				require.NoError(t, err)
+				assert.Equal(t, os.FileMode(0o600), info.Mode())
+			}
+			refused()
+		})
+	}
 }
 
 func TestGenerateOutputAndStdoutPrivateExclude(t *testing.T) {

@@ -45,7 +45,7 @@ sage-crypto generate --type ed25519 --format storage --storage-dir ./keys --key-
 **Options:**
 - `--type, -t`: Key type (ed25519, secp256k1)
 - `--format, -f`: Output format (jwk, pem, storage)
-- `--output, -o`: Output file path (jwk and pem hold the private key)
+- `--output, -o`: Output file path; the file must not exist (jwk and pem hold the private key, unencrypted)
 - `--stdout-private`: Print the jwk or pem output, private key included, instead of writing a file
 - `--storage-dir, -s`: Storage directory for storage format
 - `--key-id, -k`: Key ID for storage format

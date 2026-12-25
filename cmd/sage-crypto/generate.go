@@ -44,7 +44,7 @@ var (
 
 // errPrivateToStdout is returned instead of printing a private key, which
 // would then stay in terminal scrollback and CI logs.
-var errPrivateToStdout = errors.New("the output holds the private key: give --output or --format storage, or --stdout-private to print it")
+var errPrivateToStdout = errors.New("the output holds the private key: give --output or --format storage, which write it unencrypted to a new file, or --stdout-private to print it")
 
 var generateCmd = &cobra.Command{
 	Use:   "generate",
@@ -61,7 +61,8 @@ Supported output formats:
   - storage: Store directly in key storage
 
 The jwk and pem output holds the private key. It goes to the file given with
---output; it is printed only with --stdout-private.`,
+--output; it is printed only with --stdout-private. No format encrypts the
+key, and none replaces an existing file.`,
 	Example: `  # Generate Ed25519 key and save it as JWK
   sage-crypto generate --type ed25519 --format jwk --output mykey.jwk
 
@@ -78,7 +79,7 @@ func init() {
 
 	generateCmd.Flags().StringVarP(&keyType, "type", "t", "ed25519", "Key type (ed25519, secp256k1)")
 	generateCmd.Flags().StringVarP(&outputFormat, "format", "f", "jwk", "Output format (jwk, pem, storage)")
-	generateCmd.Flags().StringVarP(&outputFile, "output", "o", "", "Output file")
+	generateCmd.Flags().StringVarP(&outputFile, "output", "o", "", "Output file; must not exist")
 	generateCmd.Flags().BoolVar(&stdoutPrivate, "stdout-private", false, "Print the output, private key included, to stdout")
 	generateCmd.Flags().StringVarP(&storageDir, "storage-dir", "s", "", "Storage directory (required for storage format)")
 	generateCmd.Flags().StringVarP(&keyID, "key-id", "k", "", "Key ID (required for storage format)")
@@ -187,6 +188,13 @@ func storeKey(keyPair crypto.KeyPair) error {
 		return fmt.Errorf("failed to create key storage: %w", err)
 	}
 
+	// Store replaces a file and follows a link. A file that appears between
+	// this check and Store is still lost.
+	path := filepath.Join(storageDir, keyID+".key")
+	if _, err := os.Lstat(path); err == nil {
+		return fmt.Errorf("%s already exists and is not replaced", path)
+	}
+
 	// Store the key
 	if err := keyStorage.Store(keyID, keyPair); err != nil {
 		return fmt.Errorf("failed to store key: %w", err)
@@ -196,7 +204,7 @@ func storeKey(keyPair crypto.KeyPair) error {
 	fmt.Printf("  Key ID: %s\n", keyID)
 	fmt.Printf("  Key Type: %s\n", keyPair.Type())
 	fmt.Printf("  Key Fingerprint: %s\n", keyPair.ID())
-	fmt.Printf("  Storage Location: %s\n", filepath.Join(storageDir, keyID+".key"))
+	fmt.Printf("  Storage Location: %s\n", path)
 
 	return nil
 }
@@ -210,8 +218,16 @@ func writeOutput(data []byte) error {
 		return nil
 	}
 
-	// Write to file
-	if err := os.WriteFile(outputFile, data, 0600); err != nil {
+	// O_EXCL also refuses a link, and makes the mode that of a new file.
+	f, err := os.OpenFile(outputFile, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if errors.Is(err, os.ErrExist) {
+		return fmt.Errorf("%s already exists and is not replaced", outputFile)
+	}
+	if err != nil {
+		return fmt.Errorf("failed to create output file: %w", err)
+	}
+	_, err = f.Write(data)
+	if err := errors.Join(err, f.Close()); err != nil {
 		return fmt.Errorf("failed to write output file: %w", err)
 	}
 
