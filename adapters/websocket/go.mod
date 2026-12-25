@@ -4,7 +4,7 @@ go 1.26.0
 
 require (
 	github.com/gorilla/websocket v1.5.3
-	github.com/sage-x-project/sage/core v0.0.0-20261225054743-1b2dbf2287f7
+	github.com/sage-x-project/sage/core v0.0.0-20261225192614-c2975332a4b2
 )
 
 require (
