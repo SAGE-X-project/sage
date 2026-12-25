@@ -23,6 +23,7 @@ import (
 	"errors"
 	"math/big"
 	"net/http"
+	"runtime"
 	"testing"
 	"time"
 
@@ -346,5 +347,24 @@ func TestWaitingCallEnds(t *testing.T) {
 	close(account.release)
 	if err := <-first; err != nil {
 		t.Errorf("the first call: %v", err)
+	}
+}
+
+// The constructors start nothing (W-044); go-ethereum would for a connection
+// that is not plain HTTP. Another test's server can end meanwhile, so only a
+// higher number counts.
+func TestConstructorsStartNothing(t *testing.T) {
+	cfg, account := testConfig(newNode(t, oneAgent(t)), newNode(t, oneAgent(t))), signer(t, "account", crypto.NewSecp256k1Signer)
+	before := runtime.NumGoroutine()
+	for range 20 {
+		if _, err := NewResolver(cfg); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := NewRegistrar(cfg, account, gwei(1e7)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if after := runtime.NumGoroutine(); after >= before+20 {
+		t.Errorf("%d goroutines before, %d after", before, after)
 	}
 }
