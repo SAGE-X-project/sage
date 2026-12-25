@@ -170,7 +170,7 @@ func TestNoBody(t *testing.T) {
 	r := httptest.NewRequest("GET", "/", nil)
 	r.Header, r.Body = s.signed(t, request(t, "GET", s.origin+"/", "")).Header, nil
 	rec := httptest.NewRecorder()
-	if s.endpoint.ServeHTTP(rec, r); rec.Code != http.StatusAccepted {
+	if s.endpoint.ServeHTTP(rec, connected(r, tcp("127.0.0.1:80"), "127.0.0.1:5000")); rec.Code != http.StatusAccepted {
 		t.Errorf("%d", rec.Code)
 	}
 }
