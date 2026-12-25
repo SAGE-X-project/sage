@@ -27,6 +27,7 @@ import (
 	"log/slog"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sage-x-project/sage/core/did"
 	"github.com/sage-x-project/sage/core/obs"
@@ -95,7 +96,7 @@ func TestRecheckEndsTheSession(t *testing.T) {
 			c.change()
 			err := s.Recheck(t.Context())
 			wantRejected(t, err, c.reason)
-			w.wantOneEvent(c.reason)
+			w.wantOneEvent(c.reason, aliceDID, "")
 			if _, err := s.Seal([]byte("x"), nil); !errors.Is(err, session.ErrClosed) {
 				t.Fatal("the session is still open", err)
 			}
@@ -111,10 +112,15 @@ func TestRecheckKeepsTheSession(t *testing.T) {
 	w.registry.set(record(t, aliceDID, listed(t, aliceDID, w.alice), listed(t, aliceDID, edKey(t, 7)), listedKEM(kemKey(t, 8))))
 	w.registry.set(record(t, bobDID, listed(t, bobDID, w.bob), listed(t, bobDID, edKey(t, 6)), listedKEM(w.kem), listedKEM(kemKey(t, 9))))
 	ctx, cancel := context.WithCancel(context.WithValue(t.Context(), ctxKey{}, "recheck"))
+	w.registry.hook = func() { // for each agent
+		if w.registry.ctx.Value(ctxKey{}) != "recheck" {
+			t.Error("another context")
+		}
+	}
 	if err := s.Recheck(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if w.registry.count() != 2 || w.registry.ctx.Value(ctxKey{}) != "recheck" || len(w.events.take()) != 0 {
+	if w.registry.count() != 2 || len(w.events.take()) != 0 {
 		t.Fatal("resolver calls or events")
 	}
 	if _, err := s.Seal([]byte("x"), nil); err != nil {
@@ -137,8 +143,57 @@ func TestSessionNotMadeByAHandshake(t *testing.T) {
 	if err := (*Session)(nil).Recheck(t.Context()); !errors.Is(err, session.ErrNoSession) {
 		t.Fatal(err)
 	}
-	if _, err := s.Seal(nil, nil); !errors.Is(err, session.ErrNoSession) || !s.Peer().IsZero() || s.ID() != "" {
-		t.Fatal(err)
+	for _, s := range []*Session{nil, {}} {
+		s.Close()
+		_, sealErr := s.Seal(nil, nil)
+		_, openErr := s.Open(nil, nil)
+		if !errors.Is(sealErr, session.ErrNoSession) || !errors.Is(openErr, session.ErrNoSession) {
+			t.Fatal(sealErr, openErr)
+		}
+		if !s.Peer().IsZero() || s.ID() != "" || s.ContextID() != "" || s.KeyID() != "" {
+			t.Fatal("the session says something")
+		}
+	}
+}
+
+// TestRecheckOfAnEndedSession: a host that rechecks before it uses a session
+// must not go on with one that has ended. Nothing was refused, so there is no
+// event, and no resolution either.
+func TestRecheckOfAnEndedSession(t *testing.T) {
+	for name, c := range map[string]struct {
+		end  func(w *world, s *Session)
+		want error
+	}{
+		"closed":  {func(_ *world, s *Session) { s.Close() }, session.ErrClosed},
+		"expired": {func(w *world, _ *Session) { w.clock.Advance(2 * time.Hour) }, session.ErrExpired},
+	} {
+		w, s := established(t)
+		w.registry.calls = 0
+		c.end(w, s)
+		if err := s.Recheck(t.Context()); !errors.Is(err, c.want) || len(w.events.take()) != 0 || w.registry.count() != 0 {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	// It ends while the registry answers.
+	w, s := established(t)
+	w.registry.hook = s.Close
+	if err := s.Recheck(t.Context()); !errors.Is(err, session.ErrClosed) || len(w.events.take()) != 0 {
+		t.Error("closed meanwhile:", err)
+	}
+}
+
+// TestNewSessionErasesTheSeed: the session has a copy of its own, and a
+// failure leaves none (00 §7.3 item 3).
+func TestNewSessionErasesTheSeed(t *testing.T) {
+	w := newWorld(t)
+	keys := &registered{policy: did.Policy{Clock: w.clock, Settings: w.settings}}
+	for life, ok := range map[session.Lifetime]bool{session.DefaultLifetime(): true, {}: false} {
+		seed := fixed(1)
+		s, err := newSession(seed, true, life, "c", "k", keys)
+		if (err == nil) != ok || !seed.Destroyed() {
+			t.Fatal(err, seed.Destroyed())
+		}
+		s.Close()
 	}
 }
 

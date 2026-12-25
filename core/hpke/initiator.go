@@ -87,8 +87,9 @@ func NewInitiator(c InitiatorConfig) (*Initiator, error) {
 //
 // Start resolves peer and encapsulates only to the KEM key that the registry
 // selects for it (06 §3.1). When there is none, for example because it was
-// revoked, no handshake starts (04 §3). The error is a *core.Rejection,
-// reported once.
+// revoked, no handshake starts (04 §3). A failure is reported once. Its text is
+// the generic one; errors.As finds the *core.Rejection, and errors.Is the error
+// of the resolver or the clock, if that was the cause.
 func (i *Initiator) Start(ctx context.Context, peer did.DID) (wire.Message, *Pending, error) {
 	if i == nil || i.cfg == nil {
 		return wire.Message{}, nil, ErrConfig
@@ -96,7 +97,7 @@ func (i *Initiator) Start(ctx context.Context, peer did.DID) (wire.Message, *Pen
 	m, p, err := i.start(ctx, peer)
 	if err != nil {
 		trace(ctx, i.cfg.Settings, peer, "", err)
-		return wire.Message{}, nil, err
+		return wire.Message{}, nil, failure{err}
 	}
 	p.timer = time.AfterFunc(pendingTime, p.close)
 	return m, &Pending{p: &p}, nil
@@ -104,7 +105,7 @@ func (i *Initiator) Start(ctx context.Context, peer did.DID) (wire.Message, *Pen
 
 func (i *Initiator) start(ctx context.Context, peer did.DID) (wire.Message, *pending, error) {
 	c := i.cfg
-	agent, err := did.ResolveAgent(ctx, c.Resolver, peer, did.Policy{Clock: c.Clock, Settings: c.Settings})
+	agent, err := resolve(ctx, c.Resolver, peer, did.Policy{Clock: c.Clock, Settings: c.Settings})
 	if err != nil {
 		return wire.Message{}, nil, err
 	}
@@ -114,16 +115,16 @@ func (i *Initiator) start(ctx context.Context, peer did.DID) (wire.Message, *pen
 	}
 	now, err := clock.Read(c.Clock)
 	if err != nil {
-		return wire.Message{}, nil, reject(obs.ReasonClock, "the clock failed")
+		return wire.Message{}, nil, rejectFor(err, obs.ReasonClock, "the clock failed")
 	}
 	names := handshake.Names{ContextID: handshake.NewUUID(), InitDID: c.Self.String(), RespDID: peer.String()}
-	private, ephC, err := handshake.NewEphemeral()
+	enc, exporter, err := handshake.Encapsulate(kem, names) // first: it can fail, for a key of low order
 	if err != nil {
 		return wire.Message{}, nil, err
 	}
-	enc, exporter, err := handshake.Encapsulate(kem, names)
+	private, ephC, err := handshake.NewEphemeral()
 	if err != nil {
-		private.Destroy()
+		exporter.Destroy()
 		return wire.Message{}, nil, err
 	}
 	p := &pending{
@@ -189,7 +190,7 @@ func (p *Pending) Close() {
 // again, for the key that verifies the response.
 //
 // It works once: a response that fails ends the handshake, and the host starts
-// another one. The error is then a *core.Rejection, reported once.
+// another one. The failure is reported once, with an error like that of Start.
 func (p *Pending) Finish(ctx context.Context, r wire.VerifiedResponse) (*Session, error) {
 	if p == nil || p.p == nil {
 		return nil, ErrConfig
@@ -204,7 +205,7 @@ func (p *Pending) Finish(ctx context.Context, r wire.VerifiedResponse) (*Session
 	s, err := st.finish(ctx, r)
 	if err != nil {
 		trace(ctx, st.cfg.Settings, st.offer.Responder, st.messageID, err)
-		return nil, err
+		return nil, failure{err}
 	}
 	return s, nil
 }
@@ -232,10 +233,9 @@ func (p *pending) finish(ctx context.Context, r wire.VerifiedResponse) (*Session
 	if err != nil {
 		return nil, err
 	}
-	defer seed.Destroy()
 	s, err := newSession(seed, true, p.cfg.Lifetime, p.offer.ContextID, kid, keys)
 	if err != nil {
-		return nil, reject(obs.ReasonClock, "the clock failed")
+		return nil, rejectFor(err, obs.ReasonClock, "the clock failed")
 	}
 	return s, nil
 }

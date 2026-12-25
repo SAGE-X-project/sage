@@ -117,6 +117,20 @@ func (s *Session) Close() {
 	s.st.end(ErrClosed)
 }
 
+// Ended returns why the session has ended: ErrClosed, ErrExpired or
+// ErrExhausted. It returns nil while the session lives, which does not mean that
+// Seal works: the clock may fail, or the session may not be confirmed yet.
+func (s *Session) Ended() error {
+	if s == nil || s.st == nil {
+		return ErrNoSession
+	}
+	now, clockErr := clock.Read(s.st.cfg.Clock) // outside mu, as in seal
+	s.st.mu.Lock()
+	defer s.st.mu.Unlock()
+	_ = s.st.live(now, clockErr) // ends the session when its time is over
+	return s.st.ended
+}
+
 // start begins the lifetime. Seal and Open check it with the configured
 // clock, which never runs for a session that nobody uses again; 05 §7 and
 // 04 §6 still require its keys to be erased at the idle timeout, and in

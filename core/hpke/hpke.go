@@ -40,6 +40,7 @@ import (
 	"github.com/sage-x-project/sage/core"
 	"github.com/sage-x-project/sage/core/did"
 	"github.com/sage-x-project/sage/core/internal/handshake"
+	"github.com/sage-x-project/sage/core/internal/reservation"
 	"github.com/sage-x-project/sage/core/obs"
 )
 
@@ -60,28 +61,82 @@ const errNotAccepted notAccepted = "hpke: the message is not accepted"
 
 func (e notAccepted) Error() string { return string(e) }
 
-// refusal is the error for an init that 04 §6 refuses. Its text is the generic
-// one, so a host that forwards it says nothing about the reason; errors.Is and
-// errors.As find core.ErrAuthentication and the cause.
-type refusal struct{ cause error }
+// failure is the error of a handshake that fails. Its text is the generic one,
+// so a host that forwards it says nothing about the reason (00 §7.5). errors.Is
+// and errors.As find core.ErrAuthentication and the cause, which is a
+// *core.Rejection, or the error of a module of the host, or both.
+type failure struct{ cause error }
 
-func (refusal) Error() string { return core.AuthenticationFailedText }
+func (failure) Error() string { return core.AuthenticationFailedText }
 
-func (r refusal) Unwrap() []error { return []error{errNotAccepted, r.cause} }
+func (f failure) Unwrap() []error { return []error{core.ErrAuthentication, f.cause} }
+
+// refusal is the failure of an init that 04 §6 refuses.
+type refusal struct{ failure }
+
+func (r refusal) Unwrap() []error { return append(r.failure.Unwrap(), errNotAccepted) }
+
+// hostError is an error of the host after the init was accepted. The peer then
+// gets a signed answer (00 §7.5 item 2), so the mark of a refusal, which may be
+// in an error that the host passes on, does not count.
+type hostError struct{ cause error }
+
+func (e hostError) Error() string { return e.cause.Error() }
+
+func (e hostError) Is(target error) bool {
+	return target != errNotAccepted && errors.Is(e.cause, target)
+}
+
+func (e hostError) As(target any) bool { return errors.As(e.cause, target) }
 
 func reject(reason obs.Reason, detail string) error {
 	return core.Reject(reason, obs.Known(detail))
 }
 
-// trace reports a failed handshake once. from and id are what the peer says,
-// so they are marked as unverified (00 §7.6).
-func trace(ctx context.Context, s core.Settings, from did.DID, id string, err error) {
-	e := obs.Event{Outcome: obs.OutcomeRejected, Stage: obs.StageReplay,
-		Detail: obs.Known("the replay store or a cryptographic function failed")}
+// rejectFor is reject for the failure of a module of the host. Its text holds
+// that of cause, so it must reach the host only in a failure.
+func rejectFor(cause error, reason obs.Reason, detail string) error {
+	return errors.Join(reject(reason, detail), cause)
+}
+
+// trace reports a failed handshake once. The DID of the peer and the message id
+// are marked as unverified (00 §7.6): they are what the peer says, or what the
+// host asked for. The error of a module is not in the event.
+func trace(ctx context.Context, s core.Settings, peer did.DID, id string, err error) {
 	var r *core.Rejection
-	if errors.As(err, &r) {
+	var store reservation.Failure
+	e := obs.Event{Outcome: obs.OutcomeRejected}
+	switch {
+	case errors.As(err, &r):
 		e = r.Event(s.Spec())
+	case errors.As(err, &store):
+		e.Stage, e.Detail = obs.StageReplay, obs.Known("the replay store failed")
+	default:
+		e.Stage, e.Detail = obs.StageVerify, obs.Known("the KEM key of this agent, or another cryptographic function, failed")
 	}
-	e.Subject, e.MessageID = obs.Unverified(from.AsSent()), obs.Unverified(id)
+	e.Subject, e.MessageID = obs.Unverified(peer.AsSent()), obs.Unverified(id)
 	s.Trace(ctx, e)
+}
+
+// resolve is did.ResolveAgent, whose rejection does not hold the error of the
+// resolver. This one keeps it for the host.
+func resolve(ctx context.Context, r did.KeyResolver, d did.DID, p did.Policy) (did.Agent, error) {
+	w := &witness{KeyResolver: r}
+	a, err := did.ResolveAgent(ctx, w, d, p)
+	if err != nil {
+		return did.Agent{}, errors.Join(err, w.err)
+	}
+	return a, nil
+}
+
+// witness remembers the error of a resolver for one call.
+type witness struct {
+	did.KeyResolver
+	err error
+}
+
+func (w *witness) Resolve(ctx context.Context, d did.DID) (did.Record, did.Observation, error) {
+	rec, o, err := w.KeyResolver.Resolve(ctx, d)
+	w.err = err
+	return rec, o, err
 }

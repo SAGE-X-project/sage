@@ -54,6 +54,10 @@ func Encapsulate(to crypto.X25519PublicKey, n Names) (enc [32]byte, exporter sec
 }
 
 // Decapsulate is step 1 of 04 §3 at the responder, with the host's KEM key.
+//
+// HPKE in base mode opens for every enc but a point of low order, which is a
+// rejection. For any other enc a failure is that of the KEM key, and its error
+// is returned as it is: the peer is not at fault.
 func Decapsulate(k crypto.KEMKey, enc [32]byte, n Names) (secret.Bytes, error) {
 	lent := &exchanger{KEMKey: k}
 	defer func() { clear(lent.shared) }()
@@ -63,9 +67,24 @@ func Decapsulate(k crypto.KEMKey, enc [32]byte, n Names) (secret.Bytes, error) {
 	}
 	r, err := hpke.NewRecipient(enc[:], priv, hpke.HKDFSHA256(), hpke.ChaCha20Poly1305(), []byte(n.Info()))
 	if err != nil {
-		return secret.Bytes{}, reject(obs.ReasonSignature, "HPKE does not open")
+		if lowOrder(enc) {
+			return secret.Bytes{}, reject(obs.ReasonSignature, "enc is a point of low order")
+		}
+		return secret.Bytes{}, err
 	}
 	return export(r.Export, n)
+}
+
+// lowOrder reports whether the shared secret of p is all zero. X25519 clears
+// the cofactor in every private key, so any of them tells.
+func lowOrder(p [32]byte) bool {
+	private, _, err := NewEphemeral()
+	if err != nil {
+		return false
+	}
+	shared, err := SharedSecret(private, p)
+	shared.Destroy()
+	return err != nil
 }
 
 func export(f func(string, int) ([]byte, error), n Names) (secret.Bytes, error) {
@@ -87,12 +106,12 @@ type exchanger struct {
 
 func (e *exchanger) ECDH(remote *ecdh.PublicKey) ([]byte, error) {
 	shared, err := e.KEMKey.ECDH(remote)
+	e.shared = shared
 	if err != nil {
 		return nil, err
 	}
-	e.shared = shared
 	if len(shared) != 32 || subtle.ConstantTimeCompare(shared, make([]byte, 32)) == 1 {
-		return nil, errors.New("all-zero or malformed shared secret")
+		return nil, errors.New("hpke: the KEM key gave an all-zero or malformed shared secret")
 	}
 	return shared, nil
 }
@@ -103,7 +122,9 @@ func NewEphemeral() (priv secret.Bytes, pub [32]byte, err error) {
 	if priv, err = secret.Random(rand.Reader, 32); err != nil {
 		return priv, pub, err
 	}
-	pub, err = EphemeralPublic(priv)
+	if pub, err = EphemeralPublic(priv); err != nil {
+		priv.Destroy()
+	}
 	return priv, pub, err
 }
 

@@ -124,6 +124,8 @@ type registry struct {
 	recs  map[string]did.Record
 	calls int
 	ctx   context.Context
+	err   error
+	hook  func() // runs in every call
 }
 
 func (r *registry) Resolve(ctx context.Context, d did.DID) (did.Record, did.Observation, error) {
@@ -131,7 +133,10 @@ func (r *registry) Resolve(ctx context.Context, d did.DID) (did.Record, did.Obse
 	defer r.mu.Unlock()
 	r.calls++
 	r.ctx = ctx
-	if err := ctx.Err(); err != nil {
+	if r.hook != nil {
+		r.hook()
+	}
+	if err := errors.Join(ctx.Err(), r.err); err != nil {
 		return did.Record{}, did.Observation{}, err
 	}
 	rec, ok := r.recs[d.String()]
@@ -197,10 +202,15 @@ type spyStore struct {
 	replay.Store
 	calls *calls
 	err   error
+	mu    sync.Mutex
+	last  replay.Reservation
 }
 
 func (s *spyStore) Reserve(ctx context.Context, r replay.Reservation) error {
 	s.calls.add("reserve")
+	s.mu.Lock()
+	s.last = r
+	s.mu.Unlock()
 	if s.err != nil {
 		return s.err
 	}
@@ -444,11 +454,15 @@ func wantRejected(t testing.TB, err error, want obs.Reason) {
 	}
 }
 
-// wantOneEvent checks that exactly one rejection with this reason was traced.
-func (w *world) wantOneEvent(want obs.Reason) {
+// wantOneEvent checks that exactly one rejection with this reason was traced,
+// and that it names the peer and the message, both marked as unverified.
+func (w *world) wantOneEvent(want obs.Reason, peer, messageID string) {
 	w.t.Helper()
 	got := w.events.take()
-	if len(got) != 1 || got[0].Outcome != obs.OutcomeRejected || got[0].Reason != want {
+	if len(got) != 1 || got[0].Outcome != obs.OutcomeRejected || got[0].Reason != want || got[0].Spec != string(core.V0_9_0_Draft1_1) {
 		w.t.Fatalf("events %+v, want one rejection with %s", got, want)
+	}
+	if got[0].Subject != obs.Unverified(peer) || got[0].MessageID != obs.Unverified(messageID) {
+		w.t.Fatalf("the event is about %+v, %+v, want %s, %q", got[0].Subject, got[0].MessageID, peer, messageID)
 	}
 }

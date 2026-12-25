@@ -224,12 +224,15 @@ func TestOneTimeSecretsAreErased(t *testing.T) {
 	}
 }
 
+func order8() [32]byte {
+	return [32]byte{0xe0, 0xeb, 0x7a, 0x7c, 0x3b, 0x41, 0xb8, 0xae, 0x16, 0x56, 0xe3, 0xfa, 0xf1, 0x9f, 0xc4, 0x6a,
+		0xda, 0x09, 0x8d, 0xeb, 0x9c, 0x32, 0xb1, 0xfd, 0x86, 0x62, 0x05, 0x16, 0x5f, 0x49, 0xb8}
+}
+
 // TestLowOrderPoints: E04-10. The encodings are those of RFC 7748 §6.1 and
 // the other points of order 1, 2, 4 and 8.
 func TestLowOrderPoints(t *testing.T) {
-	order8 := [32]byte{0xe0, 0xeb, 0x7a, 0x7c, 0x3b, 0x41, 0xb8, 0xae, 0x16, 0x56, 0xe3, 0xfa, 0xf1, 0x9f, 0xc4, 0x6a,
-		0xda, 0x09, 0x8d, 0xeb, 0x9c, 0x32, 0xb1, 0xfd, 0x86, 0x62, 0x05, 0x16, 0x5f, 0x49, 0xb8}
-	for _, p := range [][32]byte{{}, {1}, order8} {
+	for _, p := range [][32]byte{{}, {1}, order8()} {
 		_, err := SharedSecret(fixed(7), p)
 		wantReason(t, err, obs.ReasonSignature)
 	}
@@ -243,9 +246,8 @@ type module struct {
 
 func (m module) ECDH(p *ecdh.PublicKey) ([]byte, error) { return m.answer(p) }
 
-// TestDecapsulate: the exporters of both sides are equal, the plain slice of
-// the KEM key's answer is erased, and a KEM key that gives an all-zero or
-// short secret instead of an error is not used (RFC 9180 §7.1.4).
+// TestDecapsulate: the exporters of both sides are equal, and the plain slice
+// of the KEM key's answer is erased.
 func TestDecapsulate(t *testing.T) {
 	key, err := crypto.NewX25519KEMKey(fixed(9))
 	if err != nil {
@@ -282,19 +284,48 @@ func TestDecapsulate(t *testing.T) {
 			t.Fatalf("%s is not bound: %v", name, err)
 		}
 	}
-	for name, f := range map[string]func(*ecdh.PublicKey) ([]byte, error){
-		"zero":   func(*ecdh.PublicKey) ([]byte, error) { return make([]byte, 32), nil },
-		"short":  func(*ecdh.PublicKey) ([]byte, error) { return bytes.Repeat([]byte{1}, 31), nil },
-		"none":   func(*ecdh.PublicKey) ([]byte, error) { return nil, nil },
-		"failed": func(*ecdh.PublicKey) ([]byte, error) { return nil, errors.New("module offline") },
+}
+
+// TestDecapsulateFailures: an enc of low order is the fault of the peer, with
+// every module. For any other enc a failure is that of the module: its error
+// comes back, and is no rejection. What the module returned is erased.
+func TestDecapsulateFailures(t *testing.T) {
+	key, err := crypto.NewX25519KEMKey(fixed(9))
+	if err != nil {
+		t.Fatal(err)
+	}
+	enc, err := EphemeralPublic(fixed(8))
+	if err != nil {
+		t.Fatal(err)
+	}
+	offline := errors.New("module offline")
+	for name, c := range map[string]struct {
+		answer []byte
+		err    error
+	}{
+		"zero": {answer: make([]byte, 32)}, "short": {answer: bytes.Repeat([]byte{1}, 31)}, "long": {answer: bytes.Repeat([]byte{1}, 64)},
+		"none": {}, "failed": {err: offline}, "failed with an answer": {answer: bytes.Repeat([]byte{1}, 32), err: offline},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := Decapsulate(module{key, f}, enc, testNames())
-			wantReason(t, err, obs.ReasonSignature)
+			broken := module{key, func(*ecdh.PublicKey) ([]byte, error) { return c.answer, c.err }}
+			_, err := Decapsulate(broken, enc, testNames())
+			var r *core.Rejection
+			if err == nil || errors.As(err, &r) || c.err != nil && !errors.Is(err, c.err) {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(c.answer, make([]byte, len(c.answer))) {
+				t.Fatal("the answer is not erased")
+			}
+			for _, p := range [][32]byte{{}, {1}, order8()} {
+				_, err := Decapsulate(broken, p, testNames())
+				wantReason(t, err, obs.ReasonSignature)
+			}
 		})
 	}
-	_, err = Decapsulate(key, [32]byte{}, testNames())
-	wantReason(t, err, obs.ReasonSignature)
+	for _, p := range [][32]byte{{}, {1}, order8()} {
+		_, err := Decapsulate(key, p, testNames())
+		wantReason(t, err, obs.ReasonSignature)
+	}
 }
 
 func TestEncapsulateNeedsAKey(t *testing.T) {

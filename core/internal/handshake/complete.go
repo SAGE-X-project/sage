@@ -69,8 +69,7 @@ func (o Offer) Complete(data []byte, exporter, private secret.Bytes, key func() 
 	if seed, err = Agree(exporter, private, t.EphS, o.Names); err != nil {
 		return seed, "", err
 	}
-	if err := t.checkAckTag(seed, m["ackTagB64"]); err != nil {
-		seed.Destroy()
+	if err := t.confirm(seed, m["ackTagB64"]); err != nil {
 		return secret.Bytes{}, "", err
 	}
 	return seed, t.KeyID, nil
@@ -127,7 +126,13 @@ func verifyResponse(m map[string]string, pub crypto.PublicKey) error {
 	return crypto.Verify(pub, sig, input)
 }
 
-func (t Transcript) checkAckTag(seed secret.Bytes, got string) error {
+// confirm checks the ackTag, and erases seed when it does not match.
+func (t Transcript) confirm(seed secret.Bytes, got string) (err error) {
+	defer func() {
+		if err != nil {
+			seed.Destroy()
+		}
+	}()
 	tag, err := decode32(got)
 	if err != nil {
 		return err

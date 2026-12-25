@@ -80,6 +80,15 @@ func (p Purpose) String() string {
 // module; the core only calls these methods.
 type KEMKey interface {
 	ecdh.KeyExchanger
+	// ECDH returns the shared secret with remote in a new slice. The caller
+	// owns that slice and overwrites it with zeros after use (00 §7.3), so an
+	// implementation must not keep it, and must not return a buffer that it
+	// uses again.
+	//
+	// An error means that the key could not be used, or that remote is a point
+	// of low order. The core tells the two apart. It shows the error to the
+	// host only, never to the peer.
+	ECDH(remote *ecdh.PublicKey) ([]byte, error)
 	// Public returns the 32-byte X25519 public key.
 	Public() [32]byte
 }

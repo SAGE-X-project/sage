@@ -36,6 +36,9 @@ import (
 // opened a record of the initiator (04 §6). No message of 0.9.0-draft.1.1
 // carries records (E08-15), so under this version alone it ends at the idle
 // timeout.
+//
+// The methods of a nil or zero Session do nothing and return session.ErrNoSession
+// or a zero value.
 type Session struct {
 	records          *session.Session
 	contextID, keyID string
@@ -44,28 +47,37 @@ type Session struct {
 }
 
 // Seal is session.Session.Seal.
-func (s *Session) Seal(plaintext, aad []byte) ([]byte, error) { return s.records.Seal(plaintext, aad) }
+func (s *Session) Seal(plaintext, aad []byte) ([]byte, error) {
+	return s.get().records.Seal(plaintext, aad)
+}
 
 // Open is session.Session.Open.
-func (s *Session) Open(record, aad []byte) ([]byte, error) { return s.records.Open(record, aad) }
+func (s *Session) Open(record, aad []byte) ([]byte, error) { return s.get().records.Open(record, aad) }
 
 // ID returns the session id, which is the same for both agents.
-func (s *Session) ID() string { return s.records.ID() }
+func (s *Session) ID() string { return s.get().records.ID() }
 
 // Close ends the session and erases its keys. A host closes a session that it
 // no longer needs; one that it forgets is erased at the end of its lifetime.
-func (s *Session) Close() { s.records.Close() }
+func (s *Session) Close() { s.get().records.Close() }
 
 // Peer returns the agent at the other end, which proved in the handshake that
 // it holds its registered keys. It is the zero DID for a Session that this
 // package did not make.
-func (s *Session) Peer() did.DID { return s.peer }
+func (s *Session) Peer() did.DID { return s.get().peer }
 
 // ContextID returns the ctxID of the handshake.
-func (s *Session) ContextID() string { return s.contextID }
+func (s *Session) ContextID() string { return s.get().contextID }
 
 // KeyID returns the kid that the responder gave to the session (04 §6).
-func (s *Session) KeyID() string { return s.keyID }
+func (s *Session) KeyID() string { return s.get().keyID }
+
+func (s *Session) get() Session {
+	if s == nil {
+		return Session{}
+	}
+	return *s
+}
 
 // Recheck resolves both agents again and ends the session, unless the registry
 // still selects for them the keys of the handshake (00 §7.3 item 4). Nothing
@@ -74,17 +86,24 @@ func (s *Session) KeyID() string { return s.keyID }
 // valid (06, E06-12).
 //
 // It fails closed. A resolver that cannot answer, or a cancelled context, ends
-// the session too. Then the error is a *core.Rejection, reported once.
+// the session too. The refusal is reported once; errors.As finds the
+// *core.Rejection, and errors.Is the cause.
+//
+// For a session that has ended before, Recheck returns the reason, such as
+// session.ErrExpired, and reports nothing.
 func (s *Session) Recheck(ctx context.Context) error {
 	if s == nil || s.keys == nil {
 		return session.ErrNoSession
 	}
-	err := s.keys.check(ctx)
-	if err != nil {
+	if err := s.records.Ended(); err != nil {
+		return err
+	}
+	if err := s.keys.check(ctx); err != nil {
 		s.Close()
 		trace(ctx, s.keys.policy.Settings, s.peer, "", err)
+		return failure{err}
 	}
-	return err
+	return s.records.Ended() // it may have ended while the registry answered
 }
 
 // registered is the keys that a session depends on, all of them public.
@@ -98,7 +117,7 @@ type registered struct {
 }
 
 func (r *registered) check(ctx context.Context) error {
-	a, err := did.ResolveAgent(ctx, r.resolver, r.initDID, r.policy)
+	a, err := resolve(ctx, r.resolver, r.initDID, r.policy)
 	if err != nil {
 		return err
 	}
@@ -122,7 +141,7 @@ func (r *registered) checkResponder(ctx context.Context) error {
 // responderSigningKey returns the signing key that the registry selects for the
 // responder, when it still selects the KEM key of the handshake too.
 func (r *registered) responderSigningKey(ctx context.Context) (crypto.PublicKey, error) {
-	a, err := did.ResolveAgent(ctx, r.resolver, r.respDID, r.policy)
+	a, err := resolve(ctx, r.resolver, r.respDID, r.policy)
 	if err != nil {
 		return nil, err
 	}
@@ -132,8 +151,10 @@ func (r *registered) responderSigningKey(ctx context.Context) (crypto.PublicKey,
 	return a.SigningKey().PublicKey(), nil
 }
 
-// newSession makes the session of 05 §1.1, which has its own copy of seed.
+// newSession makes the session of 05 §1.1, which has its own copy of seed. It
+// erases seed, also when it fails.
 func newSession(seed secret.Bytes, initiator bool, life session.Lifetime, contextID, keyID string, keys *registered) (*Session, error) {
+	defer seed.Destroy()
 	s, err := session.NewPeer(peercap.Grant(), seed, initiator, session.Config{
 		Clock: keys.policy.Clock, Limits: keys.policy.Settings.Limits(), Lifetime: life,
 	})

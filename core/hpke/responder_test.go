@@ -279,12 +279,13 @@ func TestResponderRejects(t *testing.T) {
 			w := newWorld(t)
 			d := w.draft()
 			c.change(w, d)
-			resp, err := w.responder.Handle(t.Context(), w.message(d))
+			m := w.message(d)
+			resp, err := w.responder.Handle(t.Context(), m)
 			wantRejected(t, err, c.reason)
 			if !errors.Is(err, errNotAccepted) || resp.Outcome != 0 || resp.TaskID != "" || resp.Data != nil {
 				t.Fatal(resp, err)
 			}
-			w.wantOneEvent(c.reason)
+			w.wantOneEvent(c.reason, d.from, m.ID())
 			got := w.calls.take()
 			if slices.Contains(got, "reserve") || slices.Contains(got, "sign") || slices.Contains(got, "accept") || w.nonces.Len() != 0 || w.registry.count() != 0 {
 				t.Fatal("the responder acted on a refused init", got)
@@ -348,9 +349,10 @@ func TestResponderReplay(t *testing.T) {
 	}
 	w.events.take()
 	w.clock.Advance(600 * time.Second)
-	_, err := w.responder.Handle(t.Context(), w.message(w.draft())) // even with new keys and a new ts
+	m := w.message(w.draft())
+	_, err := w.responder.Handle(t.Context(), m) // even with new keys and a new ts
 	wantRejected(t, err, obs.ReasonReplay)
-	w.wantOneEvent(obs.ReasonReplay)
+	w.wantOneEvent(obs.ReasonReplay, aliceDID, m.ID())
 	if len(w.accepted) != 1 {
 		t.Fatal("a replay made a session")
 	}
@@ -389,9 +391,10 @@ func TestResponderStoreFailures(t *testing.T) {
 	for want, cause := range map[obs.Reason]error{obs.ReasonReplayFull: replay.ErrFull, obs.ReasonReplay: replay.ErrRestored} {
 		w := newWorld(t)
 		w.replay.err = cause
-		_, err := w.responder.Handle(t.Context(), w.message(w.draft()))
+		m := w.message(w.draft())
+		_, err := w.responder.Handle(t.Context(), m)
 		wantRejected(t, err, want)
-		w.wantOneEvent(want)
+		w.wantOneEvent(want, aliceDID, m.ID())
 	}
 	w := newWorld(t)
 	down := errors.New("database is down")
@@ -417,10 +420,12 @@ func TestResponderStoreFailures(t *testing.T) {
 	w.replay.Store = lateStore{w}
 	_, err = w.responder.Handle(t.Context(), m)
 	wantRejected(t, err, obs.ReasonStale)
+	w.wantOneEvent(obs.ReasonStale, aliceDID, m.ID())
 	ctx, cancel := context.WithCancel(t.Context())
 	m = w.message(w.draft())
 	w.replay.Store = w.nonces
 	cancel()
+	w.events.take()
 	if _, err = w.responder.Handle(ctx, m); !errors.Is(err, context.Canceled) || !errors.Is(err, errNotAccepted) {
 		t.Fatal(err)
 	}
@@ -569,10 +574,12 @@ func TestPrecheck(t *testing.T) {
 	}
 }
 
-// TestHandleRepeatsThePrecheck: a host that forgot to wire Precheck is not less
-// safe. Handle refuses a wrong ctxID and a missing or wrong cookie itself,
-// before the KEM key is used, and the nonce of the init stays free. The cookie
-// check sees the same envelope both times, with the DIDs as they were sent.
+// TestHandleRepeatsThePrecheck: Handle refuses a wrong ctxID and a missing or
+// wrong cookie itself, before the KEM key is used, and the nonce of the init
+// stays free. This is a second line of defence only: a host that did not wire
+// Precheck has resolved the peer and verified a signature by then, which 04 §2
+// and §7 forbid. The cookie check sees the same envelope both times, with the
+// DIDs as they were sent.
 func TestHandleRepeatsThePrecheck(t *testing.T) {
 	var seen []string
 	w := newWorld(t, func(c *ResponderConfig) {
@@ -596,12 +603,13 @@ func TestHandleRepeatsThePrecheck(t *testing.T) {
 		d := w.draftFor(c.ctxID, aliceDID, bobDID)
 		d.cookie = c.cookie
 		d.members["info"] = "wrong" // a later fault, which must not be reached
-		_, err := w.responder.Handle(ctx, w.message(d))
+		m := w.message(d)
+		_, err := w.responder.Handle(ctx, m)
 		wantRejected(t, err, c.reason)
 		if !errors.Is(err, errNotAccepted) || len(w.calls.take()) != 0 || w.nonces.Len() != 0 {
 			t.Fatal("the init was used", err)
 		}
-		w.wantOneEvent(c.reason)
+		w.wantOneEvent(c.reason, aliceDID, m.ID())
 		if asked := c.reason == obs.ReasonCookie; asked != (len(seen) == 1) {
 			t.Fatal(seen)
 		}

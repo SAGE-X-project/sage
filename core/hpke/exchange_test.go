@@ -135,6 +135,8 @@ func (x *exchange) answer(d, requester string, r wire.Response) wire.VerifiedRes
 	return v
 }
 
+func success(data []byte) wire.Response { return wire.Response{Outcome: wire.Success, Data: data} }
+
 func (x *exchange) finish(data []byte) (*Session, error) {
 	x.w.t.Helper()
 	return x.pending.Finish(x.w.t.Context(), x.answer(bobDID, aliceDID, wire.Response{Outcome: wire.Success, TaskID: Task, Data: data}))

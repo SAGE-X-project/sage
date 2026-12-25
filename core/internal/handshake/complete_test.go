@@ -111,6 +111,22 @@ func TestCompleteErasesTheSecrets(t *testing.T) {
 	}
 }
 
+// TestConfirmErasesTheSeed: a seed that the ackTag does not confirm is erased.
+func TestConfirmErasesTheSeed(t *testing.T) {
+	tr := Transcript{Names: testNames(), Nonce: "n", KeyID: "k"}
+	tag, err := tr.AckTag(fixed(1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	good := encodeURL(tag[:])
+	for got, ok := range map[string]bool{good: true, encodeURL(make([]byte, 32)): false, good + "=": false, "": false} {
+		seed := fixed(1)
+		if err := tr.confirm(seed, got); (err == nil) != ok || seed.Destroyed() == ok {
+			t.Errorf("%q: %v, erased %v", got, err, seed.Destroyed())
+		}
+	}
+}
+
 // TestFormat: the init that this package writes is one that it reads.
 func TestFormat(t *testing.T) {
 	in, err := ParseInit(encode(t, initMembers()), core.SpecMaxHPKEInitBytes)

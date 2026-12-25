@@ -60,6 +60,10 @@ func TestEndToEnd(t *testing.T) {
 			w := newWorld(t)
 			w.alice, w.bob = keys[0](11), keys[1](12)
 			w.bobSigner.Signer = w.bob
+			var err error
+			if w.responder, err = NewResponder(w.config); err != nil {
+				t.Fatal(err)
+			}
 			w.registry.set(record(t, aliceDID, listed(t, aliceDID, w.alice)))
 			w.registry.set(record(t, bobDID, listed(t, bobDID, w.bob), listedKEM(w.kem)))
 			a, b := w.handshake()
@@ -123,7 +127,7 @@ func TestInitiatorRecheck(t *testing.T) {
 			c := recheckCases(t, w)[name]
 			c.change()
 			wantRejected(t, s.Recheck(t.Context()), c.reason)
-			w.wantOneEvent(c.reason)
+			w.wantOneEvent(c.reason, bobDID, "")
 			if _, err := s.Seal([]byte("x"), nil); !errors.Is(err, session.ErrClosed) {
 				t.Fatal("the session is still open", err)
 			}

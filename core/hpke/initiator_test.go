@@ -115,7 +115,7 @@ func TestInitiatorNeedsAUsableKEMKey(t *testing.T) {
 			w.registry.set(rec)
 			msg, pending, err := w.initiator().Start(t.Context(), parseDID(t, bobDID))
 			wantRejected(t, err, c.reason)
-			w.wantOneEvent(c.reason)
+			w.wantOneEvent(c.reason, bobDID, "") // no message exists yet
 			if pending != nil || msg.Payload != nil || msg.ID != "" {
 				t.Fatal("a handshake started")
 			}
@@ -136,7 +136,7 @@ func TestInitiatorStartFailures(t *testing.T) {
 	wantRejected(t, err, obs.ReasonResolution)
 	_, _, err = w.initiator().Start(t.Context(), did.DID{})
 	wantRejected(t, err, obs.ReasonResolution)
-	late := &lateClock{Clock: w.clock, left: 1} // the resolution reads it first
+	late := &lateClock{Clock: w.clock, left: 1, err: errors.New("no time")} // the resolution reads it first
 	_, _, err = w.initiator(func(c *InitiatorConfig) { c.Clock = late }).Start(t.Context(), parseDID(t, bobDID))
 	wantRejected(t, err, obs.ReasonClock)
 }
@@ -145,11 +145,12 @@ func TestInitiatorStartFailures(t *testing.T) {
 type lateClock struct {
 	clock.Clock
 	left int
+	err  error
 }
 
 func (c *lateClock) Now() (time.Time, error) {
 	if c.left == 0 {
-		return time.Time{}, errors.New("no time")
+		return time.Time{}, c.err
 	}
 	c.left--
 	return c.Clock.Now()
@@ -280,7 +281,7 @@ func TestInitiatorRejects(t *testing.T) {
 			good := x.data(&reply{kid: "kid-1"})
 			s, err := x.finish(x.data(&r))
 			wantRejected(t, err, c.reason)
-			w.wantOneEvent(c.reason)
+			w.wantOneEvent(c.reason, bobDID, x.msg.ID)
 			if s != nil || !x.erased() {
 				t.Fatal("a session, or secrets that are not erased")
 			}
@@ -303,7 +304,7 @@ func TestInitiatorNeedsTheRightResponse(t *testing.T) {
 		t.Helper()
 		_, err := x.pending.Finish(t.Context(), r)
 		wantRejected(t, err, want)
-		w.wantOneEvent(want)
+		w.wantOneEvent(want, bobDID, x.msg.ID)
 		if !x.erased() {
 			t.Fatal("secrets are not erased")
 		}
@@ -315,7 +316,7 @@ func TestInitiatorNeedsTheRightResponse(t *testing.T) {
 	x = w.start(i)
 	refused(x, x.answer(bobDID, aliceDID, wire.Response{Outcome: wire.InternalError}), obs.ReasonParameters)
 	x, y := w.start(i), w.start(i)
-	refused(x, y.answer(bobDID, aliceDID, wire.Response{Outcome: wire.Success, Data: x.data(&reply{kid: "k"})}), obs.ReasonParameters)
+	refused(x, y.answer(bobDID, aliceDID, success(x.data(&reply{kid: "k"}))), obs.ReasonParameters)
 
 	// The host sent the init to another agent, or as another agent.
 	w.registry.set(record(t, carolDID, listed(t, carolDID, w.bob)))
@@ -325,13 +326,13 @@ func TestInitiatorNeedsTheRightResponse(t *testing.T) {
 	}
 	msg.Recipient = parseDID(t, carolDID)
 	x = w.send(msg, pending, aliceDID, carolDID)
-	refused(x, x.answer(carolDID, aliceDID, wire.Response{Outcome: wire.Success, Data: x.data(&reply{kid: "k"})}), obs.ReasonPeerMismatch)
+	refused(x, x.answer(carolDID, aliceDID, success(x.data(&reply{kid: "k"}))), obs.ReasonPeerMismatch)
 	w.registry.set(record(t, carolDID, listed(t, carolDID, w.alice)))
 	if msg, pending, err = i.Start(t.Context(), parseDID(t, bobDID)); err != nil {
 		t.Fatal(err)
 	}
 	x = w.send(msg, pending, carolDID, bobDID)
-	refused(x, x.answer(bobDID, carolDID, wire.Response{Outcome: wire.Success, Data: x.data(&reply{kid: "k"})}), obs.ReasonParameters)
+	refused(x, x.answer(bobDID, carolDID, success(x.data(&reply{kid: "k"}))), obs.ReasonParameters)
 }
 
 // TestInitiatorResolvesThePeerAgain: sigB64 must verify under the key that is
@@ -352,11 +353,11 @@ func TestInitiatorResolvesThePeerAgain(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			w := newWorld(t)
 			x := w.start(w.initiator())
-			answer := x.answer(bobDID, aliceDID, wire.Response{Outcome: wire.Success, Data: x.data(&reply{kid: "k"})})
+			answer := x.answer(bobDID, aliceDID, success(x.data(&reply{kid: "k"})))
 			c.change(w)
 			_, err := x.pending.Finish(t.Context(), answer)
 			wantRejected(t, err, c.reason)
-			w.wantOneEvent(c.reason)
+			w.wantOneEvent(c.reason, bobDID, x.msg.ID)
 			if !x.erased() {
 				t.Fatal("secrets are not erased")
 			}
@@ -386,13 +387,49 @@ func TestInitiatorPinsNoKey(t *testing.T) {
 	wantRejected(t, err, obs.ReasonSignature)
 }
 
+// TestFinishPanics: a resolver that panics leaves no secrets, and the handshake
+// is over.
+func TestFinishPanics(t *testing.T) {
+	w := newWorld(t)
+	x := w.start(w.initiator())
+	answer := x.answer(bobDID, aliceDID, success(x.data(&reply{kid: "k"})))
+	w.registry.hook = func() { panic("resolver bug") }
+	func() {
+		defer func() {
+			if recover() != "resolver bug" {
+				t.Error("the panic is lost")
+			}
+		}()
+		_, _ = x.pending.Finish(t.Context(), answer)
+	}()
+	if _, err := x.pending.Finish(t.Context(), answer); !errors.Is(err, ErrFinished) || !x.erased() {
+		t.Fatal(err)
+	}
+}
+
 func TestInitiatorClockFailsAtTheEnd(t *testing.T) {
 	w := newWorld(t)
-	c := &lateClock{Clock: w.clock, left: 3} // two for Start, one for the resolution in Finish
+	c := &lateClock{Clock: w.clock, left: 3, err: errors.New("no time")} // two for Start, one for the resolution in Finish
 	x := w.start(w.initiator(func(cfg *InitiatorConfig) { cfg.Clock = c }))
 	_, err := x.finish(x.data(&reply{kid: "k"}))
 	wantRejected(t, err, obs.ReasonClock)
-	w.wantOneEvent(obs.ReasonClock)
+	w.wantOneEvent(obs.ReasonClock, bobDID, x.msg.ID)
+}
+
+// TestInitiatorSessionLifetime: the session has the bounds that the host chose.
+func TestInitiatorSessionLifetime(t *testing.T) {
+	w := newWorld(t)
+	x := w.start(w.initiator(func(c *InitiatorConfig) {
+		c.Lifetime = session.Lifetime{MaxAge: time.Hour, IdleTimeout: time.Minute, MaxMessages: 5}
+	}))
+	s, err := x.finish(x.data(&reply{kid: "k"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.clock.Advance(time.Minute + time.Second)
+	if _, err := s.Seal([]byte("x"), nil); !errors.Is(err, session.ErrExpired) {
+		t.Fatal(err)
+	}
 }
 
 // TestPendingClose: the host gives up. The secrets are erased and no response
@@ -446,7 +483,7 @@ func TestFinishRace(t *testing.T) {
 	for _, closing := range []bool{false, true} {
 		w := newWorld(t)
 		x := w.start(w.initiator())
-		answer := x.answer(bobDID, aliceDID, wire.Response{Outcome: wire.Success, Data: x.data(&reply{kid: "k"})})
+		answer := x.answer(bobDID, aliceDID, success(x.data(&reply{kid: "k"})))
 		var made atomic.Int32
 		var wg sync.WaitGroup
 		for range 16 {

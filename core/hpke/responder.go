@@ -55,22 +55,32 @@ type ResponderConfig struct {
 	Self   did.DID
 	Signer crypto.Signer
 	// KEMKey is the key that the registry selects for Self (06 §3.1). When it
-	// fails, for example because its hardware cannot be reached, the init is
-	// refused like one that does not fit the key.
+	// fails, for example because its hardware cannot be reached, the peer gets
+	// the answer that every refused init gets, and the event says that the
+	// peer is not at fault.
+	//
+	// The public keys of Signer and KEMKey are read once, by NewResponder. A
+	// host that replaces a key makes a new Responder.
 	KEMKey crypto.KEMKey
 	// Lifetime bounds every session, as in session.DefaultLifetime.
 	Lifetime session.Lifetime
 	// Accept takes the session of an accepted init, before the response is
 	// sent. The host stores it, and closes it when it is no longer needed. When
-	// Accept returns an error, the session is closed and the peer gets a signed
-	// InternalError.
+	// Accept returns an error, or panics, the session is closed. After an error
+	// the peer gets a signed InternalError.
+	//
+	// The host also limits how many sessions a peer can have. The replay store
+	// bounds only the inits of 600 s, so with an IdleTimeout over 600 s a peer
+	// can hold more live sessions than the store has room for its inits.
 	Accept func(ctx context.Context, s *Session) error
 	// Cookie, if set, is the check of 04 §7: it returns an error for an init
 	// whose metadata holds no valid cookie. Everything it sees is unverified.
 	// A cookie must be bound to the context id and to the DIDs of both agents,
 	// and may be required only from an initiator that has a way to get one.
 	//
-	// It runs in Precheck and again in Handle, so it must give the same answer
+	// 04 §7 wants the check before any resolution or signature check, which only
+	// Precheck can do: a host that sets Cookie MUST give Precheck to its
+	// transport. The check runs again in Handle, so it must give the same answer
 	// twice: it must not use up the cookie that it checks.
 	Cookie func(ctx context.Context, p wire.Parsed) error
 }
@@ -91,11 +101,20 @@ func NewResponder(c ResponderConfig) (*Responder, error) {
 		return nil, invalid("no replay store, resolver or accept function")
 	case c.Self.IsZero():
 		return nil, invalid("no own DID")
-	case c.Signer == nil || !signingKey(c.Signer.Public()):
-		return nil, invalid("no signer with an Ed25519 or secp256k1 key")
-	case c.KEMKey == nil || !x25519Key(c.KEMKey):
-		return nil, invalid("no X25519 KEM key")
+	case c.Signer == nil:
+		return nil, invalid("no signer")
+	case c.KEMKey == nil:
+		return nil, invalid("no KEM key")
 	}
+	signer := pinnedSigner{c.Signer, c.Signer.Public()}
+	if !signingKey(signer.public) {
+		return nil, invalid("the signer has no Ed25519 or secp256k1 key")
+	}
+	kem := pinnedKEMKey{c.KEMKey, c.KEMKey.PublicKey(), c.KEMKey.Public()}
+	if c.KEMKey.Curve() != ecdh.X25519() || kem.public == nil || !bytes.Equal(kem.public.Bytes(), kem.raw[:]) {
+		return nil, invalid("the KEM key has no X25519 public key, or two")
+	}
+	c.Signer, c.KEMKey = signer, kem
 	return &Responder{cfg: &c}, nil
 }
 
@@ -106,23 +125,42 @@ func signingKey(k crypto.PublicKey) bool {
 	return k != nil && (k.Alg() == crypto.AlgEd25519 || k.Alg() == crypto.AlgES256K)
 }
 
-// x25519Key reports whether both methods of k name the same X25519 key.
-func x25519Key(k crypto.KEMKey) bool {
-	pub, named := k.PublicKey(), k.Public()
-	return k.Curve() == ecdh.X25519() && pub != nil && pub.Curve() == ecdh.X25519() && bytes.Equal(pub.Bytes(), named[:])
+// pinnedSigner and pinnedKEMKey are the keys of the host with the public part
+// that they had when the Responder was made. A handle that says something else
+// later would otherwise put a key into the response or the session that the
+// handshake did not use.
+type pinnedSigner struct {
+	crypto.Signer
+	public crypto.PublicKey
 }
 
-// Precheck is the part of the checks that costs no public-key operation and no
-// resolution, so the transport must call it before it verifies anything: the
-// syntax of the ctxID (04 §2) and the cookie (04 §7). It passes a message that
-// is no init. An init that it passes is still unverified.
+func (s pinnedSigner) Public() crypto.PublicKey { return s.public }
+
+type pinnedKEMKey struct {
+	crypto.KEMKey
+	public *ecdh.PublicKey
+	raw    [32]byte
+}
+
+func (k pinnedKEMKey) PublicKey() *ecdh.PublicKey { return k.public }
+
+func (k pinnedKEMKey) Public() [32]byte { return k.raw }
+
+func (k pinnedKEMKey) Curve() ecdh.Curve { return ecdh.X25519() }
+
+// Precheck checks the syntax of the ctxID and the cookie. The spec wants the
+// first before any public-key operation (04 §2), and the second before the
+// resolution of the peer too (04 §7), thus before the envelope is verified.
 //
-// Handle makes the same checks again. Without Precheck an init is thus refused
-// for the same faults, but only after its signature has cost the responder a
-// resolution and a verification.
+// A host MUST give Precheck to every transport that brings messages to Handle:
+// ServerOptions.Precheck in core/httpwire and in the websocket adapter. Handle
+// makes the same checks again, but it gets the message after the verification.
+// So without Precheck the responder does not conform to 04, and a peer with a
+// wrong ctxID or without a cookie makes it resolve and verify.
 //
-// Its error is a *core.Rejection, which the transport reports. Unlike Handle,
-// Precheck does not, so that there is one report per message.
+// It passes a message that is no init. An init that it passes is still
+// unverified. Its error is a *core.Rejection, which the transport reports.
+// Unlike Handle, Precheck does not, so that there is one report per message.
 func (r *Responder) Precheck(ctx context.Context, p wire.Parsed) error {
 	if r == nil || r.cfg == nil {
 		return ErrConfig
@@ -145,43 +183,49 @@ func (r *Responder) precheck(ctx context.Context, p wire.Parsed) error {
 
 // Handle answers a verified init. It has the form of a handler of package
 // wire. When every check of 04 §6 has passed, it gives the new session to
-// Accept and returns the response envelope.
+// Accept and returns the response envelope. The transport MUST have called
+// Precheck before it verified the message.
 //
-// An init that fails a check, or whose nonce cannot be reserved, gets the
-// generic error, which wraps core.ErrAuthentication and the cause, and is
-// reported once. The transport must answer it like a message whose envelope
-// fails, with wire.FailureBody. An error of the host after the last check, from
-// the signer or from Accept, is returned as it is, and reported as a
-// diagnostic.
+// An init that fails a check, or for which the KEM key or the replay store
+// fails, is refused and reported once. The error has the generic text and wraps
+// core.ErrAuthentication and the cause. The transport must answer it like a
+// message whose envelope fails, with wire.FailureBody.
+//
+// After the last check the init is accepted. An error of the signer or of
+// Accept is then no refusal, whatever it wraps. It is returned with its own
+// text, for the host only, and reported as a diagnostic.
 func (r *Responder) Handle(ctx context.Context, m wire.VerifiedMessage) (wire.Response, error) {
 	if r == nil || r.cfg == nil {
 		return wire.Response{}, ErrConfig
 	}
 	from := m.Provenance()
 	a, err := r.agree(ctx, m)
+	if err == nil {
+		a.at, err = r.reserve(ctx, a)
+	}
 	if err != nil {
 		trace(ctx, r.cfg.Settings, from.Signer(), m.ID(), err)
-		return wire.Response{}, refusal{err}
+		return wire.Response{}, refusal{failure{err}}
 	}
 	resp, err := r.respond(ctx, a, seal.Key(from))
 	if err != nil {
 		r.cfg.Settings.Trace(ctx, obs.Event{Outcome: obs.OutcomeDiagnostic, Stage: obs.StageDeliver,
 			Subject: obs.Unverified(from.Signer().AsSent()), MessageID: obs.Unverified(m.ID()),
 			Detail: obs.Known("the init was accepted, but the signer, the session or the accept function failed")})
+		return wire.Response{}, hostError{err}
 	}
-	return resp, err
+	return resp, nil
 }
 
 // agreed is what the checks of an init leave.
 type agreed struct {
 	initDID    did.DID
-	at         time.Time
+	ts, at     time.Time            // of the init, and when it was accepted
 	transcript handshake.Transcript // without the kid
 	seed       secret.Bytes
 }
 
-// agree makes the checks of 04 §6 in the order given there. The nonce is
-// reserved last, so an init that is refused does not use it up (00 §7.4).
+// agree makes the checks of 04 §6 in the order given there, all but the last.
 func (r *Responder) agree(ctx context.Context, m wire.VerifiedMessage) (agreed, error) {
 	c := r.cfg
 	if m.TaskID() != Task { // also the zero VerifiedMessage
@@ -201,8 +245,7 @@ func (r *Responder) agree(ctx context.Context, m wire.VerifiedMessage) (agreed, 
 	if !in.RespDID.Equal(c.Self) || !from.Recipient().Equal(c.Self) {
 		return agreed{}, reject(obs.ReasonRecipient, "the init is for another agent")
 	}
-	at, err := r.fresh(in.Timestamp)
-	if err != nil {
+	if _, err := r.fresh(in.Timestamp); err != nil {
 		return agreed{}, err
 	}
 	names := handshake.Names{ContextID: m.ContextID(), InitDID: in.InitDID.AsSent(), RespDID: in.RespDID.AsSent()}
@@ -222,11 +265,7 @@ func (r *Responder) agree(ctx context.Context, m wire.VerifiedMessage) (agreed, 
 	if err != nil {
 		return agreed{}, err
 	}
-	if err := r.reserve(ctx, m.ContextID(), in); err != nil {
-		seed.Destroy()
-		return agreed{}, err
-	}
-	return agreed{initDID: in.InitDID, at: at, seed: seed, transcript: handshake.Transcript{
+	return agreed{initDID: in.InitDID, ts: in.Timestamp, seed: seed, transcript: handshake.Transcript{
 		Names: names, Nonce: in.Nonce, Enc: in.Enc, EphC: in.EphC, EphS: ephS,
 	}}, nil
 }
@@ -235,7 +274,7 @@ func (r *Responder) agree(ctx context.Context, m wire.VerifiedMessage) (agreed, 
 func (r *Responder) fresh(ts time.Time) (time.Time, error) {
 	now, err := clock.Read(r.cfg.Clock)
 	if err != nil {
-		return time.Time{}, reject(obs.ReasonClock, "the clock failed")
+		return time.Time{}, rejectFor(err, obs.ReasonClock, "the clock failed")
 	}
 	if now.Sub(ts) > replay.HPKEInitWindow {
 		return time.Time{}, reject(obs.ReasonStale, "ts is older than 120 s")
@@ -246,10 +285,27 @@ func (r *Responder) fresh(ts time.Time) (time.Time, error) {
 	return now, nil
 }
 
-func (r *Responder) reserve(ctx context.Context, contextID string, in handshake.Init) error {
-	return reservation.Do(ctx, r.cfg.Replay, replay.Reservation{
-		Scope: replay.ScopeHPKEInit, Owner: in.InitDID.String(), ID: contextID, Nonce: in.Nonce, Created: in.Timestamp,
-	}, func() error { _, err := r.fresh(in.Timestamp); return err })
+// reserve is the last check, so an init that is refused does not use up its
+// nonce (00 §7.4). It returns the time at which the init was accepted, and
+// erases the seed of a when it is not.
+//
+// It checks ts again first. The store keeps a nonce for 600 s, so a copy of an
+// init that waited longer than that in the KEM key would find it free again.
+func (r *Responder) reserve(ctx context.Context, a agreed) (at time.Time, err error) {
+	reserved := false
+	defer func() {
+		if !reserved { // also when the store panics
+			a.seed.Destroy()
+		}
+	}()
+	if at, err = r.fresh(a.ts); err != nil {
+		return at, err
+	}
+	err = reservation.Do(ctx, r.cfg.Replay, replay.Reservation{
+		Scope: replay.ScopeHPKEInit, Owner: a.initDID.String(), ID: a.transcript.ContextID, Nonce: a.transcript.Nonce, Created: a.ts,
+	}, func() error { _, err := r.fresh(a.ts); return err })
+	reserved = err == nil
+	return at, err
 }
 
 // respond signs the response, and only then makes the session, which has its
@@ -263,7 +319,8 @@ func (r *Responder) respond(ctx context.Context, a agreed, initiator crypto.Publ
 	if err != nil {
 		return wire.Response{}, err
 	}
-	kem, err := crypto.ParseX25519PublicKey(c.KEMKey.PublicKey().Bytes())
+	public := c.KEMKey.Public()
+	kem, err := crypto.ParseX25519PublicKey(public[:])
 	if err != nil {
 		return wire.Response{}, err
 	}
@@ -275,9 +332,15 @@ func (r *Responder) respond(ctx context.Context, a agreed, initiator crypto.Publ
 	if err != nil {
 		return wire.Response{}, err
 	}
+	accepted := false
+	defer func() {
+		if !accepted { // also when Accept panics
+			s.Close()
+		}
+	}()
 	if err := c.Accept(ctx, s); err != nil {
-		s.Close()
 		return wire.Response{}, err
 	}
+	accepted = true
 	return wire.Response{Outcome: wire.Success, TaskID: Task, Data: data}, nil
 }
