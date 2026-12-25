@@ -39,6 +39,7 @@ import (
 	"github.com/ethereum/go-ethereum/common/hexutil"
 	"github.com/ethereum/go-ethereum/core/types"
 	gethcrypto "github.com/ethereum/go-ethereum/crypto"
+	"github.com/ethereum/go-ethereum/rpc"
 
 	"github.com/sage-x-project/sage/adapters/registry/ethereum/internal/agentcardregistry"
 	"github.com/sage-x-project/sage/core/crypto"
@@ -587,20 +588,22 @@ func TestFormsOfARevert(t *testing.T) {
 		text string
 		data any
 		want string // after ErrRefused; "-": another error
+		code int
 	}{
-		"word before the data": {"VM execution error.", "Reverted " + reason, `: "Not agent owner"`},
-		"no data":              {"execution reverted: Not agent owner", nil, `: "execution reverted: Not agent owner"`},
-		"data without meaning": {"Execution Reverted", "0xzz", `: "Execution Reverted"`},
-		"data is no text":      {"execution reverted", map[string]any{}, `: "execution reverted"`},
-		"controls a terminal":  {"reverted \x1b[2J", nil, `: "reverted \x1b[2J"`},
-		"another error":        {"header not found", nil, "-"},
-		"it names a block":     {"header not found", "0x" + strings.Repeat("ab", 32), "-"},
-		"it has empty data":    {"unknown block", "0x", "-"},
+		"word before the data": {"VM execution error.", "Reverted " + reason, `: "Not agent owner"`, -32000},
+		"no data":              {"execution reverted: Not agent owner", nil, `: "execution reverted: Not agent owner"`, -32000},
+		"data without meaning": {"Execution Reverted", "0xzz", `: "Execution Reverted"`, -32000},
+		"data is no text":      {"execution reverted", map[string]any{}, `: "execution reverted"`, -32000},
+		"controls a terminal":  {"reverted \x1b[2J", nil, `: "reverted \x1b[2J"`, -32000},
+		"only the code":        {"failed", nil, `: "failed"`, 3},
+		"another error":        {"header not found", nil, "-", -32000},
+		"it names a block":     {"header not found", "0x" + strings.Repeat("ab", 32), "-", -32000},
+		"it has empty data":    {"unknown block", "0x", "-", -32000},
 	} {
 		n, o := newNode(t, oneAgent(t)), newNode(t, oneAgent(t))
 		n.hook = func(w http.ResponseWriter, method string) bool {
 			return method == "eth_estimateGas" && json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": 1, "error": map[string]any{
-				"code": -32000, "message": c.text, "data": c.data,
+				"code": c.code, "message": c.text, "data": c.data,
 			}}) == nil
 		}
 		_, err := deactivate(t, newRegistrar(t, n, o))
@@ -687,36 +690,56 @@ func TestBroadcastTimeLimit(t *testing.T) {
 // A node that fails for a moment gets the transaction again, while another one
 // takes it and says nothing, or does not answer. One that has it does not.
 func TestShortFailure(t *testing.T) {
-	busy := func(w http.ResponseWriter) { replyError(w, "too many requests") }
-	silent := func(http.ResponseWriter) { time.Sleep(1200 * time.Millisecond) }
-	for name, c := range map[string]struct {
-		failure func(http.ResponseWriter)
-		times   int
-		silent  bool // the other node
-	}{
-		"the other one takes it":        {busy, 2, false},
-		"the other one does not answer": {busy, 2, true},
-		"a request gets lost":           {silent, 1, false},
-	} {
+	for name, silent := range map[string]bool{"the other one takes it": false, "the other one does not answer": true} {
 		n, o := newNode(t, oneAgent(t)), newNode(t, oneAgent(t))
-		if c.silent {
+		if silent {
 			o.stall("eth_sendRawTransaction")
 		}
+		left := 2
 		n.hook = func(w http.ResponseWriter, method string) bool {
-			if method != "eth_sendRawTransaction" || c.times == 0 {
+			if method != "eth_sendRawTransaction" || left == 0 {
 				return false
 			}
 			n.account.sent = nil // it did not take it
-			c.times--
-			c.failure(w)
-			return true
+			left--
+			return replyError(w, "too many requests")
 		}
 		r := newRegistrar(t, n, o)
-		r.patience = 3 * time.Second
+		r.patience = time.Second
 		h, err := deactivate(t, r)
-		if h == (TxHash{}) || c.silent != (err != nil) || len(n.account.sent) != 1 || c.times != 0 {
+		if h == (TxHash{}) || silent != (err != nil) || len(n.account.sent) != 1 || left != 0 {
 			t.Errorf("%s: %s, %v, sent %d", name, h, err, len(n.account.sent))
 		}
+	}
+}
+
+// A request that gets no answer is given up in time for another one.
+func TestLostRequest(t *testing.T) {
+	n, o := newNode(t, oneAgent(t)), newNode(t, oneAgent(t))
+	n.stall("eth_sendRawTransaction")
+	r := newRegistrar(t, n, o)
+	r.patience = 3 * time.Second
+	time.AfterFunc(700*time.Millisecond, func() { n.edit(func(n *node) { n.stalled = "" }) })
+	if h, err := deactivate(t, r); h == (TxHash{}) || err != nil || len(n.account.sent) != 1 {
+		t.Errorf("%s, %v, sent %d", h, err, len(n.account.sent))
+	}
+}
+
+// The reason that a node gave is reported, also when it falls silent later.
+func TestReasonBeforeSilence(t *testing.T) {
+	n, o := newNode(t, oneAgent(t)), newNode(t, oneAgent(t))
+	n.hook = func(w http.ResponseWriter, method string) bool {
+		if method != "eth_sendRawTransaction" {
+			return false
+		}
+		n.stalled = method
+		return replyError(w, "busy")
+	}
+	r := newRegistrar(t, n, o)
+	r.patience = time.Second
+	var said rpc.Error
+	if h, err := deactivate(t, r); h == (TxHash{}) || !errors.As(err, &said) || said.Error() != "busy" {
+		t.Errorf("%s, %v", h, err)
 	}
 }
 

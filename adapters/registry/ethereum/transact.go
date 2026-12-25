@@ -519,8 +519,8 @@ func (q quorum) broadcast(ctx context.Context, tx *types.Transaction, patience, 
 				return nil // nodes share transactions, so another one can be faster
 			case strings.Contains(text, "nonce too low"):
 				return err // this one or another one is in a block already
-			case last == nil || ctx.Err() == nil:
-				last = err
+			case last == nil || text != "":
+				last = err // what the node said is more than that a later attempt timed out
 			}
 			select {
 			case <-ctx.Done():
