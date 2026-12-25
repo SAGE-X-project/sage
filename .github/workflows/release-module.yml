@@ -1,0 +1,203 @@
+name: Release a module
+
+# Releases the core module or an adapter module. The tag is
+# <directory>/v<version>, for example core/v1.2.3 (docs/dev/releasing-modules.md).
+# The root module and its commands are released by release.yml.
+on:
+  push:
+    tags:
+      - 'core/v*'
+      - 'adapters/**/v*'
+
+permissions: {}
+
+concurrency:
+  group: release-module-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  GO_VERSION: '1.26.12'
+  GOTOOLCHAIN: auto
+  TAG: ${{ github.ref_name }}
+
+# Named, bash also stops when a command before a pipe fails (-o pipefail).
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # Makes the files that are signed. It runs no code of the module.
+  package:
+    name: Check and package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      directory: ${{ steps.check.outputs.directory }}
+      path: ${{ steps.check.outputs.path }}
+      version: ${{ steps.check.outputs.version }}
+      prerelease: ${{ steps.check.outputs.prerelease }}
+    env:
+      # The tag is new: ask the repository, not the proxy, and leave the public
+      # checksum database alone until every check has passed.
+      GONOPROXY: github.com/sage-x-project
+      GONOSUMDB: github.com/sage-x-project
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # This catches a mistake. Someone who may create the tag can also change
+      # this file in the commit that it names, so the ruleset of the repository
+      # decides who may create the tags of the modules.
+      - name: Check that the tag is on main
+        run: git merge-base --is-ancestor HEAD origin/main
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false # nothing that another workflow wrote goes into a release
+      - name: Check the tag and go.mod
+        id: check
+        run: python3 .github/scripts/release_module.py check "$TAG" | tee -a "$GITHUB_OUTPUT"
+      - name: Package the module
+        run: python3 .github/scripts/release_module.py package "$TAG" "$RUNNER_TEMP/release"
+      - name: Install syft
+        uses: anchore/sbom-action/download-syft@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+      # The scan reads the content of the zip, with the go.mod that a consumer
+      # sees: next to a replace directive, syft lists core without its version.
+      - name: Write the SBOM of the package
+        env:
+          BASE: ${{ steps.check.outputs.base }}
+          DIRECTORY: ${{ steps.check.outputs.directory }}
+          MODULE: ${{ steps.check.outputs.path }}
+          VERSION: ${{ steps.check.outputs.version }}
+        run: |
+          mkdir "$RUNNER_TEMP/content"
+          unzip -q "$RUNNER_TEMP/release/$BASE.zip" -d "$RUNNER_TEMP/content"
+          content=$RUNNER_TEMP/content/$MODULE@$VERSION
+          python3 .github/scripts/release_module.py published "$TAG"
+          cp "$DIRECTORY/go.mod" "$DIRECTORY/go.sum" "$content"
+          syft scan "dir:$content" --source-name "$MODULE" --source-version "$VERSION" \
+            --output "cyclonedx-json=$RUNNER_TEMP/release/$BASE.cdx.json"
+          python3 .github/scripts/release_module.py sums "$RUNNER_TEMP/release"
+      - name: Keep the files for the next job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: ${{ runner.temp }}/release
+          if-no-files-found: error
+          retention-days: 5
+
+  # Runs the code of the module and of its dependencies, so it is a job of its
+  # own: on the runner of the first one, a test could change what is signed.
+  test:
+    name: Test with the versions that a consumer gets
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    env:
+      GONOPROXY: github.com/sage-x-project
+      GONOSUMDB: github.com/sage-x-project
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+      - name: Vet and test
+        env:
+          DIRECTORY: ${{ needs.package.outputs.directory }}
+        run: |
+          python3 .github/scripts/release_module.py published "$TAG"
+          cd "$DIRECTORY"
+          go vet ./...
+          go test -count=1 ./...
+
+  # Signs and publishes. It checks nothing out and runs no code of the repository.
+  publish:
+    name: Sign and publish
+    needs: [package, test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write      # create the GitHub release
+      id-token: write      # Sigstore keyless signing
+      attestations: write  # store the provenance
+    steps:
+      - name: Fetch the files
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: release
+          path: release
+      - name: Check the files
+        working-directory: release
+        run: sha256sum --check --strict SHA256SUMS
+      - name: Attest the build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            release/*.zip
+            release/*.go.sum
+            release/*.cdx.json
+            release/SHA256SUMS
+      - name: Create the release
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PRERELEASE: ${{ needs.package.outputs.prerelease }}
+        run: |
+          gh release create "$TAG" --verify-tag --latest=false --prerelease="$PRERELEASE" \
+            --title "$TAG" --notes-file NOTES.md ./*.zip ./*.go.sum ./*.cdx.json SHA256SUMS
+
+  # Does what SECURITY.md tells a user to do, from the public side.
+  verify:
+    name: Verify as a user
+    needs: [package, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      attestations: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+      - name: Verify the files of the release
+        run: |
+          mkdir files && cd files
+          gh release download "$TAG"
+          sha256sum --check --strict SHA256SUMS
+          for file in *; do
+            gh attestation verify "$file" --repo "$GH_REPO" \
+              --signer-workflow "$GH_REPO/.github/workflows/release-module.yml" --source-ref "refs/tags/$TAG"
+          done
+      - name: Use the module from the public proxy and checksum database
+        env:
+          GOPROXY: https://proxy.golang.org # without the fallback to GitHub
+          MODULE: ${{ needs.package.outputs.path }}
+          VERSION: ${{ needs.package.outputs.version }}
+        run: |
+          mkdir consumer && cd consumer
+          go mod init example.invalid/consumer
+          # The proxy may still remember that the version did not exist.
+          for wait in 0 60 120 240; do
+            sleep "$wait"
+            if go get "$MODULE/...@$VERSION"; then break; fi
+          done
+          go build "$MODULE/..."
+          test "$(grep --count --fixed-strings --line-regexp -f ../files/*.go.sum go.sum)" = 2
