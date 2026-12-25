@@ -597,7 +597,7 @@ bindings:
 bindings-check:
 	@echo "Checking Go contract bindings for drift..."
 	@rm -rf $(REPORTS_DIR)/bindings && CONTRACTS_DIR="$(CONTRACTS_DIR)" GOTOOLCHAIN=$(GOTOOLCHAIN) tools/scripts/gen-bindings.sh $(REPORTS_DIR)/bindings >/dev/null
-	@diff -r $(REPORTS_DIR)/bindings pkg/blockchain/ethereum/contracts/agentcardregistry \
+	@diff -r $(REPORTS_DIR)/bindings adapters/registry/ethereum/internal/agentcardregistry \
 		|| { echo "Go bindings are out of date: run 'make bindings' and commit the result"; exit 1; }
 	@echo "Bindings are up to date"
 

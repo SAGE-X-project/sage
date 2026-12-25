@@ -305,8 +305,10 @@ go test -cover ./...     # Coverage
 
 The contracts and their 219 Hardhat tests live in
 [sage-contracts](https://github.com/SAGE-X-project/sage-contracts). This
-repository only checks that its Go bindings match the ABIs published there
-at the commit pinned in `.contracts-version`:
+repository only checks that the Go bindings in `adapters/registry/ethereum`
+match the ABI published there at the commit pinned in `.contracts-version`.
+The older bindings in `pkg/blockchain/ethereum/contracts` belong to the
+registry that is deployed today and are no longer regenerated:
 
 ```bash
 make contracts-checkout  # clone sage-contracts into .sage-contracts at the pinned commit
