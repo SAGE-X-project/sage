@@ -50,11 +50,13 @@ var ErrDisagreement = errors.New("ethereum: the endpoints disagree")
 var ErrNetwork = errors.New("ethereum: wrong or unready network")
 
 // block is what the resolver needs to know about a block. The hash is the one
-// that the node reports; the endpoints have to agree on it.
+// that the node reports; the endpoints have to agree on it, and on the rest.
 type block struct {
-	number uint64
-	hash   common.Hash
-	time   uint64
+	number    uint64
+	hash      common.Hash
+	time      uint64
+	base      uint64 // the base fee, 0 if the block has none
+	amsterdam bool   // the rules of that fork are in force
 }
 
 // endpoint is one JSON-RPC node.
@@ -127,7 +129,7 @@ func (e *endpoint) at(ctx context.Context, number uint64) (block, error) {
 	return b, err
 }
 
-// block reads the three members itself. The header type of go-ethereum
+// block reads the members itself. The header type of go-ethereum
 // computes the hash from the members that it knows, which is wrong for a
 // block with members of a later fork.
 func (e *endpoint) block(ctx context.Context, which string) (block, error) {
@@ -135,6 +137,9 @@ func (e *endpoint) block(ctx context.Context, which string) (block, error) {
 		Number    *hexutil.Uint64 `json:"number"`
 		Hash      *common.Hash    `json:"hash"`
 		Timestamp *hexutil.Uint64 `json:"timestamp"`
+		BaseFee   hexutil.Uint64  `json:"baseFeePerGas"`
+		// Blocks have the hash of an access list since Amsterdam (EIP-7928).
+		AccessList *common.Hash `json:"blockAccessListHash"`
 	}
 	b, err := ask(ctx, e, func(ctx context.Context) (b *header, err error) {
 		err = e.rpc.CallContext(ctx, &b, "eth_getBlockByNumber", which, false)
@@ -146,7 +151,9 @@ func (e *endpoint) block(ctx context.Context, which string) (block, error) {
 	if b == nil || b.Number == nil || b.Hash == nil || b.Timestamp == nil {
 		return block{}, ErrNetwork
 	}
-	return block{number: uint64(*b.Number), hash: *b.Hash, time: uint64(*b.Timestamp)}, nil
+	return block{
+		number: uint64(*b.Number), hash: *b.Hash, time: uint64(*b.Timestamp), base: uint64(b.BaseFee), amsterdam: b.AccessList != nil,
+	}, nil
 }
 
 // endpointError says which endpoint failed. The cause is not in its text,
