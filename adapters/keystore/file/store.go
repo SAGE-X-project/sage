@@ -24,8 +24,13 @@
 // that the host picks (ID). It is never named or found by its KeyID, which is
 // for logs only (E01-13). The store gives out handles that sign or agree on
 // keys; no method returns a private key. So a passphrase is changed by
-// importing the key again with Replace, from where the host has it; a key that
-// Create made is rotated instead (ID.Name).
+// importing the key again with Replace, from where the host has it; a signing
+// or KEM key that Create made is rotated instead (ID.Name).
+//
+// The key of a registry account cannot be rotated: the registry has no way to
+// give an agent to another account. Whoever loses it loses the agent, its
+// stake and what is in the account. Import one that the host also keeps
+// elsewhere, or keep a copy of its file, which opens with its passphrase.
 //
 // Do not store one key in two roles. The store does not notice it, and then
 // the limits of a role protect nothing.
@@ -63,8 +68,8 @@
 //   - Memory: a handle holds the private key while it is in use, and the Go
 //     runtime may keep copies (package core/secret). The working memory of
 //     Argon2id, from which the encryption key can be computed, is not cleared.
-//     One derivation runs at a time in each Store, so a host that opens
-//     several needs 64 MiB for each.
+//     One derivation runs at a time in each Store and needs 64 MiB, and up to
+//     twice that until the garbage collector has run.
 //
 // A DID does not name its network (E06-06), so agents of two networks of one
 // chain need two directories.
@@ -170,6 +175,9 @@ type WriteOptions struct {
 	// or Delete. It is for a key that is not in use, or for the same key
 	// under a new passphrase. To change a key in use, see ID.Name.
 	//
+	// After an error, except one of the arguments, either key can be in place.
+	// Open the entry to find out which.
+	//
 	// Another write of the same entry that runs meanwhile may fail.
 	Replace bool
 }
@@ -177,9 +185,9 @@ type WriteOptions struct {
 // Create makes a new random key of type k and stores it under id. Signer or
 // KEMKey then returns its handle.
 //
-// Without Replace the file system must support hard links. After an error
-// other than ErrExists the new entry may be in place, if only flushing the
-// directory to the disk failed.
+// Without Replace the file system must support hard links. The new entry can
+// be in place after an error of the file system too, for example if only the
+// flush of the directory failed.
 func (s *Store) Create(id ID, k KeyType, passphrase secret.Bytes, o WriteOptions) error {
 	key, err := secret.Random(rand.Reader, keySize)
 	if err != nil {

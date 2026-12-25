@@ -46,6 +46,8 @@ type ID struct {
 	// delete the old entry only after that. A listed key is not yet a used
 	// one: a peer takes a single signing key and a single KEM key from a
 	// record (§3.1), which can be the old one until it is revoked.
+	//
+	// None of this works for RoleRegistryTx, whose account owns the agent.
 	Name string
 }
 
