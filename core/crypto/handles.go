@@ -49,6 +49,7 @@ const (
 	PurposeHPKEResponse         // 04: the responder's signature over the response
 	PurposeCardProof            // 07: an agent card proof
 	PurposePoP                  // 06: a registry proof of possession
+	PurposeRegistryTx           // an Ethereum transaction to the registry (not a SAGE signature)
 
 	purposeEnd // sentinel, not a purpose
 )
@@ -70,6 +71,8 @@ func (p Purpose) String() string {
 		return "card_proof"
 	case PurposePoP:
 		return "pop"
+	case PurposeRegistryTx:
+		return "registry_tx"
 	default:
 		return "unknown"
 	}
