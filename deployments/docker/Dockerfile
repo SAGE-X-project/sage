@@ -20,6 +20,7 @@ COPY go.mod go.sum ./
 COPY core/go.mod core/go.sum ./core/
 COPY adapters/keystore/file/go.mod adapters/keystore/file/go.sum ./adapters/keystore/file/
 COPY adapters/registry/ethereum/go.mod adapters/registry/ethereum/go.sum ./adapters/registry/ethereum/
+COPY adapters/websocket/go.mod adapters/websocket/go.sum ./adapters/websocket/
 
 # Download dependencies
 RUN go mod download
@@ -49,6 +50,7 @@ WORKDIR /home/sage
 
 # Copy binaries from builder
 COPY --from=builder /app/build/bin/* /usr/local/bin/
+COPY LICENSE LICENSES/GPL-3.0.txt NOTICE /usr/share/licenses/sage/
 
 # Copy configuration templates if they exist
 RUN --mount=type=bind,from=builder,source=/app,target=/tmp/app \

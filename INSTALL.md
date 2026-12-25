@@ -193,7 +193,7 @@ When distributing SAGE (modified or unmodified), you must:
 
 3. **Maintain License Notices**
    - Keep all LGPL-3.0 headers in source files
-   - Include `LICENSE`, `NOTICE`, and this `INSTALL.md`
+   - Include `LICENSE`, `LICENSES/GPL-3.0.txt`, `NOTICE`, and this `INSTALL.md`
 
 ### Installation Information
 
@@ -233,10 +233,12 @@ go build -o build/bin/sage-did ./cmd/sage-did
 If you use SAGE as a library in your application:
 
 -  **You CAN**: Use SAGE in proprietary applications
--  **You CAN**: Distribute your application under any license
--  **You MUST**: Provide SAGE source code (if modified)
--  **You MUST**: Allow users to replace SAGE library
--  **You MUST**: Include SAGE's LICENSE and NOTICE files
+-  **You CAN**: Distribute your application under a license of your choice, if it allows your users to change SAGE in it and to reverse engineer it for debugging such changes (LGPL-3.0, section 4)
+-  **You MUST**: Provide the source code of the SAGE version that you use, with your changes
+-  **You MUST**: Allow users to replace SAGE. Go links statically, so give them the source code or the object files of your application to link again
+-  **You MUST**: Say that your application uses SAGE under the LGPL-3.0, and include `LICENSE`, `LICENSES/GPL-3.0.txt` and `NOTICE`
+
+[ADR-004](docs/adr/004-license-of-the-go-modules.md) has the complete list.
 
 #### Recommended Distribution Method
 
@@ -245,12 +247,14 @@ your-application/
 ├── your-app-binary
 ├── README.md
 ├── YOUR_LICENSE          # Your application license
+├── relink/               # Source code or object files of your application
 ├── third-party/
 │   └── sage/
 │       ├── LICENSE       # SAGE's LGPL-3.0 license
+│       ├── GPL-3.0.txt   # The GPL-3.0, which the LGPL-3.0 builds on
 │       ├── NOTICE        # SAGE's third-party notices
 │       ├── INSTALL.md    # This file
-│       └── source/       # SAGE source code (if modified)
+│       └── source/       # SAGE source code
 ```
 
 ## Obtaining Source Code

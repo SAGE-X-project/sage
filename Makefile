@@ -616,6 +616,16 @@ docs-index:
 docs-index-check:
 	@python3 tools/scripts/gen-docs-index.py --check
 
+# Regenerate the list of Go modules in NOTICE (needs go-licenses v2.0.1)
+.PHONY: notice
+notice:
+	@GOTOOLCHAIN=$(GOTOOLCHAIN) python3 tools/scripts/gen-notice.py
+
+# Fail when the list in NOTICE differs from the modules that a build uses
+.PHONY: notice-check
+notice-check:
+	@GOTOOLCHAIN=$(GOTOOLCHAIN) python3 tools/scripts/gen-notice.py --check
+
 # Fail when Dockerfiles or workflows build with a Go version other than go.mod's toolchain
 .PHONY: check-go-version
 check-go-version:
