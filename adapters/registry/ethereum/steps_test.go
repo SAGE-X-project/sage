@@ -431,14 +431,14 @@ func TestRegisterIsSent(t *testing.T) {
 	}
 }
 
-// onSign calls f before it signs.
+// onSign calls f when it has signed.
 type onSign struct {
 	crypto.Signer
 	f func()
 }
 
 func (s onSign) Sign(ctx context.Context, p crypto.Purpose, msg []byte) (crypto.Signature, error) {
-	s.f()
+	defer s.f()
 	return s.Signer.Sign(ctx, p, msg)
 }
 
