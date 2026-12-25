@@ -32,7 +32,7 @@ import (
 )
 
 // HPKEDescription is the description of the hpke suite file (E04-15).
-const HPKEDescription = "HPKE profile (RFC 9180 base mode, X25519-HKDF-SHA256, HKDF-SHA256, ChaCha20-Poly1305, export only): info and export-context strings, the E2E secret combiner, traffic-key derivation and the acknowledgement tag. HPKE encapsulation is randomised and is covered only by `hpke-export-roundtrip`. `response-envelope` answers `init-object` and links its exporter to the seed of a session; see the `session` suite for the session id and the keys that come from a seed."
+const HPKEDescription = "HPKE profile (RFC 9180 base mode, X25519-HKDF-SHA256, HKDF-SHA256, ChaCha20-Poly1305, export only): info and export-context strings, the E2E secret combiner, traffic-key derivation and the acknowledgement tag. HPKE encapsulation is covered by `hpke-export-roundtrip` with a random ephemeral key, and by `init-object` and `response-envelope` with a fixed one. `response-envelope` answers `init-object` and links its exporter to the seed of a session; see the `session` suite for the session id and the keys that come from a seed."
 
 // The published hpke inputs. The keys and secrets of these vectors are SHA-256
 // of a label.
