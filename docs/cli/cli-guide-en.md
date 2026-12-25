@@ -27,17 +27,17 @@ Both follow SAGE 0.9.0-draft.1.1. This guide goes task by task. Every command pr
 ## Install
 
 ```bash
-git clone https://github.com/sage-x-project/sage.git
+git clone --branch spec/0.9.0-draft.1.1 https://github.com/sage-x-project/sage.git
 cd sage
-make build                       # build/bin/sage-crypto and build/bin/sage-did
+make build-crypto build-did
 export PATH="$PWD/build/bin:$PATH"
 sage-crypto --version
 sage-did --version
 ```
 
-`make install` puts the tools into the `bin` directory of Go instead.
+The tools are now in `build/bin`. `make install` puts them into the `bin` directory of Go instead.
 
-`make build` keeps the tools that are in `build/bin` already. After an update of the source, delete `build/bin` or run `make clean` first.
+Take the branch that the first command names. The branch `main` and the releases up to `v1.5.2` have earlier tools with the same names, which write private keys to the screen or into plain files. Until the first release of 0.9.0, `--version` prints `1.5.2` for both; only the new `sage-crypto` has the command `import`.
 
 ## Files
 

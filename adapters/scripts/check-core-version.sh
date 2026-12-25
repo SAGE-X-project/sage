@@ -22,6 +22,9 @@ if [[ ! "$version" =~ [-.]([0-9]{14})-([0-9a-f]{12})$ ]]; then
   exit 0
 fi
 time=${BASH_REMATCH[1]} revision=${BASH_REMATCH[2]}
+# Go takes only vX.0.0-TIME-REVISION, or a form with "0." before the time that
+# follows a tag.
+[[ "$version" =~ ^v[0-9]+\.0\.0-[0-9]{14}-|[-.]0\.[0-9]{14}- ]] || fail 'Go refuses a pseudo-version of this form'
 root=$(git rev-parse --show-toplevel)
 git merge-base --is-ancestor "$revision" HEAD 2>/dev/null || fail 'the commit is not in the history of this one'
 [ "$(TZ=UTC git show -s --format=%cd --date=format-local:%Y%m%d%H%M%S "$revision")" = "$time" ] || fail 'the commit has another time'

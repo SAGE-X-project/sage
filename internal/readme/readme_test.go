@@ -28,6 +28,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -92,6 +93,52 @@ func TestReadme(t *testing.T) {
 	for i := range want {
 		if blocks[i] != want[i] {
 			t.Errorf("Go block %d of README.md differs from its region in example_test.go:\n%s\nwant\n%s", i+1, blocks[i], want[i])
+		}
+	}
+}
+
+// anchors returns the names that GitHub gives to the headings of a Markdown
+// text. It does not number headings that occur twice.
+func anchors(markdown string) []string {
+	text := regexp.MustCompile("(?ms)^```.*?^```$").ReplaceAllString(markdown, "")
+	var out []string
+	for _, heading := range submatches(regexp.MustCompile(`(?m)^#+ +(.*?) *$`), text) {
+		name := regexp.MustCompile(`[^\p{L}\p{N}_ -]`).ReplaceAllString(strings.ToLower(heading), "")
+		out = append(out, strings.ReplaceAll(name, " ", "-"))
+	}
+	return out
+}
+
+// TestLinks: the links to files of this repository and to their headings lead
+// somewhere.
+func TestLinks(t *testing.T) {
+	read := func(name string) string {
+		text, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(text)
+	}
+	for _, name := range []string{"README.md", "SECURITY.md", "docs/cli/cli-guide-en.md", "docs/cli/cli-guide-ko.md"} {
+		from, links := filepath.Join("../..", name), 0
+		for _, link := range submatches(regexp.MustCompile(`\]\(([^)]+)\)`), read(from)) {
+			if strings.Contains(link, "://") {
+				continue
+			}
+			links++
+			path, anchor, _ := strings.Cut(link, "#")
+			target := from
+			if path != "" {
+				target = filepath.Join(filepath.Dir(from), path)
+			}
+			if _, err := os.Stat(target); err != nil {
+				t.Errorf("%s links to %s, which does not exist", name, link)
+			} else if anchor != "" && !slices.Contains(anchors(read(target)), anchor) {
+				t.Errorf("%s links to %s, which has no such heading", name, link)
+			}
+		}
+		if links == 0 {
+			t.Errorf("found no links in %s", name)
 		}
 	}
 }

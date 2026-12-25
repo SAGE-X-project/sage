@@ -126,6 +126,10 @@ type Reservation struct {
 //     until Created + TransportWindow + Skew for ScopeWireEnvelope, and for
 //     HPKEInitRetention from now for ScopeHPKEInit. Fifteen minutes from now is
 //     enough for all of them.
+//   - Serve one MaxAge and one Skew in each scope. Return ErrWindows for a
+//     reservation with others, or keep every reservation for fifteen minutes.
+//     Otherwise a process with longer windows accepts again what one with
+//     shorter windows let the store forget.
 //   - Never drop a reservation earlier. Return ErrFull when there is no room,
 //     and bound what one Owner can use, so that it does not lock out others.
 //   - Set RestoredAt to the present when reservations may have been lost, such

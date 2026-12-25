@@ -27,7 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `session.Config.RekeyInterval`, `session.SeqSize`, `HeaderSize`, `ReplayWindowSize`, `DefaultRekeyInterval`, `ErrReplayedMessage`, `ErrStaleMessage`, `ErrDataTooShort`, `SecureSession.SendSequence`.
 
 ### Changed
-- `core` and the modules under `adapters/` have releases of their own, with tags such as `core/v0.9.0-draft.1.1`. Each carries the module as a zip, the lines for `go.sum`, an SBOM and signed provenance. The release of the root module refuses a `go.mod` with `replace` or with a module that is not released.
+- `core` and the modules under `adapters/` have releases of their own, with tags such as `core/v0.9.0-draft.1.1`. Each carries the module as a zip, the lines for `go.sum`, an SBOM and signed provenance. The release of the root module refuses a `go.mod` with `replace` or `exclude`.
 - `scripts/fuzz.sh` finds and runs every fuzz target of `core` and the adapters, on pull requests and every night (`Fuzz` workflow).
 - **Breaking:** `sage-crypto` and `sage-did` are rewritten on `core`, `adapters/keystore/file` and `adapters/registry/ethereum`. Keys live only in the encrypted key store; no command prints or exports a private key, and none takes a key, a passphrase or an RPC URL as an argument. `sage-crypto` has `generate`, `import` (hex, JWK, PEM, and the files of its earlier versions), `show`, `list` and `delete`. `sage-did` has `resolve`, which prints the judgement of a draft.1 verifier, `commit`, `status`, `register`, `activate`, `withdraw`, `update`, `deactivate`, `close`, `key add`, `key set-kem`, `key revoke`, `card generate` and `card verify`. The network comes from a JSON file, results count only if all its nodes agree, and there is no default registry: agents in the earlier deployments have to register again.
 - `sage-crypto` and `sage-did` have `--version`.
@@ -71,9 +71,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `hpke.Client`, `hpke.NewClient`, `hpke.Server`, `hpke.NewServer` -> `hpke.CompletionEndpoint010`
   - `session.SecureSession`, `session.NewSecureSession*`, `session.DeriveSessionSeed`, `session.ComputeSessionIDFromSeed`, `session.Params`, `session.Manager` -> `session.RecordSession010` through `hpke.CompletionEndpoint010`
 - In-repository legacy callers (the sage-spec 1.0.0-draft.1 vectors, the legacy registry CLI and their tests) keep using them with a scoped `//nolint:staticcheck` that states why.
-- The mock `ethereum.Resolver`, `DIDCache`, `DIDDocument` and `ParsedDID` types, which return `"mock-public-key"` for every DID.
 
 ### Removed
+- The mock types `Resolver`, `DIDCache`, `DIDDocument` and `ParsedDID` of `pkg/agent/did/ethereum`, which returned `"mock-public-key"` for every DID.
 - `sage-crypto sign`, `verify`, `rotate` and `address`, and `sage-did list`, `debug`, `verify`, `key list`, `key approve` and `key verify-pop`. To rotate a key, generate one under another name and replace it in the registry (`sage-did key --help`).
 - `sage-did card validate` and `card show`. `card generate` makes draft.1 cards now, and `card verify` checks one against the registry.
 - `pkg/agent/crypto/vault` (`FileVault`, `MemoryVault`): nothing in the repository used it outside tests, and it kept different names in one file (`a/k` and `b/k`). There is no migration: its files hold a key without saying which agent or algorithm it is for. Use `adapters/keystore/file`.

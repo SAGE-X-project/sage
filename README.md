@@ -35,9 +35,10 @@ The releases of this repository up to `v1.5.2` are earlier code with another wir
 - **Readers of the content.** A signature hides nothing. Whoever terminates TLS can read a message, such as a proxy in front of the agent. Clients and servers refuse to talk without TLS. You can allow it for a loopback address and, for a server, behind a proxy that terminates TLS.
 - **A sender that lies.** A valid signature proves who sent a message, not that it is true, harmless or allowed. The name, the description and the metadata of an agent are its own words.
 - **A stolen key, until it is revoked.** A revocation counts when its block is final, on Ethereum usually after 13 to 20 minutes. The adapter accepts a block that is up to 30 minutes old (`MaxBlockAge`), so a single node that lies can hide a revocation for that long. A verifier may use the answer for up to 5 minutes more, or 1 minute with the settings below.
+- **A lost or stolen account key.** The key of the registry account can be neither revoked nor replaced. Whoever steals it takes the agent, its stake and the money in the account. If you lose it, nobody can change the agent, revoke its keys or get the stake back. Keep a backup of it.
 - **What the registry shows.** Everybody can read the entry of an agent, and it stays on the chain after the agent is closed. The name and the description cannot be changed. Put no personal data in an entry. The operators of your nodes see which agents you look up.
 - **A mix-up of networks.** A DID does not name its network. Give each program one network and one registry for a chain.
-- **A repeated action.** After an error the peer may have handled the message all the same. A second `Send` is a new message, so make your actions safe to repeat, or compare the message ID in your handler.
+- **A repeated action.** After an error the peer may have handled the message all the same. The receiver accepts a second `Send` as a new message, so make your actions safe to repeat. Or send it again with the same `Message.ID`, and let the handler of the receiver remember the sender and the ID of everything it has done. The example `ask` below takes a new ID for every call.
 - **Overload.** The size of each input is bounded, but the number of requests is not. A message from an unknown DID costs a read of the registry, so limit the rate of senders you do not know.
 
 The chapters of the specification list what else is open, under "Known residual risks".
@@ -56,14 +57,14 @@ CI fails when `core` or an adapter imports anything else ([core](core/scripts/ch
 
 ## Quick start
 
-You need Go 1.26 or later. The version of a module will be the one of the specification, `v0.9.0-draft.1.1`, with a tag that begins with the directory of the module, such as `core/v0.9.0-draft.1.1`. There are no such tags yet, so name a commit of the branch `spec/0.9.0-draft.1.1`:
+You need Go 1.26 or later. The version of a module will be the one of the specification, `v0.9.0-draft.1.1`, with a tag that begins with the directory of the module, such as `core/v0.9.0-draft.1.1`. There are no such tags yet, so name a commit of the branch `spec/0.9.0-draft.1.1`. The first command prints the newest one, which replaces `COMMIT` in the others. You need the last one only for WebSocket:
 
 ```bash
-git ls-remote https://github.com/SAGE-X-project/sage.git spec/0.9.0-draft.1.1   # prints the newest COMMIT
+git ls-remote https://github.com/SAGE-X-project/sage.git spec/0.9.0-draft.1.1
 go get github.com/sage-x-project/sage/core@COMMIT
 go get github.com/sage-x-project/sage/adapters/keystore/file@COMMIT
 go get github.com/sage-x-project/sage/adapters/registry/ethereum@COMMIT
-go get github.com/sage-x-project/sage/adapters/websocket@COMMIT         # only for WebSocket
+go get github.com/sage-x-project/sage/adapters/websocket@COMMIT
 ```
 
 The default module proxy does not take the name of this branch. For the root module, `@latest` is the earlier code.
@@ -122,14 +123,14 @@ func openAgent(self did.DID, keyDir string, passphrase secret.Bytes, network eth
 
 - The URL of a node often holds an access key. Load the URLs from a file that only the agent can read, and do not log the `ethereum.Config`.
 - The resolver asks every node for the same finalized block and fails if they differ. The cache keeps a result for at most one minute.
-- `MemStore` forgets everything when the process ends. So that nobody can repeat an old message, a new process refuses messages that are dated earlier than one minute after its start.
+- `MemStore` forgets everything when the process ends. So that nobody can repeat an old message, a new process refuses messages that are dated earlier than one minute after its start. So it answers nobody in its first minute.
 - If several processes serve one agent, they need one common store: a `replay.Store` that you write for your database. It must check and reserve a nonce in one atomic step, keep it for 15 minutes, never drop one earlier to make room, and refuse old messages after a loss of data. `go doc github.com/sage-x-project/sage/core/replay.Store` has the exact rules.
 - Keep the clock of the machine synchronized. When it is more than a minute ahead, peers refuse the messages of the agent. When it is behind, the agent accepts a revoked key for that much longer.
-- For one local node, set `SingleTrustedNode = true` and `Confirmations = 1` in the `ethereum.Config`. To reach an agent on the same machine, set `DevelopmentLoopback: true` and the `RootCAs` of its certificate in the `fetch.RegistryOptions` of `newConnections`. Use these settings for development only.
+- For one local node, set `SingleTrustedNode = true` and `Confirmations = 1` in the `ethereum.Config`. The node must make blocks at an interval, for example `anvil --block-time 2`. Otherwise the adapter does not see the last transaction, and it refuses the newest block with `ErrStale` once that is 30 minutes old. To reach an agent on the same machine, set `DevelopmentLoopback: true` and the `RootCAs` of its certificate in the `fetch.RegistryOptions` of `newConnections`. Use these settings for development only.
 
 ### Answer messages
 
-`core/httpwire` carries signed messages over HTTP. The handler gets a message only after every check has passed. Every refused message gets the same answer, and the reason goes to your log. When the registry cannot be read, the log says only that the resolver failed; `Resolve` of the resolver returns the cause.
+`core/httpwire` carries signed messages over HTTP. The handler gets a message only after every check has passed. Every refused message gets the same answer, and the reason goes to your log. When the registry cannot be read, the log says only that the resolver failed; `Resolve` of the resolver returns the cause. So call it with the DID of your own agent when the program starts: a wrong node or contract address shows at once.
 
 ```go
 // answer is the application.
@@ -281,12 +282,14 @@ The client signs the method, the address, the body with its content type, the da
 `sage-crypto` manages the keys of your agents in an encrypted store. `sage-did` registers agents, changes their entries, and makes and checks agent cards.
 
 ```bash
+git clone --branch spec/0.9.0-draft.1.1 https://github.com/SAGE-X-project/sage.git
+cd sage
 make build-crypto build-did
 ./build/bin/sage-crypto --help
 ./build/bin/sage-did --help
 ```
 
-`sage-vectors` checks this implementation against the test vectors of the specification. Until the first release of 0.9.0, `--version` still prints `1.5.2`. The guide goes through every task: [English](docs/cli/cli-guide-en.md), [Korean](docs/cli/cli-guide-ko.md).
+`sage-vectors` checks this implementation against the test vectors of the specification. Take the branch that the command above names. The branch `main` and the releases up to `v1.5.2` have earlier tools with the same names: their `sage-crypto generate` writes the private key to the screen or into a plain file. Until the first release of 0.9.0, `--version` prints `1.5.2` for both, so look for the command `import` in `sage-crypto --help`, which only the new tool has. The guide goes through every task: [English](docs/cli/cli-guide-en.md), [Korean](docs/cli/cli-guide-ko.md).
 
 ## Networks
 
@@ -309,12 +312,12 @@ Do not use these parts for new work:
 ## Build and test
 
 ```bash
-(cd core && go test ./...)                       # the core
-adapters/scripts/each-module.sh go test ./...    # every adapter, also against contracts on a chain in the test process
+(cd core && go test ./...)
+adapters/scripts/each-module.sh go test ./...
 go test ./cmd/sage-crypto ./cmd/sage-did ./internal/readme
 ```
 
-These tests need no node and no network, except to download modules. `go test ./...` in the root directory also tests the earlier code and takes much longer.
+The first command tests the core, the second every adapter, also against contracts on a chain in the test process, and the third the tools and the examples of this file. They need no node and no network, except to download modules. `go test ./...` in the root directory also tests the earlier code and takes much longer.
 
 After a change to a Go block of this file, change the same region in `internal/readme/example_test.go`. A test compares the two.
 
