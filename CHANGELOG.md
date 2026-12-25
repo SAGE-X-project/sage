@@ -564,7 +564,7 @@ Comprehensive security improvements addressing body tampering, ECDSA support, an
   - Rate limiting validation tests
   - Time-lock mechanism verification
 
-## [1.1.0] - 2024-10-18
+## [1.1.0] - 2025-10-18
 
 ### Added
 
@@ -1010,6 +1010,10 @@ SAGE v1.0.0 marks the first production-ready release of the Secure Agent Guarant
 
 ## Version History
 
+- **v1.5.2** (2025-11-02): Patch release fixing KME/KEM naming inconsistency and synchronizing HPKE client behavior
+
+- **v1.5.1** (2025-11-02): Maintenance release focusing on Go 1.25.2 upgrade for security patches, dependency updates, and enhanced contract deployment tooling
+
 - **v1.5.0** (2025-10-30): AgentCardRegistry - Major Security Release
   - Three-phase registration with commit-reveal pattern
   - Anti-front-running protection and economic security (0.01 ETH stake)
@@ -1019,7 +1023,7 @@ SAGE v1.0.0 marks the first production-ready release of the Secure Agent Guarant
   - Breaking changes: Migration required from SageRegistryV4
   - Comprehensive migration guide and documentation
 
-- **v1.1.0** (2024-10-18): Multi-Key Registry V4 - Major Feature Release
+- **v1.1.0** (2025-10-18): Multi-Key Registry V4 - Major Feature Release
   - SageRegistryV4 with multi-key support (up to 10 keys per agent)
   - Multi-key resolution: ResolveAllPublicKeys() and ResolvePublicKeyByType()
   - Enhanced DID format with owner address validation
