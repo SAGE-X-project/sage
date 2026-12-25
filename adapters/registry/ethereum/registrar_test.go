@@ -201,11 +201,20 @@ func TestApplicationsAreChecked(t *testing.T) {
 	}
 
 	for name, change := range map[string]func(*Application){
-		"other network":      func(a *Application) { a.ChainID++ },
-		"other registry":     func(a *Application) { a.Registry = a.Owner },
-		"other account":      func(a *Application) { a.Owner = a.Registry },
-		"other DID":          func(a *Application) { a.DID += "2" },
-		"other spelling":     func(a *Application) { a.DID = "did:sage:eth:new-agent" },
+		"other network":  func(a *Application) { a.ChainID++ },
+		"other registry": func(a *Application) { a.Registry = a.Owner },
+		"other account":  func(a *Application) { a.Owner = a.Registry },
+		"other DID":      func(a *Application) { a.DID += "2" },
+		"other spelling": func(a *Application) {
+			a.DID = "did:sage:eth:new-agent"
+			for i, s := range registration(t).Keys {
+				sig, err := crypto.SignPoP(t.Context(), s, a.DID, a.Keys[i].Data)
+				if err != nil {
+					t.Fatal(err)
+				}
+				a.Keys[i].Proof = sig.Bytes()
+			}
+		},
 		"no DID":             func(a *Application) { a.DID = "" },
 		"long name":          func(a *Application) { a.Name = strings.Repeat("n", did.MaxNameBytes+1) },
 		"short salt":         func(a *Application) { a.Salt = a.Salt[1:] },
@@ -336,15 +345,18 @@ func deactivate(t *testing.T, r *Registrar) (TxHash, error) {
 }
 
 func TestFee(t *testing.T) {
-	n, o := newNode(t, oneAgent(t)), newNode(t, oneAgent(t))
-	o.account.gas, o.account.base, o.account.tip = 150_000, gwei(12), gwei(2)
-	r := newRegistrar(t, n, o)
-	if _, err := deactivate(t, r); err != nil {
-		t.Fatal(err)
-	}
-	tx, _ := n.input(t, "deactivateAgentByHash")
-	if tx.Gas() != 180_000 || tx.GasTipCap().Cmp(gwei(2)) != 0 || tx.GasFeeCap().Cmp(gwei(26)) != 0 || tx.Nonce() != 5 {
-		t.Errorf("gas %d, tip %v, fee %v, nonce %d", tx.Gas(), tx.GasTipCap(), tx.GasFeeCap(), tx.Nonce())
+	// The highest estimates count, whichever node has them.
+	for higher := range 2 {
+		nodes := []*node{newNode(t, oneAgent(t)), newNode(t, oneAgent(t))}
+		a := &nodes[higher].account
+		a.gas, a.base, a.tip = 150_000, gwei(12), gwei(2)
+		if _, err := deactivate(t, newRegistrar(t, nodes...)); err != nil {
+			t.Fatal(err)
+		}
+		tx, _ := nodes[0].input(t, "deactivateAgentByHash")
+		if tx.Gas() != 180_000 || tx.GasTipCap().Cmp(gwei(2)) != 0 || tx.GasFeeCap().Cmp(gwei(26)) != 0 || tx.Nonce() != 5 {
+			t.Errorf("node %d: gas %d, tip %v, fee %v, nonce %d", higher, tx.Gas(), tx.GasTipCap(), tx.GasFeeCap(), tx.Nonce())
+		}
 	}
 	cost := new(big.Int).Mul(big.NewInt(180_000), gwei(26))
 	for name, c := range map[string]struct {
@@ -486,7 +498,7 @@ func TestWait(t *testing.T) {
 		cancel()
 		switch {
 		case c.waits == nil:
-			if !errors.Is(err, c.want) {
+			if !errors.Is(err, c.want) || errors.Is(err, context.DeadlineExceeded) {
 				t.Errorf("%s: %v", name, err)
 			}
 			continue

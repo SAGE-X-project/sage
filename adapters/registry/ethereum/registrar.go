@@ -227,7 +227,7 @@ func (r *Registrar) RevokeKey(ctx context.Context, d did.DID, key []byte) (TxHas
 			return nil, err
 		}
 		for i, listed := range entries {
-			if len(key) > 0 && bytes.Equal(listed, key) {
+			if bytes.Equal(listed, key) {
 				return r.calls.Pack("revokeKey", id, agent.KeyHashes[i])
 			}
 		}
