@@ -120,10 +120,13 @@ type registry struct {
 	hook  func()
 }
 
-func (r *registry) Resolve(_ context.Context, d did.DID) (did.Record, did.Observation, error) {
+func (r *registry) Resolve(ctx context.Context, d did.DID) (did.Record, did.Observation, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.calls++
+	if err := ctx.Err(); err != nil {
+		return did.Record{}, did.Observation{}, err
+	}
 	if r.hook != nil {
 		r.hook()
 	}
@@ -162,9 +165,15 @@ type fixture struct {
 	ev    *events
 }
 
-// bob returns the verifier of bobDID at t0; its store was restored an hour
-// earlier and its registry holds recs.
+// bob returns the verifier of bobDID.
 func bob(t testing.TB, recs ...did.Record) fixture {
+	t.Helper()
+	return agent(t, bobDID, core.DefaultLimits(), recs...)
+}
+
+// agent returns the verifier of self at t0; its store was restored an hour
+// earlier and its registry holds recs.
+func agent(t testing.TB, self string, lim core.Limits, recs ...did.Record) fixture {
 	t.Helper()
 	c := clock.NewFixed(t0().Add(-time.Hour))
 	store, err := replay.NewMemStore(c, replay.Capacity{PerOwner: 4, PerScope: 64, Total: 64})
@@ -173,7 +182,7 @@ func bob(t testing.TB, recs ...did.Record) fixture {
 	}
 	c.Set(t0())
 	ev := &events{}
-	s, err := core.NewSettings(core.WithSpecVersion(string(core.V0_9_0_Draft1_1)), core.WithTracer(ev))
+	s, err := core.NewSettings(core.WithSpecVersion(string(core.V0_9_0_Draft1_1)), core.WithTracer(ev), core.WithLimits(lim))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,7 +190,7 @@ func bob(t testing.TB, recs ...did.Record) fixture {
 	for _, r := range recs {
 		reg.recs[r.DID.String()] = r
 	}
-	v, err := NewVerifier(c, s, store, reg, parseDID(t, bobDID))
+	v, err := NewVerifier(c, s, store, reg, parseDID(t, self))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -747,6 +756,12 @@ func TestPrintsNoContent(t *testing.T) {
 		t.Fatal(err)
 	}
 	vm := accepted(t, bob(t, record(t, k, aliceDID, true)), sm.Bytes())
+	e := newExchange(t, edKey(t, 2), edKey(t, 3))
+	sr, err := e.bob.SignResponse(ctx, e.req, Response{Outcome: Success, Data: m.Payload}, t0())
+	if err != nil {
+		t.Fatal(err)
+	}
+	vr := acceptedResponse(t, e, sr.Bytes())
 	var out strings.Builder
 	text, js := slog.New(slog.NewTextHandler(&out, nil)), slog.New(slog.NewJSONHandler(&out, nil))
 	// A host's own struct with unexported fields.
@@ -754,22 +769,25 @@ func TestPrintsNoContent(t *testing.T) {
 		p  Parsed
 		sm SignedMessage
 		vm VerifiedMessage
+		sr SignedResponse
+		vr VerifiedResponse
 	}
 	for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%q", "%x", "%X", "%d", "%t", "%c"} {
-		fmt.Fprintf(&out, verb+"\n"+verb+"\n", host{p, sm, vm}, &host{p, sm, vm})
+		fmt.Fprintf(&out, verb+"\n"+verb+"\n", host{p, sm, vm, sr, vr}, &host{p, sm, vm, sr, vr})
 	}
-	text.Info("m", "v", host{p, sm, vm})
-	for _, v := range []any{p, &p, sm, &sm, vm, &vm, []any{p, sm, vm}, struct{ P Parsed }{p}} {
+	text.Info("m", "v", host{p, sm, vm, sr, vr})
+	for _, v := range []any{p, &p, sm, &sm, vm, &vm, sr, &sr, vr, &vr, []any{p, sm, vm, sr, vr}, struct{ P Parsed }{p}} {
 		for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%q", "%x", "%d"} {
 			fmt.Fprintf(&out, verb+"\n", v)
 		}
 		text.Info("m", "v", v)
 		js.Info("m", "v", v)
 	}
-	for _, s := range []string{"c00k1e", "hello, bob", base64.StdEncoding.EncodeToString(m.Payload), hex.EncodeToString([]byte("c00k1e")), hex.EncodeToString(m.Payload),
-		strings.Trim(fmt.Sprintf("%d", []byte("c00k1e")), "[]"), strings.Trim(fmt.Sprintf("%d", m.Payload), "[]")} {
-		if strings.Contains(out.String(), s) {
-			t.Fatalf("%q is printed:\n%s", s, out.String())
+	for _, s := range []string{"c00k1e", string(m.Payload), base64.StdEncoding.EncodeToString(m.Payload)} {
+		for _, form := range []string{s, hex.EncodeToString([]byte(s)), strings.ToUpper(hex.EncodeToString([]byte(s))), strings.Trim(fmt.Sprintf("%d", []byte(s)), "[]")} {
+			if strings.Contains(out.String(), form) {
+				t.Fatalf("%q is printed as %q:\n%s", s, form, out.String())
+			}
 		}
 	}
 }

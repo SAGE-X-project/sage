@@ -20,6 +20,7 @@ package suites
 
 import (
 	"context"
+	"maps"
 	"strings"
 	"testing"
 )
@@ -47,10 +48,50 @@ func TestTransportEnvelope(t *testing.T) {
 	}
 }
 
+// TestTransportResponse: the response that core/wire makes for
+// wire-response-ed25519 is the one the suite builds on its own, the requester
+// accepts it at both ends of its window, and it refuses the failure body.
+func TestTransportResponse(t *testing.T) {
+	cases := responseCases()
+	out, err := cases[0].Produce(cases[0].Input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := baseWireResponse()
+	want := map[string]any{"request_hash": base["request_hash"], "signing_input": responseLabel + base.canonical(),
+		"signature": base.signedResponse()["signature"], "response": base.signedResponse().canonical()}
+	if !maps.Equal(out, want) {
+		t.Fatalf("got\n%v\nwant\n%v", out, want)
+	}
+	at := func(e string, at int64) error {
+		return rejectResponse(map[string]any{"request": baseEnvelope().signed().canonical(), "request_key_label": labelEd25519A,
+			"key_label": labelEd25519B, "response": e, "verify_at": at})
+	}
+	for _, sec := range []int64{wireCreated + 1 - 60, wireCreated + 1, wireCreated + 301} {
+		if err := at(base.signedResponse().canonical(), sec); err != nil {
+			t.Fatalf("at %d: %s", sec, detail(err))
+		}
+	}
+	body, err := cases[1].Produce(cases[1].Input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if body["body"] != `{"success":false,"error":"authentication failed"}` || at(body["body"].(string), wireCreated) == nil {
+		t.Fatalf("%v", body)
+	}
+	if err := at(base.with("success", false).signedResponse().canonical(), wireCreated+1); err != nil {
+		t.Fatal(detail(err)) // what response-member-changed-error starts from
+	}
+	if _, err := produceFailureBody(map[string]any{"envelope": baseEnvelope().signed().canonical(), "key_label": labelEd25519A,
+		"recipient": respDID, "verify_at": wireCreated}); err == nil {
+		t.Fatal("a failure body for an accepted message")
+	}
+}
+
 // TestTransportRejectsOnlyForTheirRule: the envelope the reject vectors
 // start from is accepted by the same check, at both ends of its window, so
 // the named rule is the only reason for each rejection; and the names of
-// errata §11 for the WireMessage are all there.
+// errata §11 for the WireMessage and the WireResponse are all there.
 func TestTransportRejectsOnlyForTheirRule(t *testing.T) {
 	for _, at := range []int64{wireCreated - 60, wireCreated, wireCreated + 300} {
 		v, err := wireVerifier(labelEd25519A, respDID, at)
@@ -63,7 +104,8 @@ func TestTransportRejectsOnlyForTheirRule(t *testing.T) {
 	}
 	for _, want := range []string{"labels", "wire-message-ed25519", "envelope-member-changed", "recipient-other", "created-stale",
 		"created-future", "nonce-replay", "created-forms", "signature-member-in-input", "request-signed-with-response-label",
-		"payload-only-signature", "payload-noncanonical-base64"} {
+		"payload-only-signature", "payload-noncanonical-base64", "wire-response-ed25519", "response-signed-with-request-label",
+		"request-hash-over-body", "response-unsigned-success", "pre-handler-failure-body", "response-member-changed", "response-other-agent"} {
 		found := false
 		for _, c := range Transport().Cases {
 			found = found || c.Name == want || strings.HasPrefix(c.Name, want+"-")

@@ -71,6 +71,8 @@ jobs:
         run: go test -run='^$' -fuzz='^FuzzParse$' -fuzztime=2000000x ./did
       - name: Fuzz the transport envelope parser
         run: go test -run='^$' -fuzz='^FuzzParse$' -fuzztime=1000000x ./wire
+      - name: Fuzz the transport response parser
+        run: go test -run='^$' -fuzz='^FuzzParseResponse$' -fuzztime=1000000x ./wire
       - name: Fuzz the outbound address policy
         run: go test -run='^$' -fuzz=FuzzAddress -fuzztime=500000x ./fetch
       - name: Fuzz the outbound URL check
