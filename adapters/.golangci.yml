@@ -1,0 +1,17 @@
+version: "2"
+
+# Lint configuration of the modules below adapters/, each of which is found by
+# golangci-lint on its way up. The root .golangci.yml describes the layers of
+# the root module. Imports are checked by scripts/check-budget.sh.
+linters:
+  default: none
+  enable:
+    - errcheck
+    - govet
+    - ineffassign
+    - staticcheck
+  exclusions:
+    rules:
+      - linters:
+          - errcheck
+        path: _test\.go

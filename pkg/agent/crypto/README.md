@@ -9,7 +9,7 @@ SAGE requires robust cryptographic operations for agent authentication, message 
 ### Key Benefits
 
 - **Multi-Algorithm Support**: Ed25519, Secp256k1 (Ethereum), X25519 (HPKE), RS256
-- **Flexible Storage**: in-memory, plain-file (0600) and a passphrase-encrypted file vault
+- **Flexible Storage**: in-memory and plain-file (0600); encrypted files are the module `adapters/keystore/file`
 - **Blockchain Ready**: Native Ethereum and Solana provider support
 - **Format Agnostic**: Import/export keys in JWK and PEM formats
 - **Production Secure**: file permissions (0600), key rotation; no OS keychain or hardware-backed storage is implemented
@@ -40,7 +40,7 @@ SAGE requires robust cryptographic operations for agent authentication, message 
 ├──────────────────┤  ├──────────────────┤  ├──────────────┤
 │ • Ed25519        │  │ • Memory         │  │ • JWK        │
 │ • Secp256k1      │  │ • File           │  │ • PEM        │
-│ • X25519         │  │ • Vault (OS)     │  │              │
+│ • X25519         │  │                  │  │              │
 │ • RS256          │  │                  │  │              │
 └──────────────────┘  └──────────────────┘  └──────────────┘
           │
@@ -197,7 +197,7 @@ storage := storage.NewMemoryKeyStorage()
 #### 2. File Storage (Development)
 - **Package**: `github.com/sage-x-project/sage/pkg/agent/crypto/storage`
 - **Use Case**: Development, local deployments
-- **Persistence**: Encrypted files with 0600 permissions
+- **Persistence**: Plain files with 0600 permissions
 - **Location**: Configurable directory
 
 ```go
@@ -208,26 +208,14 @@ storage := storage.NewFileKeyStorage("/path/to/keys")
 
 **Security:**
 - Files stored with 0600 permissions (owner read/write only)
-- Keys stored as plain JSON with mode 0600 (not encrypted; use the vault for encryption at rest)
+- Keys stored as plain JSON with mode 0600 (not encrypted)
 - Configurable directory location
 
-#### 3. Vault Storage (Production)
-- **Package**: `github.com/sage-x-project/sage/pkg/agent/crypto/vault`
-- **Use Case**: Production deployments
-- **Persistence**: passphrase-encrypted files under a directory (`vault.NewFileVault(basePath)`) or memory (`vault.NewMemoryVault()`)
-- **Hardware**: no hardware-backed or OS keychain storage; integrate an external KMS behind `crypto.KeyStorage` if required
-
-```go
-import "github.com/sage-x-project/sage/pkg/agent/crypto/vault"
-
-storage, err := vault.NewFileVault("./sage-agent-keys")
-```
-
-**Security:**
-- Passphrase-derived encryption of key files
-- OS-level access control
-- Tamper-resistant storage
-- Automatic key escrow and recovery
+#### 3. Encrypted Files (Production)
+- **Module**: `github.com/sage-x-project/sage/adapters/keystore/file`
+- **Persistence**: one file for each key, encrypted with XChaCha20-Poly1305 under a key that Argon2id derives from a passphrase
+- **Interface**: the key handles of the `core` module (`crypto.Signer`, `crypto.KEMKey`), not the `KeyStorage` of this package
+- **Hardware**: no hardware-backed or OS keychain storage; implement `crypto.Signer` over an external KMS if required
 
 ### Key Formats
 
@@ -411,28 +399,23 @@ if err != nil {
 log.Println("Key loaded successfully!")
 ```
 
-### Production: Vault Storage
+### Production: Encrypted Files
 
 ```go
-import (
-    "github.com/sage-x-project/sage/pkg/agent/crypto"
-    "github.com/sage-x-project/sage/pkg/agent/crypto/vault"
-)
+import "github.com/sage-x-project/sage/adapters/keystore/file"
 
-// Create manager with vault storage (OS keychain)
-manager := crypto.NewManager()
-vaultStorage := vault.NewSecureStorage("sage-agent-keys")
-manager.SetStorage(vaultStorage)
-
-// Generate and securely store key
-keyPair, _ := manager.GenerateKeyPair(crypto.KeyTypeSecp256k1)
-err := manager.StoreKeyPair(keyPair)
+store, err := file.Open("/var/lib/agent/keys")
 if err != nil {
     log.Fatal(err)
 }
 
-// Key is now stored in OS keychain (hardware-backed if available)
-log.Println("Key securely stored in OS keychain")
+// agentDID is a did.DID and passphrase a secret.Bytes of the core module.
+id := file.ID{DID: agentDID, Role: file.RoleSigning}
+if err := store.Create(id, file.KeyTypeSecp256k1, passphrase, file.WriteOptions{}); err != nil {
+    log.Fatal(err)
+}
+
+signer, err := store.Signer(id, passphrase)
 ```
 
 ### Key Format Conversion
@@ -602,10 +585,6 @@ pkg/agent/crypto/
 │   ├── file.go                  # File-based storage
 │   └── file_test.go             # File storage tests
 │
-├── vault/                       # Secure storage (OS keychain)
-│   ├── secure_storage.go        # Vault implementation
-│   └── secure_storage_test.go   # Vault tests
-│
 ├── formats/                     # Key format converters
 │   ├── jwk.go                   # JWK import/export
 │   ├── jwk_test.go              # JWK tests
@@ -680,8 +659,7 @@ go test -bench=. -benchmem ./tools/benchmark -run=^$ -bench="Key|Sign|Verif"
 -  Never commit keys to version control
 
 **Production:**
--  Use vault storage (OS keychain)
--  Enable hardware-backed encryption
+-  Use the encrypted files of `adapters/keystore/file`, or a KMS behind `crypto.Signer`
 -  Implement key rotation policy
 -  Monitor key access logs
 
@@ -714,8 +692,7 @@ go test -bench=. -benchmem ./tools/benchmark -run=^$ -bench="Key|Sign|Verif"
    - Keep old keys for signature verification during transition
 
 4. **Storage**
-   - Encrypt keys at rest
-   - Use OS keychain for production
+   - Encrypt keys at rest (`adapters/keystore/file`)
    - Limit key access to necessary processes
 
 ## Performance
@@ -762,18 +739,9 @@ Never use signing keys for encryption operations.
 
 ### Q: How do I securely store keys in production?
 
-A: Use **Vault storage** with OS keychain:
-```go
-import "github.com/sage-x-project/sage/pkg/agent/crypto/vault"
-
-vaultStorage := vault.NewSecureStorage("sage-agent-keys")
-manager.SetStorage(vaultStorage)
-```
-
-This provides:
-- Hardware-backed encryption (when available)
-- OS-level access control
-- Tamper-resistant storage
+A: Use the encrypted files of `github.com/sage-x-project/sage/adapters/keystore/file`
+(see "Production: Encrypted Files" above), or implement the `crypto.Signer` of the
+core module over a KMS.
 
 ### Q: How often should I rotate keys?
 

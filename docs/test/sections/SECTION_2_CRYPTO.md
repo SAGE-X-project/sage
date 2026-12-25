@@ -45,7 +45,7 @@ cat /tmp/test-secp256k1.jwk | jq '.'
 
 ```
 === RUN   TestSecp256k1KeyPair/GenerateKeyPair
-===== 2.1.1 Secp256k1 Complete Key Lifecycle (Generation + Secure Storage + Verification) =====
+===== 2.1.1 Secp256k1 Key Generation and Verification =====
 [PASS] Secp256k1 key pair generated successfully
 [PASS] Key type confirmed: Secp256k1
 [PASS] Private key size validated: 32 bytes
@@ -53,13 +53,6 @@ cat /tmp/test-secp256k1.jwk | jq '.'
 [PASS] Ethereum address generated
 [PASS] Signature generated: 65 bytes (Ethereum format)
 [PASS] Signature verification successful - Key is cryptographically valid
-[PASS] FileVault initialized (AES-256-GCM + PBKDF2)
-[PASS] Key encrypted and stored securely
-[PASS] File permissions verified: 0600 (owner read/write only)
-[PASS] Key decrypted successfully with correct passphrase
-[PASS] Wrong passphrase correctly rejected - Security validated
-[PASS] Secp256k1 key pair reconstructed from stored data
-[PASS] Address recovery successful - Key fully functional after storage/loading
 --- PASS: TestSecp256k1KeyPair/GenerateKeyPair (0.04s)
 ```
 
@@ -69,9 +62,6 @@ cat /tmp/test-secp256k1.jwk | jq '.'
 - Private key: 32 bytes (verified)
 - Uncompressed public key: 65 bytes (verified)
 - Signature size: 65 bytes (Ethereum format with recovery byte)
-- Secure storage: AES-256-GCM + PBKDF2 (100,000 iterations)
-- File permissions: 0600 (verified)
-- Complete lifecycle: Generation → Storage → Loading → Reuse (verified)
 
 ---
 
@@ -119,20 +109,13 @@ cat /tmp/test-ed25519.jwk | jq '.'
 
 ```
 === RUN   TestEd25519KeyPair/GenerateKeyPair
-===== 2.1.2 Ed25519 Complete Key Lifecycle (Generation + Secure Storage + Verification) =====
+===== 2.1.2 Ed25519 Key Generation and Verification =====
 [PASS] Ed25519 key pair generated successfully
 [PASS] Key type confirmed: Ed25519
 [PASS] Public key size validated: 32 bytes
 [PASS] Private key size validated: 64 bytes
 [PASS] Signature generated: 64 bytes (Ed25519 format)
 [PASS] Signature verification successful - Key is cryptographically valid
-[PASS] FileVault initialized (AES-256-GCM + PBKDF2)
-[PASS] Key encrypted and stored securely
-[PASS] File permissions verified: 0600 (owner read/write only)
-[PASS] Key decrypted successfully with correct passphrase
-[PASS] Wrong passphrase correctly rejected - Security validated
-[PASS] Ed25519 key pair reconstructed from stored data
-[PASS] Signature verified with reconstructed public key - Key fully functional after storage/loading
 --- PASS: TestEd25519KeyPair/GenerateKeyPair (0.04s)
 ```
 
@@ -142,9 +125,6 @@ cat /tmp/test-ed25519.jwk | jq '.'
 - Public key: 32 bytes (verified)
 - Private key: 64 bytes (verified)
 - Signature size: 64 bytes (Ed25519 standard)
-- Secure storage: AES-256-GCM + PBKDF2 (100,000 iterations)
-- File permissions: 0600 (verified)
-- Complete lifecycle: Generation → Storage → Loading → Reuse (verified)
 
 ---
 
@@ -202,7 +182,7 @@ cat /tmp/test.pem
 
  **Secp256k1 - NOT SUPPORTED**
 - **Reason**: x509 package only supports NIST curves (P-256, P-384, P-521)
-- **Alternative**: Use FileVault encrypted storage (see 2.2.2)
+- **Alternative**: Use the encrypted key store `adapters/keystore/file` (see 2.2.2)
 - **Error**: `x509: unknown curve while marshaling to PKCS#8`
 
 ---
@@ -211,72 +191,22 @@ cat /tmp/test.pem
 
 #### 2.2.2 암호화 저장
 
-**시험항목**: 패스워드로 암호화된 키 저장 (Secp256k1, Ed25519 모두 지원)
+**시험항목**: 패스프레이즈로 암호화한 키 파일 (Ed25519, Secp256k1, X25519)
+
+암호화 저장은 별도 모듈 `adapters/keystore/file`이 맡는다. 예전 `pkg/agent/crypto/vault` 패키지와 그 테스트는 삭제했다.
 
 **Go 테스트**:
 
 ```bash
-go test -v github.com/sage-x-project/sage/pkg/agent/crypto/keys -run 'Test.*Encrypted'
+cd adapters/keystore/file && go test -race ./...
 ```
-
-**예상 결과**:
-
-```
---- PASS: TestSecp256k1KeyPairEncrypted (0.11s)
---- PASS: TestEd25519KeyPairEncrypted (0.10s)
-```
-
-**검증 방법**:
-
-- 패스워드로 키 암호화 확인
-- 올바른 패스워드로 복호화 성공 확인
-- 잘못된 패스워드로 복호화 실패 확인
-- 복호화된 키로 서명/검증 확인
 
 **통과 기준**:
 
--  암호화 저장 성공
--  올바른 패스워드로 로드 성공
--  잘못된 패스워드 거부
--  키 재사용 가능
-
----
-
-**실제 테스트 결과** (2025-10-23):
-
- **Secp256k1 - PASS** (`TestSecp256k1KeyPairEncrypted`)
-- Encryption: AES-256-GCM + PBKDF2 (100,000 iterations)
-- File permissions: 0600 (verified)
-- Custom path:  (via `vault.NewFileVault(customPath)`)
-- Correct passphrase:  (decryption successful)
-- Wrong passphrase:  (correctly rejected)
-- Key reconstruction:  (32 bytes private key)
-- Signature verification:  (65 bytes Ethereum format)
-- Ethereum address consistency: 
-- Data file: `testdata/keys/secp256k1_encrypted_storage.json`
-
- **Ed25519 - PASS** (`TestEd25519KeyPairEncrypted`)
-- Encryption: AES-256-GCM + PBKDF2 (100,000 iterations)
-- File permissions: 0600 (verified)
-- Custom path:  (via `vault.NewFileVault(customPath)`)
-- Correct passphrase:  (decryption successful)
-- Wrong passphrase:  (correctly rejected)
-- Key reconstruction:  (64 bytes private key)
-- Signature verification:  (64 bytes signature)
-- Data file: `testdata/keys/ed25519_encrypted_storage.json`
-
-**암호화 저장 기능:**
-- Storage: SAGE FileVault (애플리케이션 레벨 구현)
-- Encryption: AES-256-GCM
-- Key derivation: PBKDF2 with SHA-256 (100,000 iterations)
-- Salt: 32 bytes random
-- File permissions: 0600 (owner read/write only)
-- Custom path support: 
-- Empty passphrase:  (handled correctly)
-- Key overwrite:  (with new passphrase)
-- Key deletion: 
-
-**Note**: 2.1.1 및 2.1.2의 Complete Lifecycle 테스트에도 암호화 저장이 포함되어 있으며, 2.2.2는 암호화 저장에 특화된 전용 테스트입니다.
+- 올바른 패스프레이즈로 읽은 키가 저장한 키와 같다
+- 틀린 패스프레이즈와 빈 패스프레이즈를 거부한다
+- 헤더의 어느 항목을 바꿔도 파일을 거부한다
+- 그룹이나 다른 사용자가 접근할 수 있는 파일과 디렉토리를 거부한다 (Unix)
 
 ---
 

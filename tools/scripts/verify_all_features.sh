@@ -548,14 +548,14 @@ TEST_NUM=1
 
 print_test $TEST_NUM 5 "키페어 생성 (Ed25519 JWK)"
 run_cli_test "Ed25519 JWK 생성" \
-    "./build/bin/sage-crypto generate --type ed25519 --format jwk" \
+    "./build/bin/sage-crypto generate --type ed25519 --format jwk --stdout-private" \
     "private_key" \
     "/tmp/sage-test-logs/cli_ed25519_jwk.json"
 TEST_NUM=$((TEST_NUM + 1))
 
 print_test $TEST_NUM 5 "키페어 생성 (Secp256k1 PEM)"
 run_cli_test "Secp256k1 PEM 생성" \
-    "./build/bin/sage-crypto generate --type secp256k1 --format pem" \
+    "./build/bin/sage-crypto generate --type secp256k1 --format pem --stdout-private" \
     "BEGIN EC PRIVATE KEY" \
     "/tmp/sage-test-logs/cli_secp256k1_pem.txt"
 TEST_NUM=$((TEST_NUM + 1))

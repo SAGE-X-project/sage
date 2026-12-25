@@ -7,6 +7,7 @@ echo ""
 
 # 8.2.1: 키 생성
 echo " Step 1: Secp256k1 키 생성"
+rm -f /tmp/test-eth-key.jwk # generate does not replace a file
 ./build/bin/sage-crypto generate --type secp256k1 --format jwk --output /tmp/test-eth-key.jwk
 echo ""
 

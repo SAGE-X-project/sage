@@ -80,13 +80,9 @@ crypto/
 ├── formats/           # Key serialization
 │   ├── jwk.go         # JSON Web Key (RFC 7517)
 │   └── pem.go         # PEM encoding (RFC 7468)
-├── storage/           # Key storage backends
-│   ├── file.go        # File-based encrypted storage
-│   └── memory.go      # In-memory storage for testing
-└── vault/             # OS keychain integration
-    ├── darwin.go      # macOS Keychain
-    ├── linux.go       # Linux Secret Service
-    └── windows.go     # Windows Credential Manager
+└── storage/           # Key storage backends
+    ├── file.go        # File-based storage (mode 0600, not encrypted)
+    └── memory.go      # In-memory storage for testing
 ```
 
 **Design Patterns:**
