@@ -88,9 +88,12 @@ func DefaultConfig(c clock.Clock) Config {
 	return Config{Clock: c, Limits: core.DefaultLimits(), Lifetime: DefaultLifetime()}
 }
 
-// validate checks the bounds; newSession reads the clock, which also fails
-// for a nil one.
-func (c Config) validate() error {
+// Validate returns ErrConfig for a Config that NewPeer and NewLocal would
+// refuse, so that a component can check it before it has a seed.
+func (c Config) Validate() error {
+	if c.Clock == nil {
+		return ErrConfig
+	}
 	if err := c.Limits.Validate(); err != nil {
 		return errors.Join(ErrConfig, err)
 	}
@@ -112,6 +115,20 @@ func (s *Session) Close() {
 	s.st.mu.Lock()
 	defer s.st.mu.Unlock()
 	s.st.end(ErrClosed)
+}
+
+// Ended returns why the session has ended: ErrClosed, ErrExpired or
+// ErrExhausted. It returns nil while the session lives, which does not mean that
+// Seal works: the clock may fail, or the session may not be confirmed yet.
+func (s *Session) Ended() error {
+	if s == nil || s.st == nil {
+		return ErrNoSession
+	}
+	now, clockErr := clock.Read(s.st.cfg.Clock) // outside mu, as in seal
+	s.st.mu.Lock()
+	defer s.st.mu.Unlock()
+	_ = s.st.live(now, clockErr) // ends the session when its time is over
+	return s.st.ended
 }
 
 // start begins the lifetime. Seal and Open check it with the configured

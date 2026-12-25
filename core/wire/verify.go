@@ -212,6 +212,13 @@ func (m VerifiedMessage) Role() string { return m.get().p.role }
 // authority.
 func (m VerifiedMessage) Metadata() map[string]string { return maps.Clone(m.get().p.metadata) }
 
+// Parsed returns m as it was before it was verified, for a check that also runs
+// on unverified messages, such as the cookie of 04 §7.
+func (m VerifiedMessage) Parsed() Parsed {
+	p := m.get().p
+	return Parsed{e: &p}
+}
+
 // Payload returns a copy of the payload.
 func (m VerifiedMessage) Payload() []byte { return append([]byte(nil), m.get().payload...) }
 

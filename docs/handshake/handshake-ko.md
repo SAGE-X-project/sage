@@ -1,5 +1,7 @@
 # SAGE Handshak Packae
 
+> **Removed.** The four-phase `pkg/agent/handshake` package described here has been deleted from this repository. This document is kept as a record of the old protocol. Use the HPKE handshake: [hpke-based-handshake-ko.md](./hpke-based-handshake-ko.md).
+
 SAGE (Secure Agent Guarantee Engine) 프로젝트에서 Secure 세션 통신을 위한 사전 합의를 제공하는 Go 패키지입니다.
 
 ## 주요 기능

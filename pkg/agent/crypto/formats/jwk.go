@@ -19,6 +19,7 @@
 package formats
 
 import (
+	"bytes"
 	"crypto"
 	"crypto/ecdh"
 	"crypto/ecdsa"
@@ -33,6 +34,7 @@ import (
 	"math/big"
 	"sort"
 
+	"filippo.io/edwards25519"
 	"github.com/decred/dcrd/dcrec/secp256k1/v4"
 	sagecrypto "github.com/sage-x-project/sage/pkg/agent/crypto"
 	"github.com/sage-x-project/sage/pkg/agent/crypto/keys"
@@ -248,6 +250,19 @@ func (e *jwkExporter) ExportPublic(keyPair sagecrypto.KeyPair, format sagecrypto
 	return json.Marshal(jwk)
 }
 
+var (
+	errMissingPrivateKey = errors.New("missing private key component")
+	errZeroPrivateKey    = errors.New("private key is zero")
+
+	// kty and crv come from the file, so these errors do not repeat them.
+	errUnsupportedKeyType  = errors.New("unsupported key type (supported: EC, OKP, RSA)")
+	errUnsupportedOKPCurve = errors.New("unsupported OKP curve (supported: Ed25519, X25519)")
+	errUnsupportedECCurve  = errors.New("unsupported EC curve (supported: secp256k1, P-256)")
+
+	errShortECMember = errors.New("SAGE releases up to 1.5.2 left out leading zero bytes; " +
+		"the key is not lost, pad the decoded value with zero bytes on the left to 32 bytes and encode it again")
+)
+
 // jwkImporter implements KeyImporter for JWK format
 type jwkImporter struct{}
 
@@ -256,7 +271,10 @@ func NewJWKImporter() sagecrypto.KeyImporter {
 	return &jwkImporter{}
 }
 
-// Import imports a key pair from JWK format
+// Import imports a key pair from JWK format. The private key d must not be
+// zero. Except for RSA, d and the public members must have their exact length,
+// and the public members must belong to d. The id of the key pair is computed
+// from the public key; the kid of the JWK is not used.
 func (i *jwkImporter) Import(data []byte, format sagecrypto.KeyFormat) (sagecrypto.KeyPair, error) {
 	if format != sagecrypto.KeyFormatJWK {
 		return nil, sagecrypto.ErrInvalidKeyFormat
@@ -275,7 +293,7 @@ func (i *jwkImporter) Import(data []byte, format sagecrypto.KeyFormat) (sagecryp
 		case "X25519":
 			return i.importX25519(&jwk)
 		default:
-			return nil, fmt.Errorf("unsupported OKP curve: %s", jwk.Crv)
+			return nil, errUnsupportedOKPCurve
 		}
 
 	case "EC":
@@ -285,7 +303,7 @@ func (i *jwkImporter) Import(data []byte, format sagecrypto.KeyFormat) (sagecryp
 		case "P-256":
 			return i.importP256(&jwk)
 		default:
-			return nil, fmt.Errorf("unsupported EC curve: %s", jwk.Crv)
+			return nil, errUnsupportedECCurve
 		}
 
 	case "RSA":
@@ -300,11 +318,13 @@ func (i *jwkImporter) Import(data []byte, format sagecrypto.KeyFormat) (sagecryp
 		return i.importRSA(&jwk)
 
 	default:
-		return nil, fmt.Errorf("unsupported key type: %s", jwk.Kty)
+		return nil, errUnsupportedKeyType
 	}
 }
 
-// ImportPublic imports only a public key from JWK format
+// ImportPublic imports only a public key from JWK format. Except for RSA, the
+// public members must have their exact length. An EC key must be a point on its
+// curve, and an Ed25519 key a canonical point that is not of small order.
 func (i *jwkImporter) ImportPublic(data []byte, format sagecrypto.KeyFormat) (crypto.PublicKey, error) {
 	if format != sagecrypto.KeyFormatJWK {
 		return nil, sagecrypto.ErrInvalidKeyFormat
@@ -319,16 +339,19 @@ func (i *jwkImporter) ImportPublic(data []byte, format sagecrypto.KeyFormat) (cr
 	case "OKP":
 		switch jwk.Crv {
 		case "Ed25519":
-			publicKeyBytes, err := base64.RawURLEncoding.DecodeString(jwk.X)
+			publicKeyBytes, err := decodeJWKMember(jwk.Kty, "x", jwk.X)
 			if err != nil {
-				return nil, fmt.Errorf("failed to decode public key: %w", err)
+				return nil, err
+			}
+			if err := checkEd25519Point(publicKeyBytes); err != nil {
+				return nil, err
 			}
 			return ed25519.PublicKey(publicKeyBytes), nil
 
 		case "X25519":
-			publicKeyBytes, err := base64.RawURLEncoding.DecodeString(jwk.X)
+			publicKeyBytes, err := decodeJWKMember(jwk.Kty, "x", jwk.X)
 			if err != nil {
-				return nil, fmt.Errorf("failed to decode X25519 public key: %w", err)
+				return nil, err
 			}
 			publicKey, err := ecdh.X25519().NewPublicKey(publicKeyBytes)
 			if err != nil {
@@ -337,19 +360,10 @@ func (i *jwkImporter) ImportPublic(data []byte, format sagecrypto.KeyFormat) (cr
 			return publicKey, nil
 
 		default:
-			return nil, fmt.Errorf("unsupported OKP curve: %s", jwk.Crv)
+			return nil, errUnsupportedOKPCurve
 		}
 
 	case "EC":
-		xBytes, err := base64.RawURLEncoding.DecodeString(jwk.X)
-		if err != nil {
-			return nil, fmt.Errorf("failed to decode X coordinate: %w", err)
-		}
-		yBytes, err := base64.RawURLEncoding.DecodeString(jwk.Y)
-		if err != nil {
-			return nil, fmt.Errorf("failed to decode Y coordinate: %w", err)
-		}
-
 		var curve elliptic.Curve
 		switch jwk.Crv {
 		case "secp256k1":
@@ -357,7 +371,15 @@ func (i *jwkImporter) ImportPublic(data []byte, format sagecrypto.KeyFormat) (cr
 		case "P-256":
 			curve = elliptic.P256()
 		default:
-			return nil, fmt.Errorf("unsupported EC curve: %s", jwk.Crv)
+			return nil, errUnsupportedECCurve
+		}
+		xBytes, err := decodeJWKMember(jwk.Kty, "x", jwk.X)
+		if err != nil {
+			return nil, err
+		}
+		yBytes, err := decodeJWKMember(jwk.Kty, "y", jwk.Y)
+		if err != nil {
+			return nil, err
 		}
 		pubKey, err := keys.ParseECDSAPublicKey(curve, xBytes, yBytes)
 		if err != nil {
@@ -381,96 +403,164 @@ func (i *jwkImporter) ImportPublic(data []byte, format sagecrypto.KeyFormat) (cr
 		}, nil
 
 	default:
-		return nil, fmt.Errorf("unsupported key type: %s", jwk.Kty)
+		return nil, errUnsupportedKeyType
 	}
+}
+
+// jwkMemberSize is the length of d, x and y for every key type but RSA: the
+// curves are Ed25519, X25519, secp256k1 and P-256.
+const jwkMemberSize = 32
+
+// decodeJWKMember decodes a member that holds exactly 32 bytes. The decoder
+// skips line breaks, so the length of the text is checked as well. A short
+// member of an EC key is refused with the way to repair it.
+func decodeJWKMember(kty, name, value string) ([]byte, error) {
+	b, err := base64.RawURLEncoding.Strict().DecodeString(value)
+	if err != nil {
+		return nil, fmt.Errorf("failed to decode JWK member %s: %w", name, err)
+	}
+	if kty == "EC" && len(b) > 0 && len(b) < jwkMemberSize {
+		return nil, fmt.Errorf("JWK member %s is shorter than %d bytes: %w", name, jwkMemberSize, errShortECMember)
+	}
+	if len(b) != jwkMemberSize || len(value) != base64.RawURLEncoding.EncodedLen(jwkMemberSize) {
+		return nil, fmt.Errorf("JWK member %s is not %d bytes", name, jwkMemberSize)
+	}
+	return b, nil
+}
+
+// decodeJWKPrivateKey decodes d and refuses zero.
+func decodeJWKPrivateKey(jwk *JWK) ([]byte, error) {
+	if jwk.D == "" {
+		return nil, errMissingPrivateKey
+	}
+	d, err := decodeJWKMember(jwk.Kty, "d", jwk.D)
+	if err != nil {
+		return nil, err
+	}
+	if isZero(d) {
+		return nil, errZeroPrivateKey
+	}
+	return d, nil
+}
+
+func isZero(b []byte) bool {
+	var acc byte
+	for _, v := range b {
+		acc |= v
+	}
+	return acc == 0
+}
+
+// checkJWKPublicMember checks that a public member of a private JWK is the
+// one derived from d.
+func checkJWKPublicMember(kty, name, value string, derived []byte) error {
+	b, err := decodeJWKMember(kty, name, value)
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(b, derived) {
+		return fmt.Errorf("JWK member %s does not match the private key", name)
+	}
+	return nil
+}
+
+// checkJWKCoordinates checks x and y of a private EC JWK.
+func checkJWKCoordinates(jwk *JWK, publicKey *ecdsa.PublicKey) error {
+	x, y, err := keys.ECDSAPublicCoordinates(publicKey)
+	if err != nil {
+		return err
+	}
+	if err := checkJWKPublicMember(jwk.Kty, "x", jwk.X, x); err != nil {
+		return err
+	}
+	return checkJWKPublicMember(jwk.Kty, "y", jwk.Y, y)
+}
+
+// checkEd25519Point refuses a public key that is not the canonical encoding of
+// a point on the curve or that is of small order (01-crypto.md, section 2).
+func checkEd25519Point(b []byte) error {
+	point, err := new(edwards25519.Point).SetBytes(b)
+	if err != nil {
+		return errors.New("Ed25519 public key is not on the curve")
+	}
+	if !bytes.Equal(point.Bytes(), b) {
+		return errors.New("Ed25519 public key encoding is not canonical")
+	}
+	if new(edwards25519.Point).MultByCofactor(point).Equal(edwards25519.NewIdentityPoint()) == 1 {
+		return errors.New("Ed25519 public key is of small order")
+	}
+	return nil
 }
 
 func (i *jwkImporter) importEd25519(jwk *JWK) (sagecrypto.KeyPair, error) {
-	if jwk.D == "" {
-		return nil, errors.New("missing private key component")
-	}
-
-	seedBytes, err := base64.RawURLEncoding.DecodeString(jwk.D)
+	seed, err := decodeJWKPrivateKey(jwk)
 	if err != nil {
-		return nil, fmt.Errorf("failed to decode private key: %w", err)
+		return nil, err
 	}
-
-	privateKey := ed25519.NewKeyFromSeed(seedBytes)
-	return keys.NewEd25519KeyPair(privateKey, jwk.Kid)
+	privateKey := ed25519.NewKeyFromSeed(seed)
+	if err := checkJWKPublicMember(jwk.Kty, "x", jwk.X, privateKey[ed25519.SeedSize:]); err != nil {
+		return nil, err
+	}
+	return keys.NewEd25519KeyPair(privateKey, "")
 }
 
 func (i *jwkImporter) importSecp256k1(jwk *JWK) (sagecrypto.KeyPair, error) {
-	if jwk.D == "" {
-		return nil, errors.New("missing private key component")
-	}
-
-	dBytes, err := base64.RawURLEncoding.DecodeString(jwk.D)
+	d, err := decodeJWKPrivateKey(jwk)
 	if err != nil {
-		return nil, fmt.Errorf("failed to decode private key: %w", err)
+		return nil, err
 	}
-
-	privateKey := secp256k1.PrivKeyFromBytes(dBytes)
-	return keys.NewSecp256k1KeyPair(privateKey, jwk.Kid)
+	// PrivKeyFromBytes would reduce a scalar above the group order.
+	var scalar secp256k1.ModNScalar
+	if overflow := scalar.SetByteSlice(d); overflow {
+		return nil, errors.New("secp256k1 private key is not below the group order")
+	}
+	privateKey := secp256k1.NewPrivateKey(&scalar)
+	if err := checkJWKCoordinates(jwk, privateKey.PubKey().ToECDSA()); err != nil {
+		return nil, err
+	}
+	return keys.NewSecp256k1KeyPair(privateKey, "")
 }
 
 func (i *jwkImporter) importP256(jwk *JWK) (sagecrypto.KeyPair, error) {
-	if jwk.D == "" {
-		return nil, errors.New("missing private key component")
-	}
-
-	dBytes, err := base64.RawURLEncoding.DecodeString(jwk.D)
+	d, err := decodeJWKPrivateKey(jwk)
 	if err != nil {
-		return nil, fmt.Errorf("failed to decode private key: %w", err)
+		return nil, err
 	}
-
-	xBytes, err := base64.RawURLEncoding.DecodeString(jwk.X)
-	if err != nil {
-		return nil, fmt.Errorf("failed to decode X coordinate: %w", err)
-	}
-
-	yBytes, err := base64.RawURLEncoding.DecodeString(jwk.Y)
-	if err != nil {
-		return nil, fmt.Errorf("failed to decode Y coordinate: %w", err)
-	}
-
-	privateKey, err := keys.ParseP256PrivateKey(dBytes)
+	privateKey, err := keys.ParseP256PrivateKey(d)
 	if err != nil {
 		return nil, fmt.Errorf("invalid P-256 private key: %w", err)
 	}
-	// The public coordinates in the JWK must match the key derived from d.
-	x, y, err := keys.ECDSAPublicCoordinates(&privateKey.PublicKey)
-	if err != nil {
+	if err := checkJWKCoordinates(jwk, &privateKey.PublicKey); err != nil {
 		return nil, err
 	}
-	if !bytesEqualPadded(x, xBytes) || !bytesEqualPadded(y, yBytes) {
-		return nil, errors.New("P-256 JWK public coordinates do not match the private key")
-	}
-
-	return keys.NewP256KeyPair(privateKey, jwk.Kid)
+	return keys.NewP256KeyPair(privateKey, "")
 }
 
 func (i *jwkImporter) importX25519(jwk *JWK) (sagecrypto.KeyPair, error) {
-	if jwk.D == "" {
-		return nil, errors.New("missing private key component")
-	}
-
-	privateKeyBytes, err := base64.RawURLEncoding.DecodeString(jwk.D)
+	d, err := decodeJWKPrivateKey(jwk)
 	if err != nil {
-		return nil, fmt.Errorf("failed to decode X25519 private key: %w", err)
+		return nil, err
 	}
-
-	privateKey, err := ecdh.X25519().NewPrivateKey(privateKeyBytes)
+	privateKey, err := ecdh.X25519().NewPrivateKey(d)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create X25519 private key: %w", err)
 	}
-
-	return keys.NewX25519KeyPair(privateKey, jwk.Kid)
+	if err := checkJWKPublicMember(jwk.Kty, "x", jwk.X, privateKey.PublicKey().Bytes()); err != nil {
+		return nil, err
+	}
+	return keys.NewX25519KeyPair(privateKey, "")
 }
 
 func (i *jwkImporter) importRSA(jwk *JWK) (sagecrypto.KeyPair, error) {
+	if jwk.D == "" {
+		return nil, errMissingPrivateKey
+	}
 	dBytes, err := base64.RawURLEncoding.DecodeString(jwk.D)
 	if err != nil {
 		return nil, err
+	}
+	if isZero(dBytes) {
+		return nil, errZeroPrivateKey
 	}
 	nBytes, err := base64.RawURLEncoding.DecodeString(jwk.N)
 	if err != nil {
@@ -489,7 +579,7 @@ func (i *jwkImporter) importRSA(jwk *JWK) (sagecrypto.KeyPair, error) {
 		D: new(big.Int).SetBytes(dBytes),
 		// CRTValues omitted for simplicity; not required for verification
 	}
-	return keys.NewRSAKeyPair(priv, jwk.Kid)
+	return keys.NewRSAKeyPair(priv, "")
 }
 
 // ComputeKeyIDRFC9421 generate kid based on RFC-9421/7638 thumbprint
@@ -530,10 +620,4 @@ func (jwk JWK) ComputeKeyIDRFC9421() (string, error) {
 
 	kid := base64.RawURLEncoding.EncodeToString(sum[:])
 	return kid, nil
-}
-
-// bytesEqualPadded compares two big-endian integers ignoring leading zeros,
-// so JWK values written without fixed-length padding still match.
-func bytesEqualPadded(a, b []byte) bool {
-	return new(big.Int).SetBytes(a).Cmp(new(big.Int).SetBytes(b)) == 0
 }

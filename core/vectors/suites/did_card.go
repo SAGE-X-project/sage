@@ -170,16 +170,20 @@ func didCards() ([]vectors.Case, error) {
 
 func cardRejects(m *popMaterial) ([]vectors.Case, error) {
 	entry := func(f *cardFixture, n int) map[string]any { return f.card["publicKey"].([]any)[n-1].(map[string]any) }
+	otherKEM, err := kemPublic(labelX25519B)
+	if err != nil {
+		return nil, err
+	}
 	var cases []vectors.Case
 	for _, c := range []struct {
 		name, desc string
 		reason     obs.Reason
 		change     func(*cardFixture)
 	}{
-		{"card-hex-base58-differ", "E07-03: publicKeyHex of #key-1 holds another key than publicKeyBase58", obs.ReasonMalformed,
-			func(f *cardFixture) { entry(f, 1)["publicKeyHex"] = hex.EncodeToString(m.edB) }},
-		{"card-hex-missing", "E07-03: #key-1 has no publicKeyHex", obs.ReasonMalformed,
-			func(f *cardFixture) { delete(entry(f, 1), "publicKeyHex") }},
+		{"card-hex-base58-differ", "E07-03: publicKeyHex of #key-2, which is not the key of the proof, holds another key than publicKeyBase58", obs.ReasonMalformed,
+			func(f *cardFixture) { entry(f, 2)["publicKeyHex"] = hex.EncodeToString(otherKEM) }},
+		{"card-hex-missing", "E07-03: #key-2, which is not the key of the proof, has no publicKeyHex", obs.ReasonMalformed,
+			func(f *cardFixture) { delete(entry(f, 2), "publicKeyHex") }},
 		{"card-vm-other-did", "E07-04: verificationMethod is #key-1 of another DID than id", obs.ReasonIdentifier,
 			func(f *cardFixture) { f.proof["verificationMethod"] = popOtherDID + "#key-1" }},
 		{"card-vm-not-key-id", "E07-04: verificationMethod ends in #key-1x", obs.ReasonIdentifier,

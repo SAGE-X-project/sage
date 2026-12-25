@@ -43,9 +43,9 @@ func Do(ctx context.Context, store replay.Store, r replay.Reservation, fresh fun
 	case err == nil:
 		return nil
 	case errors.Is(err, replay.ErrSeen):
-		return core.Reject(obs.ReasonReplay, obs.Known("nonce already used by this signer"))
+		return core.Reject(obs.ReasonReplay, obs.Known("the nonce was already used"))
 	case errors.Is(err, replay.ErrRestored):
-		return core.Reject(obs.ReasonReplay, obs.Known("signature predates the replay store"))
+		return core.Reject(obs.ReasonReplay, obs.Known("the message predates the replay store"))
 	case errors.Is(err, replay.ErrFull):
 		return core.Reject(obs.ReasonReplayFull, obs.Known("replay store full"))
 	case errors.Is(err, replay.ErrInvalid):

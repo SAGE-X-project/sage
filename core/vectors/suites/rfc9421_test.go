@@ -315,6 +315,33 @@ func TestRFC9421W014RejectsOnlyForTheirRule(t *testing.T) {
 	}
 }
 
+// TestRFC9421RejectsKeepTheOtherRules: these vectors keep all that
+// request-ed25519 has, except for the one thing that their rule forbids. So no
+// other rule rejects them, such as the coverage of §3 or the comparison of
+// X-SAGE-DID with keyid.
+func TestRFC9421RejectsKeepTheOtherRules(t *testing.T) {
+	fields := map[string]map[string]string{}
+	for _, c := range rfc9421Rejects() {
+		fields[c.Name] = map[string]string{}
+		for _, f := range c.Input["fields"].([]any) {
+			fields[c.Name][f.([]any)[0].(string)] = f.([]any)[1].(string)
+		}
+	}
+	good := baseRequest()
+	if f := fields["repeated-label"]; f["signature-input"] != good.member() || f["signature"] != good.sign()+", "+good.sign() {
+		t.Errorf("repeated-label has more than a repeated Signature member: %v", f)
+	}
+	if got := strings.Replace(fields["req-in-request"]["signature-input"], ` "@method";req`, "", 1); got != good.member() {
+		t.Errorf("req-in-request without its component: %s", got)
+	}
+	// Both places where the signer names itself hold the same bad DID.
+	const bad = "did:sage:ethereum:a/b"
+	f := fields["keyid-bad-did"]
+	if got := strings.Replace(f["signature-input"], bad, reqKeyID, 1); f["x-sage-did"] != bad || got != good.member() {
+		t.Errorf("keyid-bad-did with the right keyid: %s, x-sage-did: %s", got, f["x-sage-did"])
+	}
+}
+
 // TestRFC9421KeepsNonceNeedsARejection: digest-mismatch-keeps-nonce fails
 // when its first request is accepted (it would then consume the nonce).
 func TestRFC9421KeepsNonceNeedsARejection(t *testing.T) {

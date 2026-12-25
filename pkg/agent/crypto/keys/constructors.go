@@ -48,8 +48,12 @@ func NewEd25519KeyPair(privateKey ed25519.PrivateKey, id string) (sagecrypto.Key
 	}, nil
 }
 
-// NewSecp256k1KeyPair creates a new Secp256k1 key pair from an existing private key
+// NewSecp256k1KeyPair creates a new Secp256k1 key pair from an existing private
+// key. It refuses the zero key, which has no public key.
 func NewSecp256k1KeyPair(privateKey *secp256k1.PrivateKey, id string) (sagecrypto.KeyPair, error) {
+	if privateKey == nil || privateKey.Key.IsZero() {
+		return nil, errors.New("secp256k1 private key is missing or zero")
+	}
 	publicKey := privateKey.PubKey()
 
 	// Use provided ID or generate from public key

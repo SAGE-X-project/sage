@@ -20,9 +20,17 @@ package suites
 
 import (
 	"bytes"
+	"crypto/ecdh"
 	"crypto/ed25519"
+	"crypto/elliptic"
+	"crypto/sha256"
+	"encoding/hex"
+	"math/big"
 	"os"
+	"slices"
 	"testing"
+
+	"github.com/sage-x-project/sage/core/vectors"
 )
 
 const publishedCryptoDesc = "Signature primitives as used on every SAGE wire path: Ed25519 (pure, no pre-hash), " +
@@ -50,6 +58,47 @@ func TestCryptoReproducesPublished(t *testing.T) {
 	}
 	if !bytes.Equal(files["crypto.json"], want) {
 		t.Fatalf("regenerated crypto.json differs from the published file:\n%s", files["crypto.json"])
+	}
+}
+
+// TestOffCurveP256RejectsOnlyForTheKey: the signature of pubkey-off-curve-p256
+// verifies for its key in the usual formulas for points, which do not use the
+// constant b and so do not see that the key is not on the curve. The key has
+// Y = 0, so twice the key is the point at infinity, and u2 = r/s is even, so
+// u1*G + u2*Q is u1*G. Only the check of the key (E01-14) rejects the vector.
+func TestOffCurveP256RejectsOnlyForTheKey(t *testing.T) {
+	s, err := Crypto()
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := s.Cases[slices.IndexFunc(s.Cases, func(c vectors.Case) bool { return c.Name == "pubkey-off-curve-p256" })].Input
+	field := func(name string) []byte {
+		b, err := hex.DecodeString(in[name].(string))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	pub, sig, digest := field("public_key"), field("signature"), sha256.Sum256(field("message"))
+	if len(pub) != 65 || pub[0] != 4 || !bytes.Equal(pub[33:], make([]byte, 32)) || len(sig) != 64 {
+		t.Fatalf("public_key %x, signature %x", pub, sig)
+	}
+	n := elliptic.P256().Params().N
+	r, sv := new(big.Int).SetBytes(sig[:32]), new(big.Int).SetBytes(sig[32:])
+	if r.Sign() == 0 || r.Cmp(n) >= 0 || sv.Sign() == 0 || sv.Cmp(new(big.Int).Rsh(n, 1)) > 0 {
+		t.Fatal("r or s is out of range, or s is high (E01-06)")
+	}
+	w := new(big.Int).ModInverse(sv, n)
+	u1, u2 := new(big.Int).Mul(new(big.Int).SetBytes(digest[:]), w), new(big.Int).Mul(r, w)
+	u1.Mod(u1, n)
+	u2.Mod(u2, n)
+	point, err := ecdh.P256().NewPrivateKey(u1.FillBytes(make([]byte, 32)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	x := new(big.Int).SetBytes(point.PublicKey().Bytes()[1:33])
+	if u2.Bit(0) != 0 || x.Mod(x, n).Cmp(r) != 0 {
+		t.Fatalf("u2 is odd (%d), or x(u1*G) is not r", u2.Bit(0))
 	}
 }
 

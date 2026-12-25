@@ -945,6 +945,8 @@ func (m *Manager) HealthCheck() error {
 
 ## 7. 이벤트 기반 아키텍처 (기본 handshake)
 
+> **Removed.** 이 절의 예제가 쓰는 4단계 `handshake` 패키지는 삭제되었습니다. 새 코드는 `pkg/agent/hpke`를 사용하세요.
+
 ### 7.1 Events 인터페이스
 
 ```go
