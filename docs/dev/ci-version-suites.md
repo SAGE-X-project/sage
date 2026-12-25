@@ -14,9 +14,11 @@ package that no other version names, including version-neutral packages.
 version, so a new package must be classified in the same pull request.
 
 The `core` module is the draft.1.1 implementation. It has its own workflow,
-`core.yml`, which runs on every push, pull request and manual run.
-`fuzz.yml` fuzzes it, and the modules under `adapters/`, on the pull requests
-that change them and every night.
+`core.yml`, which runs on every push, pull request and manual run. The
+modules under `adapters/` are draft.1.1 code too; the Contract Bindings job
+builds and tests every one of them. `fuzz.yml` fuzzes both on the pull requests
+that change them, when such a change reaches `dev` or a version branch, and,
+once it is on `main`, every night.
 
 ## What runs
 
@@ -50,8 +52,8 @@ A changed file maps to a package as follows:
   suite;
 - any other file to the package whose directory is its nearest ancestor
   (testdata, embedded files, C sources);
-- files matching `no_root_effect` (`core/`, `docs/`, `core.yml`, top-level
-  Markdown) change no root package;
+- files matching `no_root_effect` (`core/`, `adapters/`, `docs/`, `core.yml`,
+  top-level Markdown) change no root package;
 - any other file outside a package directory (scripts, configuration, other
   workflows) and any file in `all_suites_when_changed` (`go.mod`, `go.sum`,
   the selector and `test.yml`) selects every suite.

@@ -1,7 +1,8 @@
 name: Fuzz
 
 # Native Go fuzzing of the core module and of every module under adapters/:
-# 20 s per target on a pull request, 10 minutes per target at night.
+# 20 s per target on a pull request, 1 minute when a version branch changes, and
+# 10 minutes per target at night.
 # scripts/fuzz.sh finds the modules and the targets when the workflow runs and
 # explains how a run is bounded, so a new target needs no edit here.
 
@@ -10,6 +11,11 @@ on:
     branches: [main, dev, 'spec/**']
     # If this check becomes a required one, remove the filter: a workflow that
     # a filter skips leaves its required checks pending.
+    paths: ['core/**', 'adapters/**', 'scripts/fuzz.sh', '.github/workflows/fuzz.yml']
+  # The nightly run is for the default branch only. This one fuzzes a version
+  # branch and keeps the corpus that its pull requests start from.
+  push:
+    branches: [dev, 'spec/**']
     paths: ['core/**', 'adapters/**', 'scripts/fuzz.sh', '.github/workflows/fuzz.yml']
   schedule:
     # Fires only for the workflow file on the default branch, and fuzzes that
@@ -47,6 +53,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Set up Go
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
@@ -64,6 +72,7 @@ jobs:
         run: |
           case "$EVENT" in
             pull_request) seconds=20 limit=420 ;;
+            push) seconds=60 limit=5400 ;;
             schedule) seconds=600 limit=5400 ;;
             *) seconds=$INPUT_SECONDS limit=5400 ;;
           esac
@@ -82,6 +91,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Set up Go
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
@@ -91,15 +102,21 @@ jobs:
       # A run reads the caches of its own ref, of the base branch and of the
       # default branch. What a pull request run saves, from a fork or not,
       # belongs to refs/pull/<number>/merge, which no other ref reads. So this
-      # corpus comes only from the job below, on the default branch or on the
-      # branch of a manual run. An artifact would have to be looked up by its
-      # name among those of all runs, and a pull request can choose that name.
+      # corpus comes only from the job below, on the default branch, on a version
+      # branch or on the branch of a manual run. An artifact would have to be
+      # looked up by its name among those of all runs, and a pull request can
+      # choose that name.
       - name: Restore the corpus
+        id: restore
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.FUZZ_CORPUS }}
           key: fuzz-corpus-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: fuzz-corpus-
+      # Neither a save that failed nor a corpus that GitHub dropped fails a run.
+      - name: Say when there is no corpus to start from
+        if: ${{ github.event_name != 'pull_request' && steps.restore.outputs.cache-matched-key == '' }}
+        run: echo '::warning::No fuzz corpus was found. This is right only for the first run on a branch.'
       - name: Fuzz
         env:
           BUDGET: ${{ needs.list.outputs.seconds }}

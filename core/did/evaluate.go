@@ -19,6 +19,7 @@
 package did
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"strconv"
@@ -73,8 +74,10 @@ func (k TrustedKey) IsZero() bool { return k.pub == nil }
 // recently enough, within the E06-14 limits, and with a signing key chosen by
 // §3.1. Only Evaluate makes one; the zero value holds no agent.
 type Agent struct {
+	rec     **Record // a copy of the accepted record, see Agent.record
 	did     DID
 	signing TrustedKey
+	kem     crypto.X25519PublicKey // the zero value when there is none
 }
 
 // DID returns the record's DID as stored.
@@ -82,6 +85,11 @@ func (a Agent) DID() DID { return a.did }
 
 // SigningKey returns the signing key of §3.1.
 func (a Agent) SigningKey() TrustedKey { return a.signing }
+
+// KEMKey returns the KEM key of §3.1, or false when the record has none. An
+// HPKE handshake with an agent that has none must not start, whatever other
+// source, such as the agent card, names a key (04 §3, E04-01, E04-02).
+func (a Agent) KEMKey() (crypto.X25519PublicKey, bool) { return a.kem, a.kem.Bytes() != nil }
 
 // IsZero reports whether a holds no agent.
 func (a Agent) IsZero() bool { return a.signing.IsZero() }
@@ -114,7 +122,10 @@ func (a Agent) IsZero() bool { return a.signing.IsZero() }
 // registry it signals tampering or an old contract. No key is synthesised
 // from other members of the record.
 //
-// The KEM key (§3.1, E04-02) is not selected here.
+// The KEM key is the dedicated field when it is set and equal to a listed
+// type-2 entry, and the first listed type-2 entry when the field is empty.
+// Otherwise the agent has no KEM key, which is not a reason to reject the
+// record: the agent can still sign (Agent.KEMKey).
 func Evaluate(ctx context.Context, want DID, rec Record, o Observation, p Policy) (Agent, error) {
 	if p.Clock == nil || p.Settings.Validate() != nil {
 		return Agent{}, ErrPolicy
@@ -136,7 +147,7 @@ func Evaluate(ctx context.Context, want DID, rec Record, o Observation, p Policy
 	if err != nil {
 		return Agent{}, err
 	}
-	return Agent{did: rec.DID, signing: key}, nil
+	return Agent{did: rec.DID, signing: key, kem: selectKEMKey(rec), rec: keep(rec)}, nil
 }
 
 func checkLimits(rec Record) error {
@@ -186,6 +197,12 @@ func diagnoseFlags(ctx context.Context, rec Record, s core.Settings) {
 	})
 }
 
+// proven reports whether k, which decodes to pub, carries the §4 proof of
+// possession for the DID of rec as stored.
+func proven(rec Record, k Key, pub crypto.PublicKey) bool {
+	return crypto.VerifyPoP(pub, k.KeyData, rec.DID.AsSent(), k.Signature) == nil
+}
+
 func selectSigningKey(rec Record) (TrustedKey, error) {
 	for _, t := range []struct {
 		typ KeyType
@@ -199,13 +216,32 @@ func selectSigningKey(rec Record) (TrustedKey, error) {
 			if err != nil {
 				return TrustedKey{}, core.Reject(obs.ReasonResolution, obs.Known("selected key does not decode"))
 			}
-			if crypto.VerifyPoP(pub, k.KeyData, rec.DID.AsSent(), k.Signature) != nil {
+			if !proven(rec, k, pub) {
 				continue
 			}
 			return TrustedKey{pub: pub, typ: t.typ}, nil
 		}
 	}
 	return TrustedKey{}, core.Reject(obs.ReasonKeyNotEligible, obs.Known("no listed signing key with a valid proof of possession"))
+}
+
+// selectKEMKey returns the KEM key of §3.1, or the zero value. A revoked key
+// is no longer listed, but the registry does not clear the dedicated field, so
+// a field that is not listed gives no key. There is no fallback to a listed
+// entry either: it could be the key that the owner replaced (E04-02). For the
+// same reason an entry that is selected but is not 32 bytes gives no key.
+func selectKEMKey(rec Record) crypto.X25519PublicKey {
+	for _, k := range rec.Keys {
+		if k.Type != KeyTypeX25519 || len(rec.PublicKEMKey) > 0 && !bytes.Equal(k.KeyData, rec.PublicKEMKey) {
+			continue
+		}
+		pub, err := crypto.ParseX25519PublicKey(k.KeyData)
+		if err != nil {
+			return crypto.X25519PublicKey{}
+		}
+		return pub
+	}
+	return crypto.X25519PublicKey{}
 }
 
 // ResolveAgent resolves d with r and evaluates the record for d (06 §3,

@@ -30,10 +30,13 @@ set -euo pipefail
 export LC_ALL=C
 TIMEFORMAT=%3R
 
+unset CDPATH # with it, cd prints the directory
 cd "$(dirname "$0")/.."
 root=$PWD
 work=$(mktemp -d "${TMPDIR:-/tmp}/sage-fuzz.XXXXXX")
-trap 'rm -rf "$work"' EXIT
+# bash 3.2 reports status 0 to the trap when set -u ends the script.
+finished=
+trap 'status=$?; rm -rf "$work"; [ -n "$finished" ] || [ "$status" -ne 0 ] || status=1; exit "$status"' EXIT
 # Go ends a fuzz run that is interrupted with exit status 0.
 trap 'exit 130' INT
 trap 'exit 143' TERM
@@ -194,7 +197,7 @@ run() {
   mkdir -p "$corpora" ${FUZZ_FAILURES:+"$FUZZ_FAILURES"}
   corpora=$(cd "$corpora" && pwd)
   for target in "$@"; do
-    [[ $target == *:Fuzz* && -d ${target%%:*} ]] || die "not a target: $target"
+    [[ $target =~ ^[A-Za-z0-9._/-]+:Fuzz[A-Za-z0-9_]*$ && -d ${target%%:*} ]] || die "not a target: $target"
     run_target "$target" "$budget"
   done
   if [ -s "$work/failed" ]; then
@@ -234,3 +237,4 @@ case "${1:-}" in
     exit 2
     ;;
 esac
+finished=yes

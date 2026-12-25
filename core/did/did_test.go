@@ -203,7 +203,7 @@ func FuzzParse(f *testing.F) {
 	didGrammar := regexp.MustCompile(`^` + grammar + `$`)
 	keyRefGrammar := regexp.MustCompile(`^(` + grammar + `)(#key-(0|[1-9][0-9]*))?$`) // E03-14
 	for _, s := range []string{"did:sage:eth:0xabc", "did:sage:ethereum:a:b", "did:sage:x:y", "did:sage:ethereum:a#key-1",
-		"did:sage:SOL:a#key-0", "did:sage:solana:a#key-01", "did:sage:\u017fol:a", "did:sage:eth:a::b",
+		"did:sage:SOL:a#key-0", "did:sage:solana:a#key-01", "did:sage:\u017fol:a", "did:sage: eth:a", "did:sage:eth:a::b",
 		"did:sage:eth:" + strings.Repeat("0", MaxDIDBytes-len("did:sage:eth:"))} {
 		f.Add(s)
 	}

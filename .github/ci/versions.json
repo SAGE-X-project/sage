@@ -1,5 +1,5 @@
 {
-  "comment": "Spec version of every package of the root module. A package belongs to the first version whose pattern matches; draft.1 takes the rest. no_root_effect lists files that change no root package (the core module has its own workflow); any other file outside a package directory selects every suite. graph_configs are the build configurations whose package graphs are merged. See .github/scripts/ci_versions.py and docs/dev/ci-version-suites.md.",
+  "comment": "Spec version of every package of the root module. A package belongs to the first version whose pattern matches; draft.1 takes the rest. no_root_effect lists files that change no root package (the core module has its own workflow; the adapter modules are built by the Contract Bindings job); any other file outside a package directory selects every suite. graph_configs are the build configurations whose package graphs are merged. See .github/scripts/ci_versions.py and docs/dev/ci-version-suites.md.",
   "versions": {
     "0.11": [
       "pkg/agent/registry011",
@@ -32,8 +32,11 @@
   ],
   "no_root_effect": [
     "core/...",
+    "adapters/...",
     "docs/...",
     ".github/workflows/core.yml",
+    ".github/workflows/fuzz.yml",
+    "scripts/fuzz.sh",
     "*.md"
   ],
   "graph_configs": [

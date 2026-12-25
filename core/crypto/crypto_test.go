@@ -786,6 +786,27 @@ func TestPurposeRegistryTx(t *testing.T) {
 	}
 }
 
+// Every message of the other purposes is text: the base of an HTTP signature, a
+// label or JSON. No signer signs anything else for them, so that a host that
+// passes on foreign bytes cannot make a key sign what Ethereum gives a meaning.
+func TestMessagePurposesSignText(t *testing.T) {
+	ctx := context.Background()
+	for _, mk := range []func(secret.Bytes) (Signer, error){NewSecp256k1Signer, NewEd25519Signer, NewP256Signer} {
+		s := mustSigner(t, mk)
+		for p := PurposeHTTPRequest; p <= PurposeCardProof; p++ {
+			for b := range 256 {
+				_, err := s.Sign(ctx, p, []byte{byte(b), 'a'})
+				if text := b >= ' ' && b <= '~'; text != (err == nil) || !text && !errors.Is(err, ErrPurpose) {
+					t.Errorf("%v, %v: a message that starts with %#02x: %v", s.Public().Alg(), p, b, err)
+				}
+			}
+			if _, err := s.Sign(ctx, p, nil); !errors.Is(err, ErrPurpose) {
+				t.Errorf("%v, %v: an empty message: %v", s.Public().Alg(), p, err)
+			}
+		}
+	}
+}
+
 func mustSigner(t *testing.T, mk func(secret.Bytes) (Signer, error)) Signer {
 	t.Helper()
 	s, err := mk(labelSecret("sage-core/crypto-test/registry-tx"))
