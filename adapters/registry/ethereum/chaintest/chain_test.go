@@ -21,8 +21,10 @@ package chaintest
 import (
 	"bytes"
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
@@ -289,6 +291,15 @@ func (c *chain) register(r *ethereum.Registrar, reg ethereum.Registration) {
 	c.pass(2 * time.Hour)
 	h, err = r.Activate(ctx, reg.DID)
 	c.settle(r, h, err)
+}
+
+// refuse is the answer to method of a node that says that the registry reverts
+// the transaction with why, a text of at most 32 bytes.
+func refuse(method, why string) map[string]map[string]any {
+	data := fmt.Sprintf("0x08c379a0%064x%064x%-64s", 32, len(why), hex.EncodeToString([]byte(why)))
+	return map[string]map[string]any{method: {
+		"code": 3, "message": "execution reverted: " + why, "data": strings.ReplaceAll(data, " ", "0"),
+	}}
 }
 
 // serve makes the chain reachable as a JSON-RPC node over HTTP.
