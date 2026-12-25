@@ -33,6 +33,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -109,6 +110,22 @@ type chain struct {
 	bound    *agentcardregistry.AgentCardRegistry
 	node     *rpc.Client // the JSON-RPC interface of the chain
 	live     bool        // serve behaves like a network that runs now
+	blocks   sync.Mutex  // held while the backend adds a block, see block
+}
+
+// block adds a block. The test and the handler of serve both do, and the
+// simulated backend does not lock.
+func (c *chain) block() {
+	c.blocks.Lock()
+	defer c.blocks.Unlock()
+	c.backend.Commit()
+}
+
+// adjust adds a block that is d later.
+func (c *chain) adjust(d time.Duration) error {
+	c.blocks.Lock()
+	defer c.blocks.Unlock()
+	return c.backend.AdjustTime(d)
 }
 
 // newChain follows the rules of Ethereum mainnet as of go-ethereum 1.17.10,
@@ -158,7 +175,7 @@ func newChainAt(t *testing.T, amsterdam bool) *chain {
 	if c.bound, err = agentcardregistry.NewAgentCardRegistry(c.registry, c.backend.Client()); err != nil {
 		t.Fatal(err)
 	}
-	c.backend.Commit() // a Registrar reads one block behind the latest
+	c.block() // a Registrar reads one block behind the latest
 	return c
 }
 
@@ -185,7 +202,7 @@ func (c *chain) mine(tx *types.Transaction, err error) {
 	if err != nil {
 		c.t.Fatal(err)
 	}
-	c.backend.Commit()
+	c.block()
 	receipt, err := c.backend.Client().TransactionReceipt(c.t.Context(), tx.Hash())
 	if err != nil {
 		c.t.Fatal(err)
@@ -197,7 +214,7 @@ func (c *chain) mine(tx *types.Transaction, err error) {
 
 func (c *chain) wait(d time.Duration) {
 	c.t.Helper()
-	if err := c.backend.AdjustTime(d); err != nil {
+	if err := c.adjust(d); err != nil {
 		c.t.Fatal(err)
 	}
 }
@@ -215,7 +232,7 @@ func (c *chain) head() *types.Header {
 func (c *chain) finalize() {
 	c.t.Helper()
 	for target := (c.head().Number.Uint64()/epoch + 1) * epoch; c.head().Number.Uint64() < target; {
-		c.backend.Commit()
+		c.block()
 	}
 }
 
@@ -254,8 +271,8 @@ func (c *chain) settle(r *ethereum.Registrar, h ethereum.TxHash, err error) {
 	if err != nil {
 		c.t.Fatal(err)
 	}
-	c.backend.Commit()
-	c.backend.Commit()
+	c.block()
+	c.block()
 	if err := r.Wait(c.t.Context(), h); err != nil {
 		c.t.Fatal(err)
 	}
@@ -273,8 +290,8 @@ func registration(d did.DID, keys ...crypto.Signer) ethereum.Registration {
 func (c *chain) pass(d time.Duration) {
 	c.t.Helper()
 	c.wait(d)
-	c.backend.Commit()
-	c.backend.Commit()
+	c.block()
+	c.block()
 }
 
 // commit makes an application and commits the account to it.
@@ -364,8 +381,8 @@ func (c *chain) serveExcept(lie map[string]map[string]any) string {
 		} else {
 			reply["result"] = result
 			if c.live && req.Method == "eth_sendRawTransaction" {
-				c.backend.Commit()
-				c.backend.Commit()
+				c.block()
+				c.block()
 			}
 			if c.live && req.Method == "eth_getBlockByNumber" && req.Params[0] == "finalized" {
 				reply["result"] = redate(result)
@@ -611,8 +628,8 @@ func TestReorganisation(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	c.backend.Commit()
-	c.backend.Commit()
+	c.block()
+	c.block()
 	if entry, err := c.bound.GetAgentByDID(nil, name); err != nil || !entry.Active {
 		t.Fatalf("the chain was not reorganised: %v", err)
 	}

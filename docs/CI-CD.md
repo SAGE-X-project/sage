@@ -112,15 +112,13 @@ make test-hpke
 - Docker Buildx for efficient builds
 - Pushes to GitHub Container Registry (ghcr.io)
 - Image tagging strategy:
-  - `latest` for main branch
-  - `dev` for dev branch
+  - `main` and `dev` for the builds of these branches
   - SHA-based tags for traceability
 - The images of a version come only from the release workflow, which signs them
 
 #### Security Scan
 - Trivy vulnerability scanner
-- Uploads results to GitHub Security
-- Fails on high/critical vulnerabilities
+- Uploads results to GitHub Security. Findings do not fail the job
 
 **Example:**
 ```bash
@@ -189,36 +187,30 @@ gitleaks detect
 
 **Jobs:**
 
-#### Build Release
-- Matrix build for all platforms:
-  - Linux (amd64, arm64)
-  - macOS (amd64, arm64)
-  - Windows (amd64)
-- Creates release packages (.tar.gz, .zip)
-- Generates SHA256 checksums
-
-#### Create Release
-- Downloads all build artifacts
-- Consolidates checksums
-- Generates release notes from git log
-- Creates GitHub Release
-- Attaches all binaries and checksums
+#### Release binaries
+- GoReleaser builds the archives for Linux and macOS (amd64, arm64) and for Windows (amd64)
+- Signs `SHA256SUMS` and writes an SBOM for each archive
+- Stores the provenance of the files and then publishes the GitHub release, which is a draft until then
 
 #### Docker Release
-- Multi-arch Docker image
-- Pushes to ghcr.io with version tags without `v` (`1.0.0`, `1.0`, `1`) and `latest`
-- Signs the image and stores its provenance (see SECURITY.md)
+- Builds the multi-architecture image without the build cache of other workflows
+- Pushes it to ghcr.io without a tag, signs it and stores its provenance (see SECURITY.md)
+
+#### Scan the image
+- Scans the image for linux/amd64 with Trivy and uploads the results to GitHub Security. Findings do not stop the release
+
+#### Tag the image
+- Runs only when the image is signed, and after the scan, also when the scan fails
+- Sets the version tags without `v` (`1.0.0`, `1.0`, `1`) and `latest`. A pre-release gets only its full version
 
 **Example:**
 ```bash
 # Create a release
 git tag v1.0.0
 git push origin v1.0.0
-
-# Verify release
-curl -LO https://github.com/sage-x-project/sage/releases/download/v1.0.0/sage-v1.0.0-linux-amd64.tar.gz
-sha256sum -c SHA256SUMS
 ```
+
+SECURITY.md, "Verifying releases", shows how to check the result.
 
 ### 6. Dependabot (`.github/dependabot.yml`)
 

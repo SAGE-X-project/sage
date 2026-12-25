@@ -176,7 +176,7 @@ func TestWithdrawWithoutAStake(t *testing.T) {
 	c := newChain(t)
 	w := c.registrar()
 	c.mine(c.bound.SetRegistrationStake(c.opts(), new(big.Int)))
-	c.backend.Commit() // a Registrar reads the block before the latest one
+	c.block() // a Registrar reads the block before the latest one
 	c.commit(w, registration(parse(t, "did:sage:ethereum:first"), signer(t, "first", crypto.NewEd25519Signer)))
 	h, err := w.Withdraw(t.Context())
 	c.settle(w, h, err)
@@ -273,8 +273,8 @@ func TestRegistrationArrivesLate(t *testing.T) {
 			if err := c.node.CallContext(ctx, nil, "eth_sendRawTransaction", held...); err != nil {
 				t.Fatal(err)
 			}
-			c.backend.Commit()
-			c.backend.Commit()
+			c.block()
+			c.block()
 			if err := w.Wait(ctx, h); !errors.Is(err, o.want) {
 				t.Errorf("Wait: %v", err)
 			}

@@ -1,7 +1,7 @@
 name: Docker Build
 
 # Pushes to main and dev build and publish the multi-architecture image. The
-# image of a version comes only from release.yml, which signs it.
+# image of a version, and "latest", come only from release.yml, which signs them.
 # Pull requests only build the amd64 image and run a smoke test, and only
 # when something that affects the image changed.
 on:
@@ -14,7 +14,11 @@ on:
       - .dockerignore
       - go.mod
       - go.sum
+      - LICENSE
+      - LICENSES/**
+      - NOTICE
       - Makefile
+      - tools/scripts/third-party-licenses.go
       - .github/workflows/docker.yml
 
 permissions:
@@ -71,7 +75,6 @@ jobs:
             type=ref,event=branch
             type=ref,event=pr
             type=sha
-            type=raw,value=latest,enable={{is_default_branch}}
 
       - name: Build and push the multi-architecture image
         if: github.event_name != 'pull_request'
@@ -105,6 +108,7 @@ jobs:
         run: |
           docker run --rm sage-test:pr sage-crypto help
           docker run --rm sage-test:pr sage-did help
+          docker run --rm sage-test:pr sh -c 'cd /usr/share/licenses/sage && test -s LICENSE && test -s GPL-3.0.txt && test -s NOTICE && test -s THIRD_PARTY_LICENSES.txt'
 
   # Scan for vulnerabilities
   security-scan:
@@ -122,13 +126,6 @@ jobs:
         run: |
           echo "IMAGE_NAME_LOWER=$(echo ${{ github.repository }} | tr '[:upper:]' '[:lower:]')" >> $GITHUB_ENV
 
-      - name: Extract version from tag
-        run: |
-          # Remove 'v' prefix from tag if present (e.g., v1.0.2 -> 1.0.2)
-          VERSION=${{ github.ref_name }}
-          VERSION=${VERSION#v}
-          echo "VERSION=${VERSION}" >> $GITHUB_ENV
-
       - name: Log in to Container Registry
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -139,7 +136,7 @@ jobs:
       - name: Run Trivy vulnerability scanner
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          image-ref: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME_LOWER }}:${{ env.VERSION }}
+          image-ref: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME_LOWER }}:${{ github.ref_name }}
           format: 'sarif'
           output: 'trivy-results.sarif'
           # Trivy version is left to the action default (v0.70.0 for trivy-action
@@ -147,8 +144,7 @@ jobs:
           # and its install now fails with 404.
           # Scan OS packages, config files and the Go binaries in the image
           # (Trivy reads Go module metadata from the binaries).
-          scanners: 'vuln,config,secret'
-          severity: 'CRITICAL,HIGH,MEDIUM'
+          scanners: 'vuln,misconfig,secret'
 
       - name: Upload Trivy results to GitHub Security
         uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
