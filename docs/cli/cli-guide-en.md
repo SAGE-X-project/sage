@@ -32,8 +32,8 @@ The `sage-crypto` tool provides comprehensive key management and cryptographic o
 #### generate - Generate a new key pair
 
 ```bash
-# Generate Ed25519 key as JWK
-sage-crypto generate --type ed25519 --format jwk
+# Generate Ed25519 key and save it as JWK
+sage-crypto generate --type ed25519 --format jwk --output mykey.jwk
 
 # Generate Secp256k1 key and save to file
 sage-crypto generate --type secp256k1 --format pem --output mykey.pem
@@ -45,7 +45,8 @@ sage-crypto generate --type ed25519 --format storage --storage-dir ./keys --key-
 **Options:**
 - `--type, -t`: Key type (ed25519, secp256k1)
 - `--format, -f`: Output format (jwk, pem, storage)
-- `--output, -o`: Output file path
+- `--output, -o`: Output file path; the file must not exist (jwk and pem hold the private key, unencrypted)
+- `--stdout-private`: Print the jwk or pem output, private key included, instead of writing a file
 - `--storage-dir, -s`: Storage directory for storage format
 - `--key-id, -k`: Key ID for storage format
 

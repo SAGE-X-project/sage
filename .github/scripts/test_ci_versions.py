@@ -115,7 +115,8 @@ class SelectTest(unittest.TestCase):
     def test_files_without_root_effect(self):
         self.assertEqual(self.suites(["docs/dev/x.md", "README.md", "core/go.mod", "adapters/registry/ethereum/go.mod",
                                       "adapters/registry/ethereum/internal/agentcardregistry/AgentCardRegistry.go",
-                                      ".github/workflows/core.yml"]),
+                                      "adapters/scripts/each-module.sh", "adapters/.golangci.yml",
+                                      ".github/workflows/core.yml", ".github/workflows/adapters.yml"]),
                          {"draft1": True, "v010": False, "v011": False})
 
     def test_nested_markdown_is_not_free(self):

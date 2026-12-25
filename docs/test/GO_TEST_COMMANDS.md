@@ -103,7 +103,7 @@ go test -v github.com/sage-x-project/sage/pkg/agent/crypto/keys -run 'Test.*PEM'
 ### 2.4 암호화된 키 테스트
 
 ```bash
-go test -v github.com/sage-x-project/sage/pkg/agent/crypto/keys -run 'Test.*Encrypted'
+(cd adapters/keystore/file && go test -race ./...)
 ```
 
 ### 2.5 Secp256k1 서명 및 검증 테스트

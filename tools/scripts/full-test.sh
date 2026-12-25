@@ -135,10 +135,6 @@ if check_package "./crypto/storage"; then
     run_test "./crypto/storage" "Key storage"
 fi
 
-if check_package "./crypto/vault"; then
-    run_test "./crypto/vault" "Secure vault (AES-256 encryption)"
-fi
-
 if check_package "./crypto/rotation"; then
     run_test "./crypto/rotation" "Key rotation"
 fi

@@ -1180,9 +1180,6 @@ sage/
 │   │   ├── file.go         # 파일 기반
 │   │   └── memory.go       # 메모리 기반
 │   │
-│   ├── vault/              # 하드웨어 보안
-│   │   └── secure_storage.go # OS 키체인 통합
-│   │
 │   └── formats/            # 키 포맷 변환
 │       ├── jwk.go          # JSON Web Key
 │       └── pem.go          # PEM 포맷
