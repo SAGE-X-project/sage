@@ -272,8 +272,7 @@ func (r *Registrar) progress(opts *bind.CallOpts, now time.Time, a Application) 
 //
 // It refuses while a commitment of the account is open, for a as for another
 // application, because the new one would end it: go on with Register, or call
-// Withdraw. Where the registry asks for no stake there is nothing to withdraw,
-// and an open commitment ends after 55 minutes.
+// Withdraw. An open commitment ends after 55 minutes.
 //
 // Store a before the call. The hash hides the DID from the nodes too, so
 // Commit does not ask them whether it is free. If it is not, Register fails and
@@ -365,8 +364,8 @@ func (r *Registrar) apply(ctx context.Context, a Application, p plan) (TxHash, e
 	return r.send(ctx, p)
 }
 
-// Withdraw ends the commitment of the account and returns what it paid for it.
-// It works at any time before Register.
+// Withdraw ends the commitment of the account and returns what it paid for it,
+// if anything. It works at any time before Register.
 func (r *Registrar) Withdraw(ctx context.Context) (TxHash, error) {
 	if r == nil || r.reader == nil {
 		return TxHash{}, ErrConfig
@@ -376,8 +375,12 @@ func (r *Registrar) Withdraw(ctx context.Context) (TxHash, error) {
 		if err != nil {
 			return call{}, callError(opts.Context, err)
 		}
-		if paid.Sign() == 0 {
-			return call{}, misstep("the account has no stake to withdraw")
+		c, err := r.commitment(opts)
+		if err != nil {
+			return call{}, err
+		}
+		if paid.Sign() == 0 && (c.hash == common.Hash{} || c.revealed) {
+			return call{}, misstep("the account has no commitment and no stake to withdraw")
 		}
 		input, err := r.calls.Pack("withdrawDeposit")
 		return call{input: input}, err

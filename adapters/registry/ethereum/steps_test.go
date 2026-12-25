@@ -267,18 +267,30 @@ func TestRegisterIsAffordable(t *testing.T) {
 }
 
 func TestWithdraw(t *testing.T) {
-	n, o := newNode(t, oneAgent(t)), newNode(t, oneAgent(t))
-	r := newRegistrar(t, n, o)
-	if _, err := r.Withdraw(t.Context()); !errors.Is(err, ErrStep) {
-		t.Errorf("nothing to withdraw: %v", err)
-	}
-	quiet(t, "nothing to withdraw", n, o)
-	n.account.deposit, o.account.deposit = big.NewInt(1), big.NewInt(1)
-	if _, err := r.Withdraw(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	if tx, args := n.input(t, "withdrawDeposit"); len(args) != 0 || tx.Value().Sign() != 0 {
-		t.Errorf("arguments %v, value %v", args, tx.Value())
+	made := time.Unix(1, 0)
+	for name, c := range map[string]struct {
+		deposit   int64
+		committed commitment
+		want      error
+	}{
+		"nothing":                  {0, commitment{}, ErrStep},
+		"registered":               {0, commitment{common.Hash{1}, made, true}, ErrStep},
+		"a stake":                  {1, commitment{common.Hash{1}, made, false}, nil},
+		"a stake after an earlier": {1, commitment{common.Hash{1}, made, true}, nil},
+		"no stake":                 {0, commitment{common.Hash{1}, made, false}, nil},
+	} {
+		n, o := newNode(t, oneAgent(t)), newNode(t, oneAgent(t))
+		for _, n := range []*node{n, o} {
+			n.account.deposit, n.account.committed = big.NewInt(c.deposit), c.committed
+		}
+		if h, err := newRegistrar(t, n, o).Withdraw(t.Context()); !errors.Is(err, c.want) || (h == TxHash{}) != (c.want != nil) {
+			t.Errorf("%s: %s, %v", name, h, err)
+		}
+		if c.want != nil {
+			quiet(t, name, n, o)
+		} else if tx, args := n.input(t, "withdrawDeposit"); len(args) != 0 || tx.Value().Sign() != 0 {
+			t.Errorf("%s: arguments %v, value %v", name, args, tx.Value())
+		}
 	}
 }
 

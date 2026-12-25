@@ -135,7 +135,15 @@ func TestStake(t *testing.T) {
 	send("activation after 30 days", "nothing", func(ctx context.Context) (ethereum.TxHash, error) { return w.Activate(ctx, d) })
 	send("deactivation before the end", "nothing", func(ctx context.Context) (ethereum.TxHash, error) { return w.Deactivate(ctx, d) })
 	send("end", "returned", func(ctx context.Context) (ethereum.TxHash, error) { return w.Close(ctx, d) })
-	for name, step := range map[string]func(context.Context, did.DID) (ethereum.TxHash, error){"activated": w.Activate, "closed": w.Close} {
+	for name, step := range map[string]func(context.Context, did.DID) (ethereum.TxHash, error){
+		"activated": w.Activate, "closed": w.Close,
+		"updated": func(ctx context.Context, d did.DID) (ethereum.TxHash, error) {
+			return w.Update(ctx, d, "https://a", nil)
+		},
+		"given a key": func(ctx context.Context, d did.DID) (ethereum.TxHash, error) {
+			return w.AddKey(ctx, d, signer(t, "late", crypto.NewEd25519Signer))
+		},
+	} {
 		if _, err := step(ctx, d); !errors.Is(err, ethereum.ErrRefused) {
 			t.Errorf("%s after the end: %v", name, err)
 		}
@@ -152,6 +160,26 @@ func TestStake(t *testing.T) {
 			t.Errorf("the %s of a closed agent was registered again: %v", name, err)
 		}
 		send("withdrawal", "returned", w.Withdraw)
+	}
+}
+
+// Where the registry asks for no stake, an open commitment still ends with
+// Withdraw, so that another application can take its place.
+func TestWithdrawWithoutAStake(t *testing.T) {
+	c := newChain(t)
+	w := c.registrar()
+	c.mine(c.bound.SetRegistrationStake(c.opts(), new(big.Int)))
+	c.backend.Commit() // a Registrar reads the block before the latest one
+	c.commit(w, registration(parse(t, "did:sage:ethereum:first"), signer(t, "first", crypto.NewEd25519Signer)))
+	h, err := w.Withdraw(t.Context())
+	c.settle(w, h, err)
+	if _, err := w.Withdraw(t.Context()); !errors.Is(err, ethereum.ErrStep) {
+		t.Errorf("withdrawn twice: %v", err)
+	}
+	second := parse(t, "did:sage:ethereum:second")
+	c.register(w, registration(second, signer(t, "second", crypto.NewEd25519Signer)))
+	if _, err := w.Withdraw(t.Context()); !errors.Is(err, ethereum.ErrStep) {
+		t.Errorf("withdrawn after the registration: %v", err)
 	}
 }
 
