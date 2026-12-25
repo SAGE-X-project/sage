@@ -19,17 +19,18 @@ and this record says what holds for them.
 
 ## Decision
 
-The Go repositories stay on the GNU Lesser General Public License v3.0. That
-covers every Go module of this repository: the root module, `core` and the
-adapters. `core` has no license of its own.
+The Go repositories stay on the GNU Lesser General Public License, version 3 or
+later, as the header of the source files says. That covers every Go module of
+this repository: the root module, `core`, the adapters and the tools. `core` has
+no license of its own.
 
 This is a policy, not a necessity:
 
-- The review names the LGPL-3.0 of go-ethereum as a reason. Only the root module
-  and `adapters/registry/ethereum` use go-ethereum. The dependencies of `core`
-  (`filippo.io/edwards25519`, `github.com/decred/dcrd/dcrec/secp256k1/v4` and
-  `golang.org/x/crypto`) have the BSD-3-Clause and ISC licenses, which would
-  allow another one.
+- The review names the LGPL-3.0 of go-ethereum as a reason. Of the released
+  modules, only the root module and `adapters/registry/ethereum` use
+  go-ethereum. The dependencies of `core` (`filippo.io/edwards25519`,
+  `github.com/decred/dcrd/dcrec/secp256k1/v4` and `golang.org/x/crypto`) have the
+  BSD-3-Clause and ISC licenses, which would allow another one.
 - Another license needs the consent of the three people who wrote this code
   ([section 2](../refactoring/v2/LICENSING.md#2-current-state)).
 
@@ -47,6 +48,10 @@ LGPL-3.0 asks for. In short:
   enough: the source code of the application can stay private.
 - Do not forbid changes of SAGE in the program, or reverse engineering to debug
   such changes.
+- If the program shows copyright notices while it runs, show the one of SAGE too
+  and say where the two license texts are.
+- For a consumer device, section 6 of the GPL-3.0 can also ask for the
+  information that users need to install the changed program on it.
 
 A program that is not distributed, such as an agent on your own servers, has
 none of these duties. A program that contains `adapters/registry/ethereum` has

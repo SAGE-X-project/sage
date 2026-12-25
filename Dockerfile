@@ -20,6 +20,7 @@ COPY go.mod go.sum ./
 COPY core/go.mod core/go.sum ./core/
 COPY adapters/keystore/file/go.mod adapters/keystore/file/go.sum ./adapters/keystore/file/
 COPY adapters/registry/ethereum/go.mod adapters/registry/ethereum/go.sum ./adapters/registry/ethereum/
+COPY adapters/websocket/go.mod adapters/websocket/go.sum ./adapters/websocket/
 
 # Download and verify dependencies against go.sum; never modify go.mod during the build
 ENV GOFLAGS=-mod=readonly

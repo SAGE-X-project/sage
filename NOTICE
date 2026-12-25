@@ -39,6 +39,7 @@ is generated: run "make notice" after a change.
 Go standard library (https://go.dev/LICENSE): BSD-3-Clause
 filippo.io/edwards25519: BSD-3-Clause
 github.com/Microsoft/go-winio: MIT
+github.com/StackExchange/wmi: MIT
 github.com/benbjohnson/clock: MIT
 github.com/beorn7/perks/quantile: MIT
 github.com/bits-and-blooms/bitset: BSD-3-Clause
@@ -100,7 +101,6 @@ github.com/prometheus/client_model/go: Apache-2.0
 github.com/prometheus/common: Apache-2.0
 github.com/prometheus/procfs: Apache-2.0
 github.com/sage-x-project/did-go: Apache-2.0
-github.com/sage-x-project/did-go/advanced/sage: Apache-2.0
 github.com/shirou/gopsutil: BSD-3-Clause
 github.com/spf13/cobra: Apache-2.0
 github.com/spf13/pflag: BSD-3-Clause
@@ -114,13 +114,10 @@ github.com/yusufpapurcu/wmi: MIT
 go.mongodb.org/mongo-driver/v2: Apache-2.0
 go.opentelemetry.io/auto/sdk: Apache-2.0
 go.opentelemetry.io/otel: Apache-2.0, BSD-3-Clause
-go.opentelemetry.io/otel/log: Apache-2.0, BSD-3-Clause
-go.opentelemetry.io/otel/metric: Apache-2.0, BSD-3-Clause
-go.opentelemetry.io/otel/trace: Apache-2.0, BSD-3-Clause
 go.uber.org/multierr: MIT
 go.uber.org/ratelimit: MIT
 go.uber.org/zap: MIT
-go.yaml.in/yaml/v3: MIT
+go.yaml.in/yaml/v3: Apache-2.0, MIT
 golang.org/x/crypto: BSD-3-Clause
 golang.org/x/sync: BSD-3-Clause
 golang.org/x/sys: BSD-3-Clause
@@ -128,7 +125,7 @@ golang.org/x/term: BSD-3-Clause
 golang.org/x/text: BSD-3-Clause
 golang.org/x/time/rate: BSD-3-Clause
 google.golang.org/protobuf: BSD-3-Clause
-gopkg.in/yaml.v2: Apache-2.0
+gopkg.in/yaml.v2: Apache-2.0, MIT
 libsecp256k1 (C code in github.com/ethereum/go-ethereum/crypto/secp256k1): MIT
 
 ================================================================================

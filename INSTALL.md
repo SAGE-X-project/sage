@@ -238,6 +238,8 @@ If you use SAGE as a library in your application:
 -  **You MUST**: Allow users to replace SAGE. Go links statically, so give them the source code or the object files of your application to link again
 -  **You MUST**: Say that your application uses SAGE under the LGPL-3.0, and include `LICENSE`, `LICENSES/GPL-3.0.txt` and `NOTICE`
 
+[ADR-004](docs/adr/004-license-of-the-go-modules.md) has the complete list.
+
 #### Recommended Distribution Method
 
 ```
@@ -245,6 +247,7 @@ your-application/
 ├── your-app-binary
 ├── README.md
 ├── YOUR_LICENSE          # Your application license
+├── relink/               # Source code or object files of your application
 ├── third-party/
 │   └── sage/
 │       ├── LICENSE       # SAGE's LGPL-3.0 license
