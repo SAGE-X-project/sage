@@ -94,6 +94,22 @@ func TestGenerateNeedsTheDirectory(t *testing.T) {
 	}
 }
 
+func TestGenerateStaysInTheDirectory(t *testing.T) {
+	dir, outside := t.TempDir(), filepath.Join(t.TempDir(), "outside")
+	if err := os.Symlink(outside, filepath.Join(dir, "transport.json")); err != nil {
+		t.Skip(err)
+	}
+	if code, out, errs := sageVectors(t, "gen", "-dir", dir); code != 1 || out != "" || !strings.Contains(errs, dir) {
+		t.Errorf("exit %d, stdout %q, stderr %q", code, out, errs)
+	}
+	if _, err := os.Lstat(outside); err == nil {
+		t.Error("a file outside of the directory was written")
+	}
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 1 {
+		t.Errorf("%d entries, %v: some files were written before the refusal", len(entries), err)
+	}
+}
+
 func TestList(t *testing.T) {
 	code, out, _ := sageVectors(t, "list")
 	if code != 0 || strings.Count(out, "\n") != 211+7 || !strings.Contains(out, "transport\n") {

@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 
 	"github.com/sage-x-project/sage/core"
 	"github.com/sage-x-project/sage/core/vectors"
@@ -62,17 +61,22 @@ func check(out io.Writer, runner *vectors.Runner, dir string) error {
 	return err
 }
 
-// generate keeps the random outputs that the directory already has.
+// generate keeps the random outputs that the directory already has. It reads
+// and writes inside of the directory only: a link that leads out is refused.
 func generate(out io.Writer, runner *vectors.Runner, dir string) error {
-	files, err := runner.Generate(os.DirFS(dir))
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = root.Close() }()
+	files, err := runner.Generate(root.FS())
 	if err != nil {
 		return fmt.Errorf("%s: %w", dir, err)
 	}
 	for _, suite := range runner.Suites() { // always in the same order
 		name := vectors.FileName(suite.Name)
-		// #nosec G306 -- the vectors are public
-		if err := os.WriteFile(filepath.Join(dir, name), files[name], 0o644); err != nil {
-			return err
+		if err := root.WriteFile(name, files[name], 0o644); err != nil { // the vectors are public
+			return fmt.Errorf("%s: %w", dir, err)
 		}
 	}
 	_, err = fmt.Fprintf(out, "wrote %d files to %s (spec %s)\n", len(files), dir, core.V0_9_0_Draft1_1)
