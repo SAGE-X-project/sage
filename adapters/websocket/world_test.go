@@ -38,6 +38,7 @@ import (
 	"github.com/sage-x-project/sage/core/crypto"
 	"github.com/sage-x-project/sage/core/did"
 	"github.com/sage-x-project/sage/core/fetch"
+	"github.com/sage-x-project/sage/core/httpwire"
 	"github.com/sage-x-project/sage/core/obs"
 	"github.com/sage-x-project/sage/core/replay"
 	"github.com/sage-x-project/sage/core/secret"
@@ -233,10 +234,13 @@ func newWorld(t testing.TB, s setup) *world {
 	alice, sent := config(t, aliceDID, s.alice, w.reg, lim)
 	w.carol, _ = config(t, carolDID, edKey(t, 3), w.reg, lim)
 	w.got, w.sent, w.bobClock = got, sent, bob.Clock.(*clock.Fixed)
-	so := ServerOptions{Timeouts: short(), Handler: func(ctx context.Context, m wire.VerifiedMessage) (wire.Response, error) {
+	so := ServerOptions{Timeouts: short(), Plaintext: httpwire.PlaintextLoopback, Handler: func(ctx context.Context, m wire.VerifiedMessage) (wire.Response, error) {
 		w.handled.Add(1)
 		return s.handler(ctx, m)
 	}}
+	if s.tls {
+		so.Plaintext = httpwire.PlaintextRefused
+	}
 	if s.server != nil {
 		s.server(&bob, &so)
 	}

@@ -41,6 +41,7 @@ import (
 	"github.com/sage-x-project/sage/core/clock"
 	"github.com/sage-x-project/sage/core/crypto"
 	"github.com/sage-x-project/sage/core/did"
+	"github.com/sage-x-project/sage/core/httpwire"
 	"github.com/sage-x-project/sage/core/obs"
 	"github.com/sage-x-project/sage/core/wire"
 )
@@ -531,6 +532,7 @@ func TestServerConfig(t *testing.T) {
 		"no handshake timeout": func(_ *Config, o *ServerOptions) { o.Timeouts.Handshake = 0 },
 		"no read timeout":      func(_ *Config, o *ServerOptions) { o.Timeouts.Read = 0 },
 		"no write timeout":     func(_ *Config, o *ServerOptions) { o.Timeouts.Write = -1 },
+		"an unknown Plaintext": func(_ *Config, o *ServerOptions) { o.Plaintext = httpwire.PlaintextBehindProxy + 1 },
 	} {
 		c, o := good, o
 		change(&c, &o)

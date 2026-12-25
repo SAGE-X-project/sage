@@ -230,7 +230,7 @@ func newWorld(t testing.TB, s setup) *world {
 		s.bobCfg(&bob)
 	}
 	var err error
-	w.server, err = NewServer(bob, ServerOptions{Origin: w.origin, Precheck: s.precheck,
+	w.server, err = NewServer(bob, ServerOptions{Origin: w.origin, Plaintext: PlaintextLoopback, Precheck: s.precheck,
 		Handler: func(ctx context.Context, m wire.VerifiedMessage) (wire.Response, error) {
 			w.mu.Lock()
 			w.handled = append(w.handled, m)

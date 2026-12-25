@@ -27,6 +27,7 @@ import (
 	"github.com/gorilla/websocket"
 
 	"github.com/sage-x-project/sage/core"
+	"github.com/sage-x-project/sage/core/httpwire"
 	"github.com/sage-x-project/sage/core/obs"
 	"github.com/sage-x-project/sage/core/wire"
 )
@@ -50,7 +51,11 @@ type ServerOptions struct {
 	// for any other error. An agent that answers HPKE inits must set it, to
 	// hpke.Responder.Precheck.
 	Precheck func(ctx context.Context, p wire.Parsed) error
-	Timeouts Timeouts
+	// Plaintext says which connections without TLS (ws) are taken: none,
+	// unless the host decides otherwise. The others get an HTTP error, and the
+	// tracer the reason "plaintext".
+	Plaintext httpwire.Plaintext
+	Timeouts  Timeouts
 }
 
 // Server is the WebSocket endpoint of one agent, an http.Handler; 08 names no
@@ -70,6 +75,7 @@ type ServerOptions struct {
 type Server struct {
 	agent     *agent
 	responder *wire.Responder
+	plaintext httpwire.Plaintext
 	precheck  func(context.Context, wire.Parsed) error
 	upgrader  websocket.Upgrader
 	closed    context.Context
@@ -82,11 +88,14 @@ func NewServer(c Config, o ServerOptions) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
+	if o.Plaintext > httpwire.PlaintextBehindProxy {
+		return nil, ErrConfig
+	}
 	r, err := wire.NewResponder(a.verifier, a.signer, o.Handler)
 	if err != nil {
 		return nil, errors.Join(ErrConfig, err)
 	}
-	s := &Server{agent: a, responder: r, precheck: o.Precheck, upgrader: websocket.Upgrader{HandshakeTimeout: o.Timeouts.Handshake}}
+	s := &Server{agent: a, responder: r, plaintext: o.Plaintext, precheck: o.Precheck, upgrader: websocket.Upgrader{HandshakeTimeout: o.Timeouts.Handshake}}
 	s.closed, s.end = context.WithCancel(context.Background())
 	return s, nil
 }
@@ -105,6 +114,11 @@ func (s *Server) Close() {
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if s == nil || s.responder == nil || s.closed.Err() != nil {
 		http.Error(w, http.StatusText(http.StatusServiceUnavailable), http.StatusServiceUnavailable)
+		return
+	}
+	if err := s.plaintext.Check(r); err != nil {
+		s.agent.trace(r.Context(), wire.Parsed{}, err)
+		http.Error(w, http.StatusText(http.StatusForbidden), http.StatusForbidden)
 		return
 	}
 	conn, err := s.upgrader.Upgrade(w, r, nil)
