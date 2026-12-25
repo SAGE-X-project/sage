@@ -85,9 +85,8 @@ with the client-profile restrictions above. Duplicate and Unicode validation
 are explicit because the [Go JSON decoder](https://pkg.go.dev/encoding/json@go1.26.11)
 otherwise permits duplicate names and replacement of invalid Unicode.
 
-CI and container builders select Go 1.26.11, including the crypto/x509 fix for
-[GO-2026-6809](https://pkg.go.dev/vuln/GO-2026-6809) and the net/http fix for
-[GO-2026-6865](https://pkg.go.dev/vuln/GO-2026-6865). The language version and
+CI and container builders select Go 1.26.12, including the crypto/x509 fix for
+[GO-2026-6809](https://pkg.go.dev/vuln/GO-2026-6809). The language version and
 module dependency checksums are unchanged. This security patch is separate from
 the new Source checks; it does not change a SAGE version or acceptance policy.
 
