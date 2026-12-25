@@ -549,6 +549,58 @@ func TestRegisterSignsFirst(t *testing.T) {
 		t.Errorf("the caller gave up: %s, %v", h, err)
 	}
 	quiet(t, "the caller gave up", n, o)
+
+	// The other steps do not go on after that either.
+	n, o = newNode(t, oneAgent(t)), newNode(t, oneAgent(t))
+	ctx, cancel = context.WithCancel(t.Context())
+	r, _ = registering(t, time.Second, onSign{account, cancel}, n, o)
+	if h, err := r.Deactivate(ctx, mustDID(t, testDID)); h != (TxHash{}) || !errors.Is(err, context.Canceled) {
+		t.Errorf("the caller gave up Deactivate: %s, %v", h, err)
+	}
+}
+
+// Register offers its transaction for most of the minute, longer than the
+// others do.
+func TestRegisterIsOfferedLonger(t *testing.T) {
+	account := signer(t, "account", crypto.NewSecp256k1Signer)
+	n, o := newNode(t, oneAgent(t)), newNode(t, oneAgent(t))
+	r, a := registering(t, time.Second, account, n, o)
+	r.patience = 500 * time.Millisecond
+	var first time.Time
+	n.hook = func(w http.ResponseWriter, method string) bool {
+		if method != "eth_sendRawTransaction" {
+			return false
+		}
+		if first.IsZero() {
+			first = time.Now()
+		}
+		if time.Since(first) > 2*r.patience {
+			return false
+		}
+		n.account.sent = nil // it did not take it
+		return replyError(w, "too many requests")
+	}
+	if h, err := r.Register(t.Context(), a); h == (TxHash{}) || err != nil || len(n.account.sent) != 1 {
+		t.Errorf("%s, %v, sent %d", h, err, len(n.account.sent))
+	}
+}
+
+// What the nodes say against the transaction is asked at the block that they
+// have after the signature. They may have forgotten the one before it.
+func TestObjectionsAreForTheNewBlock(t *testing.T) {
+	account := signer(t, "account", crypto.NewSecp256k1Signer)
+	n, o := newNode(t, oneAgent(t)), newNode(t, oneAgent(t))
+	r, a := registering(t, time.Second, onSign{account, func() {
+		for _, n := range []*node{n, o} {
+			n.edit(func(n *node) {
+				n.blocks[8].hash = common.Hash{8, 8}
+				n.account.revert = revert("Reveal too soon")
+			})
+		}
+	}}, n, o)
+	if h, err := r.Register(t.Context(), a); h != (TxHash{}) || !errors.Is(err, ErrRefused) {
+		t.Errorf("%s, %v", h, err)
+	}
 }
 
 // A node that offers an old block cannot make an expired commitment look open,

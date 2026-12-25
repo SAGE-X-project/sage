@@ -187,7 +187,7 @@ func (n *node) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if n.hook != nil && n.hook(w, name) {
 		return
 	}
-	if name == "eth_estimateGas" && n.account.revert != nil && (failure == "" || !n.account.behind) {
+	if name == "eth_estimateGas" && n.account.revert != nil && failure == "" {
 		_ = json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": 1, "error": map[string]any{
 			"code": n.account.revertCode, "message": "execution reverted", "data": hexutil.Bytes(n.account.revert),
 		}})

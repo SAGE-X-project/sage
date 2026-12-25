@@ -62,7 +62,8 @@ const (
 
 	// maxPatience is how long Register waits for what the nodes say against its
 	// transaction, and how long a transaction is offered to a node that does not
-	// take it. Both are part of the minute that the commitment protects.
+	// take it. Register offers it four times as long. With the wait before, that
+	// is most of the minute that the commitment protects.
 	maxPatience = 10 * time.Second
 
 	// enoughTip is a tip in wei that is enough while the base fee is low.
@@ -77,11 +78,12 @@ const (
 // has the reason that the registry gave, as one node reports it; Wait cannot
 // tell it. Together with the hash of a transaction, which only Register
 // returns, it says that a node expects the transaction to fail while another
-// one does not, or did not answer. Wait tells which of them is right.
+// one does not, or did not answer.
 var ErrRefused = errors.New("ethereum: the registry refuses the transaction")
 
-// ErrPending is returned while an earlier transaction of the account is not in
-// a block that all nodes have. The next one would replace it or wait for it.
+// ErrPending is returned while a node says that an earlier transaction of the
+// account is not in a block that all nodes have. The next one would replace it
+// or wait for it.
 //
 // A transaction whose fee is too low can stay pending, and a node that lies can
 // claim one. A Registrar replaces no transaction. The way out is a wallet that
@@ -101,8 +103,8 @@ var ErrFunds = errors.New("ethereum: the balance of the account is too low")
 var ErrGas = errors.New("ethereum: too much gas for one transaction")
 
 // ErrChanged is returned by Register when its transaction no longer fits when
-// it is signed, because the fee rose or the account sent another one. Nothing
-// was shown to a node, so Register can be called again.
+// it is signed, because the fee rose, the gas costs changed or the account sent
+// another one. This call showed nothing to a node. Call Register again.
 var ErrChanged = errors.New("ethereum: the chain changed before the transaction was signed")
 
 // TxHash identifies a transaction.
@@ -349,24 +351,29 @@ func distinct(errs []error) error {
 }
 
 // reverted returns ErrRefused with the reason, if err says that the contract
-// reverted, and nil otherwise. Nodes use different error codes for that. The
-// reason is in the data, in some of them after a word, or only in the text.
+// reverted, and nil otherwise. Newer nodes use the code 3 for that. Others say
+// it in the text, or in the data before the digits. The reason is in the digits,
+// or only in the text. Another error can have data too, such as the hash of a
+// block that the node does not know.
 func reverted(err error) error {
-	var with rpc.DataError
-	if errors.As(err, &with) {
-		text, _ := with.ErrorData().(string)
-		if _, digits, ok := strings.Cut(text, "0x"); ok {
-			if data, err := hex.DecodeString(digits); err == nil {
-				reason, _ := abi.UnpackRevert(data)
-				return refused(reason)
-			}
+	var said rpc.Error
+	if !errors.As(err, &said) {
+		return nil
+	}
+	var data string
+	if with, ok := said.(rpc.DataError); ok {
+		data, _ = with.ErrorData().(string)
+	}
+	if said.ErrorCode() != 3 && !strings.Contains(strings.ToLower(said.Error()+data), "revert") {
+		return nil
+	}
+	if _, digits, ok := strings.Cut(data, "0x"); ok {
+		if raw, err := hex.DecodeString(digits); err == nil {
+			reason, _ := abi.UnpackRevert(raw)
+			return refused(reason)
 		}
 	}
-	var answer rpc.Error
-	if errors.As(err, &answer) && strings.Contains(strings.ToLower(answer.Error()), "revert") {
-		return refused(answer.Error())
-	}
-	return nil
+	return refused(said.Error())
 }
 
 // refused quotes the reason in a form that cannot control a terminal. It comes
@@ -421,9 +428,11 @@ func (r *Registrar) send(ctx context.Context, p plan) (TxHash, error) {
 			return TxHash{}, against
 		}
 	}
-	ctx, cancel := context.WithTimeout(ctx, r.reader.timeout)
-	defer cancel()
-	return TxHash(signed.Hash()), distinct([]error{against, r.reader.nodes.broadcast(ctx, signed, r.patience)})
+	patience := r.patience
+	if d.reveals {
+		patience *= 4
+	}
+	return TxHash(signed.Hash()), distinct([]error{against, r.reader.nodes.broadcast(ctx, signed, patience, r.patience/3)})
 }
 
 // draft is a transaction before the signature.
@@ -489,41 +498,48 @@ func (r *Registrar) prepare(ctx context.Context, p plan) (draft, error) {
 	})}, nil
 }
 
-// broadcast sends tx to every endpoint, again and again to one that does not
-// take it, and returns what they say against it in the end. One that takes it is
-// enough for the transaction to get into a block, but one that lies can say that
-// it took it and keep it. So a short failure of the others must not count, and
-// no other answer is left out.
-func (q quorum) broadcast(ctx context.Context, tx *types.Transaction, patience time.Duration) error {
-	end := time.Now().Add(patience)
-	return distinct(q.each(ctx, func(ctx context.Context, e *endpoint) error {
+// broadcast sends tx to every endpoint and returns what they say against it. It
+// offers it for as long as patience to one that does not take it, and lets no
+// attempt last longer than attempt. One that takes it is enough for the
+// transaction to get into a block, but one that lies can say that it took it and
+// keep it. So neither a request that gets lost nor a short failure of the others
+// must count, and no other answer is left out.
+func (q quorum) broadcast(ctx context.Context, tx *types.Transaction, patience, attempt time.Duration) error {
+	ctx, cancel := context.WithTimeout(ctx, patience)
+	defer cancel()
+	return distinct(q.each(ctx, func(ctx context.Context, e *endpoint) (last error) {
 		for {
-			_, err := ask(ctx, e, func(ctx context.Context) (struct{}, error) { return struct{}{}, e.eth.SendTransaction(ctx, tx) })
-			if err == nil || known(err) {
-				return nil
-			}
-			if !time.Now().Before(end) {
-				return err
+			_, err := ask(ctx, e, func(ctx context.Context) (struct{}, error) {
+				ctx, cancel := context.WithTimeout(ctx, attempt)
+				defer cancel()
+				return struct{}{}, e.eth.SendTransaction(ctx, tx)
+			})
+			switch text := answer(err); {
+			case err == nil, strings.Contains(text, "already known"), strings.Contains(text, "alreadyknown"), strings.HasPrefix(text, "known transaction"):
+				return nil // nodes share transactions, so another one can be faster
+			case strings.Contains(text, "nonce too low"):
+				return err // this one or another one is in a block already
+			case last == nil || ctx.Err() == nil:
+				last = err
 			}
 			select {
 			case <-ctx.Done():
-				return err
-			case <-time.After(patience / 10):
+				return last
+			case <-time.After(attempt / 3):
 			}
 		}
 	}))
 }
 
-// known reports whether the node says that it has the transaction already.
-// Nodes share transactions, so another one can be faster than this call. The
-// protocol has no code for it. A text that is missing here gives a warning.
-func known(err error) bool {
-	var answer rpc.Error
-	if !errors.As(err, &answer) {
-		return false
+// answer returns the text of the error that a node answered with, in lower
+// case, or nothing if err is another one. The protocol has no codes for what
+// broadcast looks for. A text that it does not know gives a warning.
+func answer(err error) string {
+	var said rpc.Error
+	if !errors.As(err, &said) {
+		return ""
 	}
-	text := strings.ToLower(answer.Error())
-	return strings.Contains(text, "already known") || strings.Contains(text, "alreadyknown") || strings.HasPrefix(text, "known transaction")
+	return strings.ToLower(said.Error())
 }
 
 // Wait returns nil when every endpoint has the transaction h in the same block

@@ -594,6 +594,8 @@ func TestFormsOfARevert(t *testing.T) {
 		"data is no text":      {"execution reverted", map[string]any{}, `: "execution reverted"`},
 		"controls a terminal":  {"reverted \x1b[2J", nil, `: "reverted \x1b[2J"`},
 		"another error":        {"header not found", nil, "-"},
+		"it names a block":     {"header not found", "0x" + strings.Repeat("ab", 32), "-"},
+		"it has empty data":    {"unknown block", "0x", "-"},
 	} {
 		n, o := newNode(t, oneAgent(t)), newNode(t, oneAgent(t))
 		n.hook = func(w http.ResponseWriter, method string) bool {
@@ -646,41 +648,38 @@ func TestBroadcast(t *testing.T) {
 	}
 }
 
-// The end of the context ends the attempts.
+// The end of the context ends the attempts, and there is a pause between two.
 func TestBroadcastEnds(t *testing.T) {
 	n, o := newNode(t, oneAgent(t)), newNode(t, oneAgent(t))
-	n.hook = rpcError("eth_sendRawTransaction", "busy")
+	attempts := 0
+	n.hook = func(w http.ResponseWriter, method string) bool {
+		if method == "eth_sendRawTransaction" {
+			attempts++
+			return replyError(w, "busy")
+		}
+		return false
+	}
 	r := newRegistrar(t, n, o)
 	r.patience = time.Minute
 	ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
 	defer cancel()
 	began := time.Now()
-	if h, err := r.Deactivate(ctx, mustDID(t, testDID)); h == (TxHash{}) || err == nil || time.Since(began) > 5*time.Second {
-		t.Errorf("%s, %v, after %s", h, err, time.Since(began))
+	h, err := r.Deactivate(ctx, mustDID(t, testDID))
+	if h == (TxHash{}) || err == nil || errors.Is(err, context.DeadlineExceeded) || time.Since(began) > 5*time.Second || attempts != 1 {
+		t.Errorf("%s, %v, after %s and %d attempts", h, err, time.Since(began), attempts)
 	}
 }
 
-// The time limit of the requests also bounds all attempts together.
+// Nothing that a node does makes the attempts last longer than the patience.
 func TestBroadcastTimeLimit(t *testing.T) {
-	const timeout = 2 * time.Second
+	const patience = 2 * time.Second
 	n, o := newNode(t, oneAgent(t)), newNode(t, oneAgent(t))
 	r := newRegistrar(t, n, o)
-	r.reader.timeout, r.patience = timeout, timeout
-	var first time.Time
-	n.hook = func(w http.ResponseWriter, method string) bool {
-		if method != "eth_sendRawTransaction" {
-			return false
-		}
-		if first.IsZero() {
-			first = time.Now()
-		}
-		if time.Since(first) > timeout*3/4 {
-			time.Sleep(timeout)
-		}
-		return replyError(w, "busy")
-	}
+	r.patience = patience
+	n.stall("eth_sendRawTransaction")
+	began := time.Now()
 	h, err := deactivate(t, r)
-	if took := time.Since(first); h == (TxHash{}) || err == nil || took > timeout*3/2 {
+	if took := time.Since(began); h == (TxHash{}) || !errors.Is(err, context.DeadlineExceeded) || took < patience || took > patience*3/2 {
 		t.Errorf("%s, %v, after %s", h, err, took)
 	}
 }
@@ -688,27 +687,48 @@ func TestBroadcastTimeLimit(t *testing.T) {
 // A node that fails for a moment gets the transaction again, while another one
 // takes it and says nothing, or does not answer. One that has it does not.
 func TestShortFailure(t *testing.T) {
-	for name, change := range map[string]func(*node){
-		"the other one takes it":        func(*node) {},
-		"the other one does not answer": func(n *node) { n.stall("eth_sendRawTransaction") },
+	busy := func(w http.ResponseWriter) { replyError(w, "too many requests") }
+	silent := func(http.ResponseWriter) { time.Sleep(1200 * time.Millisecond) }
+	for name, c := range map[string]struct {
+		failure func(http.ResponseWriter)
+		times   int
+		silent  bool // the other node
+	}{
+		"the other one takes it":        {busy, 2, false},
+		"the other one does not answer": {busy, 2, true},
+		"a request gets lost":           {silent, 1, false},
 	} {
 		n, o := newNode(t, oneAgent(t)), newNode(t, oneAgent(t))
-		change(o)
-		left := 2
+		if c.silent {
+			o.stall("eth_sendRawTransaction")
+		}
 		n.hook = func(w http.ResponseWriter, method string) bool {
-			if method != "eth_sendRawTransaction" || left == 0 {
+			if method != "eth_sendRawTransaction" || c.times == 0 {
 				return false
 			}
 			n.account.sent = nil // it did not take it
-			left--
-			return replyError(w, "too many requests")
+			c.times--
+			c.failure(w)
+			return true
 		}
 		r := newRegistrar(t, n, o)
-		r.reader.timeout, r.patience = 2*time.Second, time.Second
+		r.patience = 3 * time.Second
 		h, err := deactivate(t, r)
-		if want := name == "the other one takes it"; h == (TxHash{}) || want != (err == nil) || len(n.account.sent) != 1 || left != 0 {
+		if h == (TxHash{}) || c.silent != (err != nil) || len(n.account.sent) != 1 || c.times != 0 {
 			t.Errorf("%s: %s, %v, sent %d", name, h, err, len(n.account.sent))
 		}
+	}
+}
+
+// A nonce that is used up is no reason to go on.
+func TestNonceTooLow(t *testing.T) {
+	n, o := newNode(t, oneAgent(t)), newNode(t, oneAgent(t))
+	n.hook = rpcError("eth_sendRawTransaction", "Nonce too low: next nonce 8, tx nonce 7")
+	r := newRegistrar(t, n, o)
+	r.patience = time.Minute
+	began := time.Now()
+	if h, err := deactivate(t, r); h == (TxHash{}) || err == nil || time.Since(began) > 5*time.Second {
+		t.Errorf("%s, %v, after %s", h, err, time.Since(began))
 	}
 }
 

@@ -64,7 +64,9 @@ const (
 // third: Commit, Register and Activate. Progress says how far it got. Every
 // method that sends a transaction returns its hash without waiting for a block;
 // Wait follows it. An error together with a hash is a warning: the transaction
-// may be on its way, so follow it as well.
+// may be on its way, or no node may have it but one that keeps it. Follow it as
+// well, except after Register, and do not start Register before it is clear: a
+// node can bring out an earlier transaction to get in the way of that one.
 //
 // The nodes are those of a Resolver and are trusted as little: what a
 // transaction is built from is read from all of them, and it is sent to all of
@@ -102,7 +104,7 @@ type Registrar struct {
 // account pay any price. Registering costs by far the most. For it the limit has
 // to allow 1.8 million gas for an agent with one Ed25519 key and up to 16.8
 // million for a large one, and where the Amsterdam rules are in force 5.4
-// million and up to about 90 million. It uses less than that.
+// million and up to about 100 million. It uses less than that.
 // Commit checks that Register fits into the limit too, at the fees of that
 // moment.
 func NewRegistrar(c Config, account crypto.Signer, maxFee *big.Int) (*Registrar, error) {
@@ -318,11 +320,14 @@ func (r *Registrar) Commit(ctx context.Context, a Application, stake *big.Int) (
 // commitment, the fee and the funds. From then on the commitment protects the
 // DID for about a minute, the time that somebody else needs to commit to it. So
 // the end of ctx does not stop Register any more at that point; it returns
-// within the time limit of the requests and ten seconds.
+// within the time limit of the requests and 50 seconds.
 //
-// When Register returns a hash with an error, call it again at once and do not
-// wait for the hash first: maybe no honest node has the transaction, and the
-// minute is running. ErrPending then says that a node has it.
+// When Register returns a hash with an error, maybe no honest node has the
+// transaction, and the minute is running. Call it again at once, and again every
+// few seconds, until it returns ErrStep because the application is registered or
+// Wait returns nil for one of the hashes. ErrPending is no reason to stop: it
+// does not say that an honest node has the transaction. If it stays, use a
+// Config without the node that reports it.
 //
 // When Register returns ErrRefused without a hash, every node expects the
 // transaction to fail, and nothing was sent. The nodes know the DID and the
