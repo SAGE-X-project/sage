@@ -1,6 +1,6 @@
 # GoReleaser configuration for SAGE release binaries.
 #
-# Releases are reproducible (CGO disabled, -trimpath, commit timestamp as the
+# The binaries are reproducible (CGO disabled, -trimpath, commit timestamp as the
 # only time source), and every archive is covered by SHA256SUMS, a CycloneDX
 # SBOM, a keyless Sigstore signature of the checksum file, and SLSA build
 # provenance attached by the release workflow. See SECURITY.md, "Verifying
@@ -12,6 +12,7 @@ project_name: sage
 before:
   hooks:
     - go mod verify
+    - make third-party-licenses
 
 env:
   - CGO_ENABLED=0
@@ -67,6 +68,8 @@ archives:
       - LICENSE
       - LICENSES/GPL-3.0.txt
       - NOTICE
+      - src: build/THIRD_PARTY_LICENSES.txt
+        strip_parent: true
       - README.md
       - CHANGELOG.md
 
@@ -87,15 +90,12 @@ signs:
   - id: checksums
     cmd: cosign
     artifacts: checksum
-    certificate: "${artifact}.pem"
-    signature: "${artifact}.sig"
+    signature: "${artifact}.sigstore.json"
     output: true
     args:
       - sign-blob
       - --yes
-      - --oidc-issuer=https://token.actions.githubusercontent.com
-      - --output-certificate=${certificate}
-      - --output-signature=${signature}
+      - --bundle=${signature}
       - ${artifact}
 
 changelog:
@@ -134,15 +134,16 @@ release:
     provenance and a CycloneDX SBOM per archive.
 
     ```bash
-    # 1. Signature of the checksum file
-    cosign verify-blob SHA256SUMS \
-      --signature SHA256SUMS.sig --certificate SHA256SUMS.pem \
-      --certificate-identity-regexp '^https://github.com/SAGE-X-project/sage/\.github/workflows/release\.yml@refs/tags/v' \
+    # 1. Signature of the checksum file (cosign 3)
+    cosign verify-blob SHA256SUMS --bundle SHA256SUMS.sigstore.json \
+      --certificate-identity https://github.com/SAGE-X-project/sage/.github/workflows/release.yml@refs/tags/{{ .Tag }} \
       --certificate-oidc-issuer https://token.actions.githubusercontent.com
 
-    # 2. Checksums of the archives you downloaded
-    sha256sum --ignore-missing -c SHA256SUMS
+    # 2. Checksum of an archive: this must print "sage-{{ .Tag }}-linux-amd64.tar.gz: OK"
+    grep ' sage-{{ .Tag }}-linux-amd64.tar.gz$' SHA256SUMS | sha256sum --check --strict -
 
     # 3. Build provenance (GitHub attestation)
-    gh attestation verify sage-{{ .Tag }}-linux-amd64.tar.gz --repo SAGE-X-project/sage
+    gh attestation verify sage-{{ .Tag }}-linux-amd64.tar.gz --repo SAGE-X-project/sage \
+      --signer-workflow SAGE-X-project/sage/.github/workflows/release.yml \
+      --source-ref refs/tags/{{ .Tag }}
     ```

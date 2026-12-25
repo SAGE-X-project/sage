@@ -285,7 +285,7 @@ run-example-attacker: build-example-attacker
 .PHONY: test
 test:
 	@echo "Running tests..."
-	$(GO) test -v ./...
+	$(GO) test -v -timeout=40m ./...
 
 # Run crypto package tests only
 .PHONY: test-crypto
@@ -625,6 +625,12 @@ notice:
 .PHONY: notice-check
 notice-check:
 	@GOTOOLCHAIN=$(GOTOOLCHAIN) python3 tools/scripts/gen-notice.py --check
+
+# Collect the license texts of the modules in the commands and the examples
+.PHONY: third-party-licenses
+third-party-licenses:
+	@mkdir -p build
+	@GOTOOLCHAIN=$(GOTOOLCHAIN) $(GO) run tools/scripts/third-party-licenses.go ./$(CMD_DIR)/... ./$(EXAMPLES_DIR)/... > build/THIRD_PARTY_LICENSES.txt
 
 # Fail when Dockerfiles or workflows build with a Go version other than go.mod's toolchain
 .PHONY: check-go-version

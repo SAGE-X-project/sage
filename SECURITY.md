@@ -43,31 +43,40 @@ commit with `CGO_ENABLED=0` and `-trimpath`, so a rebuild of the same tag
 yields identical binaries. Each release carries:
 
 - `SHA256SUMS` listing every archive, signed keyless with Sigstore
-  (`SHA256SUMS.sig`, `SHA256SUMS.pem`; identity = this repository's
-  `release.yml` workflow at the release tag);
+  (`SHA256SUMS.sigstore.json`; identity = this repository's `release.yml`
+  workflow at the release tag);
 - SLSA build provenance for every archive and for the container image
   (GitHub artifact attestations);
 - a CycloneDX SBOM per archive (`<archive>.cdx.json`).
 
+Put the version that you want in place of `X.Y.Z` everywhere: the commands then
+refuse files of another version, branch or workflow. They need cosign 3.
+
 ```bash
 # Signature of the checksum file
-cosign verify-blob SHA256SUMS \
-  --signature SHA256SUMS.sig --certificate SHA256SUMS.pem \
-  --certificate-identity-regexp '^https://github.com/SAGE-X-project/sage/\.github/workflows/release\.yml@refs/tags/v' \
+cosign verify-blob SHA256SUMS --bundle SHA256SUMS.sigstore.json \
+  --certificate-identity https://github.com/SAGE-X-project/sage/.github/workflows/release.yml@refs/tags/vX.Y.Z \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 
-# Archive checksums
-sha256sum --ignore-missing -c SHA256SUMS
+# Checksum of the archive: this must print "sage-vX.Y.Z-linux-amd64.tar.gz: OK"
+grep ' sage-vX.Y.Z-linux-amd64.tar.gz$' SHA256SUMS | sha256sum --check --strict -
 
-# Build provenance
-gh attestation verify sage-vX.Y.Z-linux-amd64.tar.gz --repo SAGE-X-project/sage
+# Build provenance of the archive
+gh attestation verify sage-vX.Y.Z-linux-amd64.tar.gz --repo SAGE-X-project/sage \
+  --signer-workflow SAGE-X-project/sage/.github/workflows/release.yml \
+  --source-ref refs/tags/vX.Y.Z
 
 # Container image signature and provenance. Its tag has no "v".
 cosign verify ghcr.io/sage-x-project/sage:X.Y.Z \
-  --certificate-identity-regexp '^https://github.com/SAGE-X-project/sage/\.github/workflows/release\.yml@refs/tags/v' \
+  --certificate-identity https://github.com/SAGE-X-project/sage/.github/workflows/release.yml@refs/tags/vX.Y.Z \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
-gh attestation verify oci://ghcr.io/sage-x-project/sage:X.Y.Z --repo SAGE-X-project/sage
+gh attestation verify oci://ghcr.io/sage-x-project/sage:X.Y.Z --repo SAGE-X-project/sage \
+  --signer-workflow SAGE-X-project/sage/.github/workflows/release.yml \
+  --source-ref refs/tags/vX.Y.Z
 ```
+
+The images `main`, `dev` and `sha-...` are builds of a branch and have no
+signature.
 
 ### Go modules
 

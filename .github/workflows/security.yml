@@ -283,3 +283,6 @@ jobs:
 
       - name: Check the list in NOTICE
         run: python3 tools/scripts/gen-notice.py --check
+
+      - name: Collect the license texts for the archives and the image
+        run: make third-party-licenses

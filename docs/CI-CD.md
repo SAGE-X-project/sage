@@ -112,8 +112,7 @@ make test-hpke
 - Docker Buildx for efficient builds
 - Pushes to GitHub Container Registry (ghcr.io)
 - Image tagging strategy:
-  - `latest` for main branch
-  - `dev` for dev branch
+  - `main` and `dev` for the builds of these branches
   - SHA-based tags for traceability
 - The images of a version come only from the release workflow, which signs them
 
@@ -206,19 +205,18 @@ gitleaks detect
 
 #### Docker Release
 - Multi-arch Docker image
-- Pushes to ghcr.io with version tags without `v` (`1.0.0`, `1.0`, `1`) and `latest`
+- Pushes to ghcr.io with version tags without `v` (`1.0.0`, `1.0`, `1`) and `latest`. A pre-release gets only its full version
 - Signs the image and stores its provenance (see SECURITY.md)
+- Scans the image with Trivy, in a job of its own
 
 **Example:**
 ```bash
 # Create a release
 git tag v1.0.0
 git push origin v1.0.0
-
-# Verify release
-curl -LO https://github.com/sage-x-project/sage/releases/download/v1.0.0/sage-v1.0.0-linux-amd64.tar.gz
-sha256sum -c SHA256SUMS
 ```
+
+SECURITY.md, "Verifying releases", shows how to check the result.
 
 ### 6. Dependabot (`.github/dependabot.yml`)
 

@@ -30,7 +30,7 @@ RUN go mod download && go mod verify
 COPY . .
 
 # Build all binaries
-RUN make build
+RUN make build third-party-licenses
 
 # Stage 2: Runtime
 FROM alpine:3.24.2@sha256:294b683cb724975bec92580e1e685676bd4b50bda910ddb8c51d4cabeaec77e6
@@ -53,6 +53,7 @@ WORKDIR /home/sage
 # Copy binaries from builder
 COPY --from=builder /app/build/bin/* /usr/local/bin/
 COPY LICENSE LICENSES/GPL-3.0.txt NOTICE /usr/share/licenses/sage/
+COPY --from=builder /app/build/THIRD_PARTY_LICENSES.txt /usr/share/licenses/sage/
 
 # Copy configuration templates if they exist
 RUN --mount=type=bind,from=builder,source=/app,target=/tmp/app \

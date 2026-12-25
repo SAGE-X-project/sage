@@ -29,7 +29,7 @@ RUN go mod download
 COPY . .
 
 # Build all binaries
-RUN make build
+RUN make build third-party-licenses
 
 # Build library (optional, for multi-language support)
 
@@ -51,6 +51,7 @@ WORKDIR /home/sage
 # Copy binaries from builder
 COPY --from=builder /app/build/bin/* /usr/local/bin/
 COPY LICENSE LICENSES/GPL-3.0.txt NOTICE /usr/share/licenses/sage/
+COPY --from=builder /app/build/THIRD_PARTY_LICENSES.txt /usr/share/licenses/sage/
 
 # Copy configuration templates if they exist
 RUN --mount=type=bind,from=builder,source=/app,target=/tmp/app \
