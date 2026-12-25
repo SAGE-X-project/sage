@@ -166,6 +166,17 @@ func (r *Registrar) Activate(ctx context.Context, d did.DID) (TxHash, error) {
 	})
 }
 
+// Update replaces the endpoint and the capabilities, one JSON object or
+// nothing. The registry has no way to change the name or the description.
+func (r *Registrar) Update(ctx context.Context, d did.DID, endpoint string, capabilities []byte) (TxHash, error) {
+	if why := memberFault("", "", endpoint, string(capabilities), 0); why != "" {
+		return TxHash{}, unfit(why)
+	}
+	return r.change(ctx, d, func(_ *bind.CallOpts, id [32]byte) ([]byte, error) {
+		return r.calls.Pack("updateAgent", id, endpoint, string(capabilities))
+	})
+}
+
 // Deactivate takes an agent out of use. Verifiers trust none of its keys until
 // Activate.
 func (r *Registrar) Deactivate(ctx context.Context, d did.DID) (TxHash, error) {

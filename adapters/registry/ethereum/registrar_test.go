@@ -21,8 +21,11 @@ package ethereum
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math/big"
 	"net/http"
 	"reflect"
@@ -269,6 +272,12 @@ func TestChanges(t *testing.T) {
 	}{
 		"activateAgent":         {func(r *Registrar) (TxHash, error) { return r.Activate(t.Context(), d) }, []any{id}},
 		"deactivateAgentByHash": {func(r *Registrar) (TxHash, error) { return r.Deactivate(t.Context(), d) }, []any{id}},
+		"updateAgent": {
+			func(r *Registrar) (TxHash, error) {
+				return r.Update(t.Context(), d, "https://moved.example", []byte(`{"skills":[]}`))
+			},
+			[]any{id, "https://moved.example", `{"skills":[]}`},
+		},
 		"addKey": {func(r *Registrar) (TxHash, error) { return r.AddKey(t.Context(), d, added) },
 			[]any{id, added.Public().Bytes(), uint8(0), registered(t, testDID, did.KeyTypeECDSA, added).Signature}},
 		"updateKEMKey": {func(r *Registrar) (TxHash, error) { return r.SetKEMKey(t.Context(), d, kemKey(t)) },
@@ -332,6 +341,11 @@ func TestRefusedChanges(t *testing.T) {
 	}
 	if _, err := r.SetKEMKey(t.Context(), mustDID(t, testDID), crypto.X25519PublicKey{}); !errors.Is(err, ErrApplication) {
 		t.Errorf("no X25519 key: %v", err)
+	}
+	for _, capabilities := range []string{"[]", `{"a":1,"a":2}`} {
+		if _, err := r.Update(t.Context(), mustDID(t, testDID), "", []byte(capabilities)); !errors.Is(err, ErrApplication) {
+			t.Errorf("capabilities %s: %v", capabilities, err)
+		}
 	}
 	if len(n.account.sent)+len(o.account.sent) != 0 {
 		t.Error("a refused change was sent")
@@ -545,10 +559,18 @@ func TestRegistrarConfig(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
+	// Neither a Registrar nor its Config can print the key of the account.
+	seed := sha256.Sum256([]byte("sage/adapters/registry/ethereum/account"))
 	limit := gwei(1)
 	r, err := NewRegistrar(good, account, limit)
 	if err != nil {
 		t.Fatal(err)
+	}
+	for _, v := range []any{good, r, *r.reader} {
+		text := fmt.Sprintf("%v %+v %#v", v, v, v)
+		if strings.Contains(text, hex.EncodeToString(seed[:])) || strings.Contains(text, strings.Trim(fmt.Sprint(seed[:]), "[]")) {
+			t.Errorf("%T prints the private key", v)
+		}
 	}
 	limit.SetInt64(0)
 	if r.maxFee.Cmp(gwei(1)) != 0 {
