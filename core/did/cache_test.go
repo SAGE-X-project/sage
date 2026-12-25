@@ -1064,6 +1064,11 @@ func TestCacheResolverPanics(t *testing.T) {
 // TestCacheRace has calls for few DIDs compete for fewer entries while the
 // clock moves, the registry fails at times and callers give up or change what
 // they got. Run it with -race.
+//
+// It does not look at the age of a result. A call can wait for a read whose
+// goroutine stops after the registry dated the answer, while the others move
+// the clock past the limit. Evaluate refuses such a result; that the cache
+// serves none from an entry is what the tests with one goroutine check.
 func TestCacheRace(t *testing.T) {
 	c := clock.NewFixed(evalAt)
 	var n atomic.Int64
@@ -1090,15 +1095,12 @@ func TestCacheRace(t *testing.T) {
 					return
 				}
 				ctx, cancel := context.WithTimeout(context.Background(), time.Millisecond)
-				before, _ := c.Now()
-				rec, o, err := cr.Resolve(ctx, d)
+				rec, _, err := cr.Resolve(ctx, d)
 				cancel()
 				switch {
 				case err != nil:
 				case !rec.DID.Equal(d) || string(rec.Keys[0].KeyData) != id:
 					t.Errorf("record %+v for %s", rec, id)
-				case before.Sub(o.At) > core.RecommendedResolutionAge:
-					t.Errorf("a result %s old", before.Sub(o.At))
 				default:
 					clear(rec.Keys[0].KeyData)
 				}

@@ -3,9 +3,13 @@
 
 version: 2
 updates:
-  # Go modules
+  # Go modules: the root, the core, every adapter and the code graph tool
   - package-ecosystem: "gomod"
-    directory: "/"
+    directories:
+      - "/"
+      - "/core"
+      - "/adapters/**/*"
+      - "/tools/codegraph"
     schedule:
       interval: "weekly"
       day: "monday"
