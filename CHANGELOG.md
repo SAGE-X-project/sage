@@ -20,7 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `hpke.CombineSecrets`, `hpke.MakeAckTag`, `hpke.DefaultInfo`, `hpke.DefaultExportContext`, `hpke.InfoBuilder`, `hpke.DefaultInfoBuilder` -> `hpke.CombineSecrets010`, `hpke.MakeAckTag010`, `hpke.VerifyAckTag010`, `hpke.BuildDomains010`
   - `hpke.Client`, `hpke.NewClient`, `hpke.Server`, `hpke.NewServer` -> `hpke.CompletionEndpoint010`
   - `session.SecureSession`, `session.NewSecureSession*`, `session.DeriveSessionSeed`, `session.ComputeSessionIDFromSeed`, `session.Params`, `session.Manager` -> `session.RecordSession010` through `hpke.CompletionEndpoint010`
-- In-repository legacy callers (the sage-spec 1.0.0-draft.1 vectors, the legacy registry CLI, the legacy handshake and their tests) keep using them with a scoped `//nolint:staticcheck` that states why.
+- In-repository legacy callers (the sage-spec 1.0.0-draft.1 vectors, the legacy registry CLI and their tests) keep using them with a scoped `//nolint:staticcheck` that states why.
 
 ### Changed
 - `did.ValidationOptions.ValidateEndpoint` is no longer supported: `ValidateAgent` returns `did.ErrEndpointValidation` when it is set, and sends no request. The option was off by default. It contacted whatever address the agent had registered, private addresses included.
@@ -92,10 +92,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `internal/cli.LoadKeyPair`, shared by the CLIs.
 
 ### Removed
+- **Breaking:** `pkg/agent/handshake` (the deprecated four-phase handshake) and its session adapter `internal/session_creator.go`. The server did not check the nonce and timestamp of a message and its peer cache had no size limit. Use `pkg/agent/hpke`.
 - The cgo library `lib/` (exported only a hard-coded version string and two no-op functions; never built in CI) with its Makefile targets and the library sections of `docs/BUILD.md` and `INSTALL.md`; `make package` / `make release` no longer depend on it. The simulation-only random tester (`cmd/random-test`, `tests/random`) and the unused message-validation packages `core/message/{dedupe,order,validator}` (replaced by `session.ReplayGuard` and the RFC 9421 verifiers).
 
 ### Deprecated
-- `pkg/agent/handshake` (four-phase handshake) and `internal/sessioninit`: retained for existing integrations, scheduled for removal; use `pkg/agent/hpke`.
 - The mock `ethereum.Resolver`, `DIDCache`, `DIDDocument` and `ParsedDID` types, which returned `"mock-public-key"` for every DID and were reachable from `sage-did debug`. `sage-did debug` now parses the DID with `did.ParseDID` and resolves it through the configured Ethereum client (`--did`, `--parse`, `--resolve`, `--rpc`, `--contract`).
 
 
