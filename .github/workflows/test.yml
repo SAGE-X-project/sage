@@ -1447,9 +1447,9 @@ jobs:
         with:
           repository: SAGE-X-project/sage-spec
           # Pinned: the vectors this commit is checked against (v1/vectors of
-          # 0.9.0-draft.1.1, sage-spec#86). Move the pin in the same pull
+          # 0.9.0-draft.1.1, sage-spec#87). Move the pin in the same pull
           # request that adopts new vectors.
-          ref: a4808a724c2184882881fb7ac216e85353f73b91
+          ref: 2673c0c0595e58957f767af244a5071abec598d7
           path: .sage-spec
 
       - name: Set up Go
