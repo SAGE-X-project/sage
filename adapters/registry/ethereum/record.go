@@ -96,18 +96,15 @@ func (r *Resolver) convert(a agentcardregistry.AgentCardStorageAgentMetadata, d 
 	if a.ChainId == nil || !a.ChainId.IsUint64() || a.ChainId.Uint64() != r.chainID {
 		return did.Record{}, invalid("registered on another chain")
 	}
-	switch {
-	case len(a.Name) > did.MaxNameBytes,
-		len(a.Description) > did.MaxDescriptionBytes,
-		len(a.Endpoint) > did.MaxEndpointBytes,
-		len(a.KeyHashes) > did.MaxKeys,
-		len(a.Capabilities) > did.MaxCapabilitiesBytes,
-		len(a.KemPublicKey) > maxKeyBytes:
-		return did.Record{}, invalid("a member is over its limit")
+	if len(a.KemPublicKey) > maxKeyBytes {
+		return did.Record{}, invalid(overLimit)
 	}
-	capabilities, err := capabilities(a.Capabilities)
-	if err != nil {
-		return did.Record{}, err
+	if why := memberFault(a.Name, a.Description, a.Endpoint, a.Capabilities, len(a.KeyHashes)); why != "" {
+		return did.Record{}, invalid(why)
+	}
+	var capabilities []byte
+	if a.Capabilities != "" {
+		capabilities = []byte(a.Capabilities)
 	}
 	created, ok1 := chainTime(a.RegisteredAt)
 	updated, ok2 := chainTime(a.UpdatedAt)
@@ -128,22 +125,34 @@ func (r *Resolver) convert(a agentcardregistry.AgentCardStorageAgentMetadata, d 
 	}, nil
 }
 
-// capabilities returns the member as JSON, or nil when the agent registered
-// none. The strict parser refuses what two readers could read differently,
-// such as a repeated name. The object is free-form and no signature covers it,
-// so numbers are allowed and only its size limits the entries; the depth is
-// the most that the parser takes.
-func capabilities(s string) ([]byte, error) {
-	if s == "" {
-		return nil, nil
+const overLimit = "a member is over its limit"
+
+// memberFault says what is wrong with the members that the owner of an agent
+// chooses freely, or returns "". A resolved record and a registration have the
+// same limits (E06-14).
+//
+// The strict parser refuses capabilities that two readers could read
+// differently, such as a repeated name. The object is free-form and no
+// signature covers it, so numbers are allowed and only its size limits the
+// entries; the depth is the most that the parser takes.
+func memberFault(name, description, endpoint, capabilities string, keys int) string {
+	switch {
+	case len(name) > did.MaxNameBytes,
+		len(description) > did.MaxDescriptionBytes,
+		len(endpoint) > did.MaxEndpointBytes,
+		len(capabilities) > did.MaxCapabilitiesBytes,
+		keys > did.MaxKeys:
+		return overLimit
+	case capabilities == "":
+		return ""
 	}
-	v, err := jcs.Parse([]byte(s), jcs.Limits{
+	v, err := jcs.Parse([]byte(capabilities), jcs.Limits{
 		MaxBytes: did.MaxCapabilitiesBytes, MaxDepth: jcs.HardMaxDepth, MaxEntries: did.MaxCapabilitiesBytes, Numbers: true,
 	})
 	if err != nil || v.Kind() != jcs.KindObject {
-		return nil, invalid("the capabilities are not a JSON object")
+		return "the capabilities are not a JSON object"
 	}
-	return []byte(s), nil
+	return ""
 }
 
 func convertKey(k agentcardregistry.AgentCardStorageAgentKey) (did.Key, error) {

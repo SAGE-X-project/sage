@@ -34,6 +34,7 @@ import (
 	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/common/hexutil"
+	"github.com/ethereum/go-ethereum/core/types"
 	gethcrypto "github.com/ethereum/go-ethereum/crypto"
 
 	"github.com/sage-x-project/sage/adapters/registry/ethereum/internal/agentcardregistry"
@@ -90,9 +91,28 @@ type node struct {
 	finalized uint64
 	blocks    []fakeBlock
 	requests  []string // methods, and for eth_call the contract function
+	account   account
 	// hook replaces the answer to a request; ok false leaves it as it is.
 	hook func(w http.ResponseWriter, name string) (ok bool)
 }
+
+// account is what the node says to a Registrar.
+type account struct {
+	nonce, pending, gas uint64
+	balance, base, tip  *big.Int
+	revert              []byte // the answer to eth_estimateGas, if not nil
+	stake               *big.Int
+	sent                []*types.Transaction
+	estimated           []map[string]any
+	receipts            map[common.Hash]receipt
+}
+
+type receipt struct {
+	block  uint64
+	status uint64
+}
+
+func gwei(n int64) *big.Int { return new(big.Int).Mul(big.NewInt(n), big.NewInt(1e9)) }
 
 func blockHash(fork string, number int) common.Hash {
 	return sha256.Sum256(append([]byte(fork), byte(number>>8), byte(number)))
@@ -102,7 +122,10 @@ func blockHash(fork string, number int) common.Hash {
 // block 7 finalized. Block 7 is 15 minutes old.
 func newNode(t testing.TB, s state) *node {
 	t.Helper()
-	n := &node{chain: testChain, finalized: 7}
+	n := &node{chain: testChain, finalized: 7, account: account{
+		nonce: 5, pending: 5, gas: 100_000, balance: gwei(1e9), base: gwei(10), tip: gwei(1), stake: gwei(1e7),
+		receipts: map[common.Hash]receipt{},
+	}}
 	for i := range 10 {
 		n.blocks = append(n.blocks, fakeBlock{
 			hash:  blockHash("main", i),
@@ -144,6 +167,12 @@ func (n *node) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if n.hook != nil && n.hook(w, name) {
 		return
 	}
+	if name == "eth_estimateGas" && n.account.revert != nil {
+		_ = json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": 1, "error": map[string]any{
+			"code": 3, "message": "execution reverted", "data": hexutil.Bytes(n.account.revert),
+		}})
+		return
+	}
 	if failure != "" {
 		replyError(w, failure)
 		return
@@ -171,7 +200,11 @@ func (n *node) answer(method string, params []json.RawMessage) (name string, res
 		var tag string
 		_ = json.Unmarshal(params[0], &tag)
 		number := n.finalized
-		if tag != "finalized" {
+		switch tag {
+		case "finalized":
+		case "latest":
+			return method, types.Header{Difficulty: new(big.Int), Number: big.NewInt(9), BaseFee: n.account.base}, ""
+		default:
 			number = hexutil.MustDecodeUint64(tag)
 		}
 		if number >= uint64(len(n.blocks)) {
@@ -185,6 +218,47 @@ func (n *node) answer(method string, params []json.RawMessage) (name string, res
 		return method, hexutil.Bytes{1}, ""
 	case "eth_call":
 		return n.call(params)
+	}
+	return n.answerAccount(method, params)
+}
+
+func (n *node) answerAccount(method string, params []json.RawMessage) (name string, result any, failure string) {
+	a := &n.account
+	switch method {
+	case "eth_getTransactionCount":
+		if string(params[1]) == `"pending"` {
+			return method, hexutil.Uint64(a.pending), ""
+		}
+		return method, hexutil.Uint64(a.nonce), ""
+	case "eth_getBalance":
+		return method, (*hexutil.Big)(a.balance), ""
+	case "eth_maxPriorityFeePerGas":
+		return method, (*hexutil.Big)(a.tip), ""
+	case "eth_estimateGas":
+		var call map[string]any
+		_ = json.Unmarshal(params[0], &call)
+		a.estimated = append(a.estimated, call)
+		return method, hexutil.Uint64(a.gas), ""
+	case "eth_sendRawTransaction":
+		var raw hexutil.Bytes
+		_ = json.Unmarshal(params[0], &raw)
+		tx := new(types.Transaction)
+		if err := tx.UnmarshalBinary(raw); err != nil {
+			return method, nil, err.Error()
+		}
+		a.sent = append(a.sent, tx)
+		return method, tx.Hash(), ""
+	case "eth_getTransactionReceipt":
+		var h common.Hash
+		_ = json.Unmarshal(params[0], &h)
+		got, ok := a.receipts[h]
+		if !ok {
+			return method, nil, ""
+		}
+		return method, types.Receipt{
+			Type: types.DynamicFeeTxType, Status: got.status, TxHash: h, Logs: []*types.Log{},
+			BlockHash: n.blocks[got.block].hash, BlockNumber: new(big.Int).SetUint64(got.block),
+		}, ""
 	}
 	return method, nil, "method not found"
 }
@@ -218,6 +292,10 @@ func (n *node) call(params []json.RawMessage) (name string, result any, failure 
 	if err != nil {
 		return method.Name, nil, err.Error()
 	}
+	if method.Name == "registrationStake" {
+		out, _ := method.Outputs.Pack(n.account.stake)
+		return method.Name, hexutil.Bytes(out), ""
+	}
 	out, err := n.blocks[i].state.read(method, args)
 	if err != nil {
 		return method.Name, nil, err.Error()
@@ -227,8 +305,14 @@ func (n *node) call(params []json.RawMessage) (name string, result any, failure 
 
 // read answers like the contract: an unknown DID or key gives an empty entry.
 func (s state) read(method *abi.Method, args []any) ([]byte, error) {
-	if method.Name == "getAgentByDID" {
-		a := s.agents[args[0].(string)]
+	switch method.Name {
+	case "didToAgentId":
+		if _, ok := s.agents[args[0].(string)]; !ok {
+			return method.Outputs.Pack([32]byte{})
+		}
+		return method.Outputs.Pack(agentID(args[0].(string)))
+	case "getAgent", "getAgentByDID":
+		a := s.agent(args[0])
 		for _, v := range []**big.Int{&a.RegisteredAt, &a.UpdatedAt, &a.ChainId} {
 			if *v == nil {
 				*v = new(big.Int)
@@ -241,6 +325,18 @@ func (s state) read(method *abi.Method, args []any) ([]byte, error) {
 		k.RegisteredAt = new(big.Int)
 	}
 	return method.Outputs.Pack(k)
+}
+
+func agentID(d string) [32]byte { return sha256.Sum256([]byte(d)) }
+
+// agent finds an entry by DID or by agent ID.
+func (s state) agent(by any) agentEntry {
+	for d, a := range s.agents {
+		if by == d || by == agentID(d) {
+			return a
+		}
+	}
+	return agentEntry{}
 }
 
 // signer returns a test key made from label.

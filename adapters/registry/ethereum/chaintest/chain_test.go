@@ -35,7 +35,6 @@ import (
 	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/types"
-	gethcrypto "github.com/ethereum/go-ethereum/crypto"
 	"github.com/ethereum/go-ethereum/eth/ethconfig"
 	"github.com/ethereum/go-ethereum/ethclient/simulated"
 	"github.com/ethereum/go-ethereum/node"
@@ -139,6 +138,7 @@ func newChain(t *testing.T) *chain {
 	if c.bound, err = agentcardregistry.NewAgentCardRegistry(c.registry, c.backend.Client()); err != nil {
 		t.Fatal(err)
 	}
+	c.backend.Commit() // a Registrar reads one block behind the latest
 	return c
 }
 
@@ -199,68 +199,59 @@ func (c *chain) finalize() {
 	}
 }
 
-// proof signs the challenge of 06 section 4 for the key of s.
-func (c *chain) proof(d string, s crypto.Signer) []byte {
+// registrar returns the Registrar of the account that owns the agents.
+func (c *chain) registrar() *ethereum.Registrar {
 	c.t.Helper()
-	sig, err := crypto.SignPoP(c.t.Context(), s, d, s.Public().Bytes())
+	cfg := ethereum.DefaultConfig(chainID, c.registry.Hex(), c.serve())
+	cfg.SingleTrustedNode = true
+	r, err := ethereum.NewRegistrar(cfg, c.account, big.NewInt(params.Ether/10))
 	if err != nil {
 		c.t.Fatal(err)
 	}
-	return sig.Bytes()
+	return r
+}
+
+// settle puts a transaction of r into a block that r accepts as mined.
+func (c *chain) settle(r *ethereum.Registrar, h ethereum.TxHash, err error) {
+	c.t.Helper()
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	c.backend.Commit()
+	c.backend.Commit()
+	if err := r.Wait(c.t.Context(), h); err != nil {
+		c.t.Fatal(err)
+	}
 }
 
 // register registers and activates an agent with the given signing keys.
-func (c *chain) register(d string, keys ...crypto.Signer) (agentID [32]byte) {
+func (c *chain) register(r *ethereum.Registrar, d did.DID, keys ...crypto.Signer) {
 	c.t.Helper()
-	p := agentcardregistry.AgentCardStorageRegistrationParams{
-		Did: d, Name: "agent", Description: "an agent", Endpoint: "https://agent.example",
-		Capabilities: `{"skills":["sum"],"limit":1}`, Salt: [32]byte{1},
-	}
-	for _, k := range keys {
-		p.Keys = append(p.Keys, k.Public().Bytes())
-		p.KeyTypes = append(p.KeyTypes, uint8(keyType(k)))
-		p.Signatures = append(p.Signatures, c.proof(d, k))
-	}
-	pay := c.opts()
-	stake, err := c.bound.RegistrationStake(nil)
+	ctx := c.t.Context()
+	a, err := r.Apply(ctx, ethereum.Registration{
+		DID: d, Name: "agent", Description: "an agent", Endpoint: "https://agent.example",
+		Capabilities: []byte(`{"skills":["sum"],"limit":1}`), Keys: keys,
+	})
 	if err != nil {
 		c.t.Fatal(err)
 	}
-	pay.Value = stake
-	c.mine(c.bound.CommitRegistration(pay, commitment(c.t, p, c.address)))
+	stake, err := r.Stake(ctx)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	h, err := r.Commit(ctx, a, stake)
+	c.settle(r, h, err)
+	if _, err := r.Register(ctx, a); !errors.Is(err, ethereum.ErrRefused) || !strings.Contains(err.Error(), "too soon") {
+		c.t.Errorf("registered directly after the commitment: %v", err)
+	}
 	c.wait(2 * time.Minute)
-	c.mine(c.bound.RegisterAgentWithParams(c.opts(), p))
-	if agentID, err = c.bound.DidToAgentId(nil, d); err != nil {
-		c.t.Fatal(err)
-	}
+	c.backend.Commit()
+	h, err = r.Register(ctx, a)
+	c.settle(r, h, err)
 	c.wait(2 * time.Hour)
-	c.mine(c.bound.ActivateAgent(c.opts(), agentID))
-	return agentID
-}
-
-func keyType(s crypto.Signer) did.KeyType {
-	if s.Public().Alg() == crypto.AlgEd25519 {
-		return did.KeyTypeEd25519
-	}
-	return did.KeyTypeECDSA
-}
-
-// commitment is keccak256(abi.encode(did, keys, owner, salt, chainId)).
-func commitment(t *testing.T, p agentcardregistry.AgentCardStorageRegistrationParams, owner common.Address) [32]byte {
-	t.Helper()
-	var args abi.Arguments
-	for _, name := range []string{"string", "bytes[]", "address", "bytes32", "uint256"} {
-		typ, err := abi.NewType(name, "", nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		args = append(args, abi.Argument{Type: typ})
-	}
-	packed, err := args.Pack(p.Did, p.Keys, owner, p.Salt, big.NewInt(chainID))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return gethcrypto.Keccak256Hash(packed)
+	c.backend.Commit()
+	h, err = r.Activate(ctx, d)
+	c.settle(r, h, err)
 }
 
 // serve makes the chain reachable as a JSON-RPC node over HTTP.
@@ -279,7 +270,16 @@ func (c *chain) serve() string {
 		reply := map[string]any{"jsonrpc": "2.0", "id": req.ID}
 		var result json.RawMessage
 		if err := c.node.CallContext(r.Context(), &result, req.Method, req.Params...); err != nil {
-			reply["error"] = map[string]any{"code": -32000, "message": err.Error()}
+			failure := map[string]any{"code": -32000, "message": err.Error()}
+			var coded rpc.Error
+			if errors.As(err, &coded) {
+				failure["code"] = coded.ErrorCode()
+			}
+			var detailed rpc.DataError
+			if errors.As(err, &detailed) {
+				failure["data"] = detailed.ErrorData()
+			}
+			reply["error"] = failure
 		} else {
 			reply["result"] = result
 		}
@@ -323,56 +323,82 @@ func (c *chain) didString() string {
 	return "did:sage:ethereum:" + strings.ToLower(c.address.Hex())
 }
 
-// An agent that the contract accepted resolves to a record that the core
-// accepts, and a key that the owner revoked is not used any more.
+// An agent that the Registrar registered resolves to a record that the core
+// accepts, and a key that the owner revoked is not used any more. The first key
+// is once an Ed25519 key and once a secp256k1 key.
 func TestLifeOfAnAgent(t *testing.T) {
-	c := newChain(t)
-	ed, k1 := signer(t, "ed25519", crypto.NewEd25519Signer), signer(t, "secp256k1", crypto.NewSecp256k1Signer)
-	name := c.didString()
-	d := parse(t, name)
-	agentID := c.register(name, ed)
-	c.finalize()
+	ed := func(label string) crypto.Signer { return signer(t, label, crypto.NewEd25519Signer) }
+	k1 := func(label string) crypto.Signer { return signer(t, label, crypto.NewSecp256k1Signer) }
+	for name, c := range map[string]struct {
+		first, added crypto.Signer
+		both         crypto.Signer // the key in use while both are listed (06 section 3.1)
+	}{
+		"Ed25519":   {ed("ed25519"), k1("secp256k1"), k1("secp256k1")},
+		"secp256k1": {k1("secp256k1"), ed("ed25519"), k1("secp256k1")},
+	} {
+		t.Run(name, func(t *testing.T) { live(t, c.first, c.added, c.both) })
+	}
+}
 
-	evaluate := func() (did.Agent, did.Record, error) {
+func live(t *testing.T, first, added, both crypto.Signer) {
+	c := newChain(t)
+	ctx, d, w := t.Context(), parse(t, c.didString()), c.registrar()
+	c.register(w, d, first)
+
+	// evaluate returns the key that a verifier uses once the state is final.
+	evaluate := func() (crypto.PublicKey, did.Record, error) {
 		t.Helper()
+		c.finalize()
 		r, policy := c.resolver()
-		rec, _, err := r.Resolve(t.Context(), d)
+		rec, _, err := r.Resolve(ctx, d)
 		if err != nil {
 			t.Fatal(err)
 		}
-		agent, err := did.ResolveAgent(t.Context(), r, d, policy)
-		return agent, rec, err
+		agent, err := did.ResolveAgent(ctx, r, d, policy)
+		if err != nil {
+			return nil, rec, err
+		}
+		return agent.SigningKey().PublicKey(), rec, nil
 	}
-	agent, rec, err := evaluate()
-	if err != nil || !agent.SigningKey().PublicKey().Equal(ed.Public()) {
+	key, rec, err := evaluate()
+	if err != nil || !key.Equal(first.Public()) {
 		t.Fatalf("the registered key was not selected: %v", err)
 	}
 	if rec.Name != "agent" || rec.Endpoint != "https://agent.example" || string(rec.Capabilities) != `{"skills":["sum"],"limit":1}` ||
-		rec.Owner != c.address.Hex() || rec.CreatedAt.IsZero() || !rec.Keys[0].Verified {
+		rec.Owner != w.Account() || rec.CreatedAt.IsZero() || !rec.Keys[0].Verified {
 		t.Errorf("record %+v", rec)
 	}
-
-	c.mine(c.bound.AddKey(c.opts(), agentID, k1.Public().Bytes(), uint8(did.KeyTypeECDSA), c.proof(name, k1)))
-	c.finalize()
-	if agent, _, err = evaluate(); err != nil || !agent.SigningKey().PublicKey().Equal(k1.Public()) {
-		t.Fatalf("the added secp256k1 key was not selected: %v", err)
+	if _, err := w.RevokeKey(ctx, d, first.Public().Bytes()); !errors.Is(err, ethereum.ErrRefused) {
+		t.Errorf("the last key was revoked: %v", err)
 	}
 
-	c.mine(c.bound.RevokeKey(c.opts(), agentID, gethcrypto.Keccak256Hash(k1.Public().Bytes())))
-	c.finalize()
-	if agent, rec, err = evaluate(); err != nil || !agent.SigningKey().PublicKey().Equal(ed.Public()) || len(rec.Keys) != 1 {
+	h, err := w.AddKey(ctx, d, added)
+	c.settle(w, h, err)
+	if key, rec, err = evaluate(); err != nil || !key.Equal(both.Public()) || len(rec.Keys) != 2 {
+		t.Fatalf("after a key was added: %v", err)
+	}
+	if _, err := w.AddKey(ctx, d, added); !errors.Is(err, ethereum.ErrRefused) {
+		t.Errorf("a key was added twice: %v", err)
+	}
+
+	h, err = w.RevokeKey(ctx, d, first.Public().Bytes())
+	c.settle(w, h, err)
+	if key, rec, err = evaluate(); err != nil || !key.Equal(added.Public()) || len(rec.Keys) != 1 {
 		t.Fatalf("the revoked key is still in use: %v", err)
 	}
+	if _, err := w.RevokeKey(ctx, d, first.Public().Bytes()); !errors.Is(err, ethereum.ErrNotListed) {
+		t.Errorf("a key was revoked twice: %v", err)
+	}
 
-	c.mine(c.bound.DeactivateAgentByHash(c.opts(), agentID))
-	c.finalize()
+	h, err = w.Deactivate(ctx, d)
+	c.settle(w, h, err)
 	var refused *core.Rejection
 	if _, _, err = evaluate(); !errors.As(err, &refused) || refused.Reason() != obs.ReasonInactive {
 		t.Errorf("deactivated agent: %v", err)
 	}
 
 	r, _ := c.resolver()
-	if _, _, err := r.Resolve(t.Context(), parse(t, "did:sage:ethereum:0x0000000000000000000000000000000000000001")); !errors.Is(err, ethereum.ErrNotFound) {
+	if _, _, err := r.Resolve(ctx, parse(t, "did:sage:ethereum:0x0000000000000000000000000000000000000001")); !errors.Is(err, ethereum.ErrNotFound) {
 		t.Errorf("a DID that is not registered: %v", err)
 	}
 }
@@ -382,7 +408,11 @@ func TestLifeOfAnAgent(t *testing.T) {
 func TestReorganisation(t *testing.T) {
 	c := newChain(t)
 	name := c.didString()
-	agentID := c.register(name, signer(t, "ed25519", crypto.NewEd25519Signer))
+	c.register(c.registrar(), parse(t, name), signer(t, "ed25519", crypto.NewEd25519Signer))
+	agentID, err := c.bound.DidToAgentId(nil, name)
+	if err != nil {
+		t.Fatal(err)
+	}
 	c.finalize()
 	fork := c.head()
 
@@ -444,8 +474,8 @@ func TestReorganisation(t *testing.T) {
 func TestNodesOnDifferentForks(t *testing.T) {
 	a, b := newChain(t), newChain(t)
 	name := a.didString()
-	a.register(name, signer(t, "ed25519", crypto.NewEd25519Signer))
-	b.register(name, signer(t, "other", crypto.NewEd25519Signer))
+	a.register(a.registrar(), parse(t, name), signer(t, "ed25519", crypto.NewEd25519Signer))
+	b.register(b.registrar(), parse(t, name), signer(t, "other", crypto.NewEd25519Signer))
 	a.finalize()
 	b.finalize()
 	if a.registry != b.registry {
