@@ -231,12 +231,12 @@
     {
       "name": "pubkey-off-curve-p256",
       "mode": "reject",
-      "description": "E01-14: p256-sha256-sign with the last byte of Y flipped (not on the curve).",
+      "description": "E01-14: the public key of p256-sha256-sign with Y = 0 (not on the curve). Point arithmetic that does not check this takes it for a point of order 2, and the signature then verifies, so only the check of the key rejects it.",
       "input": {
         "alg": "ecdsa-p256-sha256",
         "message": "53414745207465737420766563746f72206d6573736167653a2054686520717569636b2062726f776e20666f78206a756d7073206f76657220746865206c617a7920646f672e",
-        "public_key": "04a8b98f6ec0083554828dffc9876d3b00e39f79c4fc3f559d0de2fde4718a774639f25cf19fb0935ee621da503a4f65128415d90e078ec01267726538b0e94d54",
-        "signature": "de826013c62f41c0b65a2a7313dfa95954ed9564e6ef8700fef5c56407d72394630efeef7fb6276651ace68880c0235d99ea200e6f1c6459efbde0a53d134902"
+        "public_key": "04a8b98f6ec0083554828dffc9876d3b00e39f79c4fc3f559d0de2fde4718a77460000000000000000000000000000000000000000000000000000000000000000",
+        "signature": "001391af30fb16dff7134ee27db89a83e3663efad53c71cba1e5247cbb2325e94650642e63de4215d67203c80cf1d635525ea29b4bd8df49dc2413dd9043740d"
       },
       "output": {
         "code": "malformed",

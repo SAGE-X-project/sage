@@ -93,17 +93,12 @@ sage/
 │   ├── keys/               # Ed25519, Secp256k1, X25519 key pair implementations
 │   ├── chain/              # Blockchain-specific providers (Ethereum, Solana)
 │   ├── storage/            # Secure key storage (file, memory)
-│   ├── vault/              # Passphrase-encrypted file vault and in-memory vault
 │   └── formats/            # JWK, PEM key format converters
 ├── did/                     # Decentralized Identity
 │   ├── ethereum/           # Ethereum DID client with enhanced provider
 │   ├── solana/             # Solana DID client
 │   ├── manager.go          # Multi-chain DID management
 │   └── resolver.go         # DID document resolution with caching
-├── handshake/               # Secure session establishment
-│   ├── client.go           # Handshake initiator implementation
-│   ├── server.go           # Handshake responder with peer caching
-│   └── types.go            # Invitation, Request, Response, Complete messages
 ├── hpke/                    # HPKE (RFC 9180) implementation
 │   ├── client.go           # HPKE sender (encapsulation)
 │   ├── server.go           # HPKE receiver (decapsulation)

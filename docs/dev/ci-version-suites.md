@@ -15,8 +15,10 @@ version, so a new package must be classified in the same pull request.
 
 The `core` module is the draft.1.1 implementation. It has its own workflow,
 `core.yml`, which runs on every push, pull request and manual run. The
-modules under `adapters/` are draft.1.1 code too; the Contract Bindings job
-builds and tests every one of them.
+modules under `adapters/` are draft.1.1 code too. Their workflow,
+`adapters.yml`, runs on the same events and covers every `go.mod` under
+`adapters/`. A new adapter needs a file `allowed-imports` that lists the
+packages it may import (`adapters/scripts/check-budget.sh`).
 
 ## What runs
 
@@ -25,10 +27,10 @@ builds and tests every one of them.
 | Pull request into a version branch (`spec/**`, `dev`) | always | when affected |
 | Pull request into `main`, any push, manual run | always | always |
 
-- draft.1 suite: `core.yml` (core tests, fuzz, lint, budget), `draft.1 Go
-  Tests` (the draft.1 packages with the race detector), Lint, Build,
-  Contract Bindings, and Spec Vectors against sage-spec pinned at the commit
-  in `test.yml`.
+- draft.1 suite: `core.yml` (core tests, fuzz, lint, budget), `adapters.yml`
+  (the same for the adapter modules), `draft.1 Go Tests` (the draft.1
+  packages with the race detector), Lint, Build, Contract Bindings, and Spec
+  Vectors against sage-spec pinned at the commit in `test.yml`.
 - 0.10 and 0.11 jobs: Native Resource Primitives, Registry Fixture Check,
   Registry Source Shard 0-8, Registry Source Checks and Go Tests. Go Tests
   runs every package except registry011 (the shards run it) and holds the
@@ -51,7 +53,7 @@ A changed file maps to a package as follows:
 - any other file to the package whose directory is its nearest ancestor
   (testdata, embedded files, C sources);
 - files matching `no_root_effect` (`core/`, `adapters/`, `docs/`, `core.yml`,
-  top-level Markdown) change no root package;
+  `adapters.yml`, top-level Markdown) change no root package;
 - any other file outside a package directory (scripts, configuration, other
   workflows) and any file in `all_suites_when_changed` (`go.mod`, `go.sum`,
   the selector and `test.yml`) selects every suite.

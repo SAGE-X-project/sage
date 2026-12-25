@@ -169,7 +169,7 @@ solana-test-validator
 
 **`main` branch** (enforced by a repository ruleset):
 - Changes only through pull requests; 1 approving review (administrators may bypass for their own PRs)
-- Required status checks: Go Tests, Lint, Build (ubuntu-latest), Smart Contract Tests, Integration Tests
+- Required status checks: Go Tests, Lint, Build (ubuntu-latest), Contract Bindings (sage-contracts), Integration Tests
 - Branch must be up to date with `main`; linear history (squash or rebase merges)
 - No force pushes or deletion
 

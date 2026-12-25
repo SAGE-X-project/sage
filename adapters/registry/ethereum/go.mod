@@ -38,6 +38,6 @@ require (
 	golang.org/x/sys v0.50.0 // indirect
 )
 
-require github.com/sage-x-project/sage/core v0.0.0-20261225031446-cb71fbb4de6b
+require github.com/sage-x-project/sage/core v0.0.0-20261225035949-d88c13b1e3c2
 
 replace github.com/sage-x-project/sage/core => ../../../core

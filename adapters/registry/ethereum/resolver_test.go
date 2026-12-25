@@ -663,12 +663,22 @@ func TestTimeout(t *testing.T) {
 func TestRequestsAreBounded(t *testing.T) {
 	fake := newNode(t, state{})
 	var open, most atomic.Int32
+	// The node answers nobody until the allowed number of requests is there,
+	// and then leaves some time for one too many.
+	full := make(chan struct{})
+	var once sync.Once
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		now := open.Add(1)
 		defer open.Add(-1)
 		for m := most.Load(); now > m && !most.CompareAndSwap(m, now); m = most.Load() {
 		}
-		time.Sleep(time.Millisecond)
+		if now == maxRequests {
+			once.Do(func() { time.Sleep(100 * time.Millisecond); close(full) })
+		}
+		select {
+		case <-full:
+		case <-time.After(time.Second):
+		}
 		fake.ServeHTTP(w, r)
 	}))
 	defer server.Close()

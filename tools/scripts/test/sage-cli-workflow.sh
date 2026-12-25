@@ -54,6 +54,7 @@ HARDHAT_ADDRESS="0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
 
 # 임시 디렉토리 생성
 mkdir -p $TMP_DIR
+rm -f $TMP_DIR/*.jwk # generate does not replace a file
 
 # 바이너리 존재 확인
 if [ ! -f "$SAGE_CRYPTO" ]; then
