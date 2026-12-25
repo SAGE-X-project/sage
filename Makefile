@@ -312,12 +312,6 @@ test-provider:
 	@echo "Testing Enhanced Provider..."
 	$(GO) test -v ./pkg/agent/crypto/chain/ethereum -count=1
 
-# Run vault tests
-.PHONY: test-vault
-test-vault:
-	@echo "Testing SecureVault..."
-	$(GO) test -v ./pkg/agent/crypto/vault -count=1
-
 # Run logger tests
 .PHONY: test-logger
 test-logger:
@@ -768,7 +762,6 @@ help:
 	@echo "  make test-phase1   - Run Phase 1 complete test suite"
 	@echo "  make test-quick    - Run quick tests for Phase 1 components"
 	@echo "  make test-provider - Run enhanced provider tests"
-	@echo "  make test-vault    - Run SecureVault tests"
 	@echo "  make test-logger   - Run logger tests"
 	@echo "  make test-health   - Run health checker tests"
 	@echo ""

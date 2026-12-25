@@ -7,7 +7,7 @@ A Go package providing cryptographic functionality for the SAGE (Secure Agent Gu
 - **Key Pair Generation**: Support for Ed25519, Secp256k1, X25519, and RS256 algorithms
 - **Key Export/Import**: Support for JWK (JSON Web Key) and PEM formats
 - **Secure Key Storage**: Memory and file-based storage
-- **Encrypted Key Vault**: AES-256-GCM encrypted storage via Vault
+- **Encrypted Key Storage**: the separate module `adapters/keystore/file`
 - **Key Rotation**: Automatic key rotation with history management
 - **Message Signing and Verification**: Digital signature generation and verification
 - **ECDH Key Exchange**: X25519-based key agreement and HPKE support
@@ -44,8 +44,6 @@ crypto/
 ├── storage/              # Key storage
 │   ├── memory.go        # Memory storage
 │   └── file.go          # File storage
-├── vault/                # Encrypted key vault
-│   └── secure_storage.go # AES-256-GCM encrypted storage
 ├── rotation/             # Key rotation
 │   └── rotator.go       # Key rotation management
 └── chain/               # Blockchain integration
@@ -233,24 +231,23 @@ recoveredSecret, _ := keys.HPKEOpenSharedSecretWithPriv(
 // sharedSecret == recoveredSecret
 ```
 
-#### Encrypted Key Storage using Vault
+#### Encrypted Key Storage
+
+The module `github.com/sage-x-project/sage/adapters/keystore/file` keeps keys
+in encrypted files. It works with the key handles of the `core` module, not
+with the `KeyPair` of this package.
 
 ```go
-import "github.com/sage-x-project/sage/crypto/vault"
+import "github.com/sage-x-project/sage/adapters/keystore/file"
 
-// Create vault
-fileVault, _ := vault.NewFileVault("./secure-keys")
+store, err := file.Open("./secure-keys") // mode 0700
 
-// Store encrypted key
-passphrase := "strong-password"
-keyData := []byte("sensitive key material")
-fileVault.StoreEncrypted("my-secure-key", keyData, passphrase)
+// agentDID is a did.DID, passphrase a secret.Bytes.
+id := file.ID{DID: agentDID, Role: file.RoleSigning}
+err = store.Create(id, file.KeyTypeEd25519, passphrase, file.WriteOptions{})
 
-// Load and decrypt key
-decryptedKey, _ := fileVault.LoadDecrypted("my-secure-key", passphrase)
-
-// List stored keys
-keys := fileVault.ListKeys()
+// The handle signs; the private key stays inside.
+signer, err := store.Signer(id, passphrase)
 ```
 
 ### 2. CLI Tool Usage
@@ -258,8 +255,8 @@ keys := fileVault.ListKeys()
 #### Key Generation
 
 ```bash
-# Generate Ed25519 key (JWK format output)
-./sage-crypto generate --type ed25519 --format jwk
+# Generate Ed25519 key and save it as JWK
+./sage-crypto generate --type ed25519 --format jwk --output mykey.jwk
 
 # Generate Secp256k1 key and save to file
 ./sage-crypto generate --type secp256k1 --format pem --output mykey.pem

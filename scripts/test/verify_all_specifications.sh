@@ -98,8 +98,7 @@ run_all_tests() {
     run_chapter 2 "Key Management" \
         github.com/sage-x-project/sage/pkg/agent/crypto/keys \
         github.com/sage-x-project/sage/pkg/agent/crypto/rotation \
-        github.com/sage-x-project/sage/pkg/agent/crypto/storage \
-        github.com/sage-x-project/sage/pkg/agent/crypto/vault || true
+        github.com/sage-x-project/sage/pkg/agent/crypto/storage || true
     
     run_chapter 3 "DID Management" \
         github.com/sage-x-project/sage/pkg/agent/did/... || true
