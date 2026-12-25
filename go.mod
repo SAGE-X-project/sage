@@ -74,8 +74,11 @@ require (
 	github.com/prometheus/client_model v0.6.3 // indirect
 	github.com/prometheus/common v0.72.0 // indirect
 	github.com/prometheus/procfs v0.22.0 // indirect
+	github.com/sage-x-project/sage/adapters/keystore/file v0.0.0-00010101000000-000000000000
+	github.com/sage-x-project/sage/adapters/registry/ethereum v0.0.0-00010101000000-000000000000
+	github.com/sage-x-project/sage/core v0.0.0-20261225031446-cb71fbb4de6b
 	github.com/shirou/gopsutil v3.21.11+incompatible // indirect
-	github.com/spf13/pflag v1.0.10 // indirect
+	github.com/spf13/pflag v1.0.10
 	github.com/streamingfast/logging v0.0.0-20250918142248-ac5a1e292845 // indirect
 	github.com/stretchr/objx v0.5.3 // indirect
 	github.com/supranational/blst v0.3.16 // indirect
@@ -91,9 +94,15 @@ require (
 	go.uber.org/multierr v1.11.0 // indirect
 	go.uber.org/ratelimit v0.3.1 // indirect
 	go.uber.org/zap v1.27.0 // indirect
-	golang.org/x/term v0.48.0 // indirect
+	golang.org/x/term v0.48.0
 	golang.org/x/text v0.44.0 // indirect
 	golang.org/x/time v0.14.0 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
 	gopkg.in/yaml.v2 v2.4.0 // indirect
 )
+
+replace github.com/sage-x-project/sage/core => ./core
+
+replace github.com/sage-x-project/sage/adapters/keystore/file => ./adapters/keystore/file
+
+replace github.com/sage-x-project/sage/adapters/registry/ethereum => ./adapters/registry/ethereum

@@ -20,179 +20,254 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
+	"errors"
 	"fmt"
-	"time"
+	"io"
+	"io/fs"
+	"net/url"
+	"os"
+	"path/filepath"
 
-	chainpkg "github.com/sage-x-project/sage/pkg/agent/crypto/chain"
-	"github.com/sage-x-project/sage/pkg/agent/did"
 	"github.com/spf13/cobra"
+
+	"github.com/sage-x-project/sage/adapters/keystore/file"
+	"github.com/sage-x-project/sage/adapters/registry/ethereum"
+	"github.com/sage-x-project/sage/core/did"
+	"github.com/sage-x-project/sage/internal/cli"
 )
 
-var registerCmd = &cobra.Command{
-	Use:   "register [commit-hash]",
-	Short: "Register agent (Phase 2 of 3)",
-	Long: `Register a registered agent by revealing commitment (Phase 2 of 3).
+const maxCapabilitiesFile = did.MaxCapabilitiesBytes + 1
 
-THREE-PHASE REGISTRATION:
-  Phase 1: commit    - Send commitment hash + 0.01 ETH stake
-  Phase 2: register  - Reveal commitment after 1-60 minutes (THIS COMMAND)
-  Phase 3: activate  - Activate agent after 1+ hour
+func (t *tool) commit() *cobra.Command {
+	w := &writer{tool: t}
+	var name, description, endpoint, capabilities, application string
+	var keys []string
+	var kem string
+	var noKEM bool
+	c := &cobra.Command{
+		Use:   "commit DID",
+		Short: "Start a registration: pay the stake and commit to the DID and its keys",
+		Long: `Start a registration: pay the stake and commit to the DID and its keys.
 
-TIMING REQUIREMENTS:
-  You must wait 1-60 minutes after commit before registering.
-  This timing window prevents both front-running and long-term squatting.
-
-COMMITMENT REVEAL:
-  This command reveals your DID, keys, and metadata that were committed in Phase 1.
-  The contract verifies the revealed data matches your commitment hash.
-
-Example:
-  sage-did register abc123...
-
-  sage-did register --commit-hash abc123...
-
-NOTE: Ed25519 keys on Ethereum require off-chain approval by contract owner.`,
-	Args: cobra.MaximumNArgs(1),
-	RunE: runRegister,
+The registry sees only a hash, so nobody can register the DID first. The
+command writes the application to a file, by default below
+~/.sage/applications, which "register" needs. It holds no private key.`,
+		Example: `  sage-did commit did:sage:ethereum:my-agent --name "My agent" --endpoint https://agent.example
+  sage-did commit did:sage:ethereum:my-agent --name "My agent" --endpoint https://agent.example \
+    --key "" --key backup --capabilities capabilities.json`,
+		Args: cobra.ExactArgs(1),
+	}
+	w.addFlags(c)
+	c.Flags().StringVar(&name, "name", "", "name of the agent")
+	c.Flags().StringVar(&description, "description", "", "description of the agent")
+	c.Flags().StringVar(&endpoint, "endpoint", "", "https URL of the agent")
+	c.Flags().StringVar(&capabilities, "capabilities", "", "file with one JSON object")
+	c.Flags().StringArrayVar(&keys, "key", []string{""}, "name of a signing key in the store; repeat it for several")
+	c.Flags().StringVar(&kem, "kem-key", "", "name of the kem key in the store")
+	c.Flags().BoolVar(&noKEM, "no-kem", false, "register without a kem key; the agent then cannot receive encrypted messages")
+	c.Flags().StringVar(&application, "application", "", "file for the application")
+	_ = c.MarkFlagRequired("name")
+	_ = c.MarkFlagRequired("endpoint")
+	c.RunE = func(c *cobra.Command, args []string) error {
+		ctx := c.Context()
+		r, d, err := w.open(args[0])
+		if err != nil {
+			return err
+		}
+		path, err := applicationPath(application, d)
+		if err != nil {
+			return err
+		}
+		if _, err := os.Lstat(path); !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("%s exists: this DID has an application. Continue with \"register\", or remove the file to give it up", path)
+		}
+		if err := checkEndpoint(endpoint); err != nil {
+			return err
+		}
+		reg := ethereum.Registration{DID: d, Name: name, Description: description, Endpoint: endpoint}
+		if capabilities != "" {
+			if reg.Capabilities, err = readFile(capabilities, maxCapabilitiesFile); err != nil {
+				return err
+			}
+		}
+		for _, n := range keys {
+			s, err := t.keys.Signer(file.ID{DID: d, Role: file.RoleSigning, Name: n})
+			if err != nil {
+				return err
+			}
+			reg.Keys = append(reg.Keys, s)
+		}
+		if !noKEM {
+			if reg.KEMKey, err = t.keys.KEMPublicKey(file.ID{DID: d, Role: file.RoleKEM, Name: kem}); err != nil {
+				return err
+			}
+		}
+		a, err := r.Apply(ctx, reg)
+		if err != nil {
+			return err
+		}
+		stake, err := r.Stake(ctx)
+		if err != nil {
+			return err
+		}
+		if err := w.confirm(fmt.Sprintf("Pay a stake of %s ether from %s and at most %s ether for the transaction?", formatEther(stake), r.Account(), w.maxFee)); err != nil {
+			return err
+		}
+		if err := writeApplication(path, a); err != nil {
+			return err
+		}
+		h, err := r.Commit(ctx, a, stake)
+		if h == (ethereum.TxHash{}) {
+			// Nothing was sent, so the application is worth nothing.
+			return errors.Join(err, os.Remove(path))
+		}
+		if err := w.follow(ctx, r, h, err); err != nil {
+			return err
+		}
+		_, err = fmt.Fprintf(t.out, "committed; the application is in %s\nNext, one minute to one hour from now: sage-did register %s\n", path, d)
+		return err
+	}
+	return c
 }
 
-var (
-	// Register flags
-	registerCommitHash string
-	registerRPC        string
-	registerContract   string
-	registerPrivateKey string
-)
-
-func init() {
-	rootCmd.AddCommand(registerCmd)
-
-	registerCmd.Flags().StringVar(&registerCommitHash, "commit-hash", "", "Commitment hash (hex)")
-	registerCmd.Flags().StringVar(&registerRPC, "rpc", "http://localhost:8545", "Ethereum RPC endpoint")
-	registerCmd.Flags().StringVar(&registerContract, "contract", "", "Registry contract address")
-	registerCmd.Flags().StringVar(&registerPrivateKey, "private-key", "", "Private key hex")
+func (t *tool) register() *cobra.Command {
+	w := &writer{tool: t}
+	var application string
+	c := &cobra.Command{
+		Use:   "register DID",
+		Short: "Continue a registration: list the agent, one minute to one hour after commit",
+		Args:  cobra.ExactArgs(1),
+	}
+	w.addFlags(c)
+	c.Flags().StringVar(&application, "application", "", "file that commit wrote")
+	c.RunE = func(c *cobra.Command, args []string) error {
+		r, d, err := w.open(args[0])
+		if err != nil {
+			return err
+		}
+		path, err := applicationPath(application, d)
+		if err != nil {
+			return err
+		}
+		a, err := readApplication(path)
+		if err != nil {
+			return err
+		}
+		if a.DID != d.String() {
+			return fmt.Errorf("%s is an application for %s", path, a.DID)
+		}
+		h, err := r.Register(c.Context(), a)
+		if err := w.follow(c.Context(), r, h, err); err != nil {
+			return err
+		}
+		_, err = fmt.Fprintf(t.out, "registered\nNext, after the activation delay: sage-did activate %s\n", d)
+		return errors.Join(err, os.Remove(path))
+	}
+	return c
 }
 
-func runRegister(cmd *cobra.Command, args []string) error {
-	ctx := context.Background()
+func (t *tool) activate() *cobra.Command {
+	return t.change("activate DID", "Finish a registration, or bring back a deactivated agent", "activated",
+		func(ctx context.Context, r *ethereum.Registrar, d did.DID) (ethereum.TxHash, error) {
+			return r.Activate(ctx, d)
+		})
+}
 
-	// Get commit hash from args or flag
-	var commitHashHex string
-	if len(args) > 0 {
-		commitHashHex = args[0]
-	} else if registerCommitHash != "" {
-		commitHashHex = registerCommitHash
-	} else {
-		return fmt.Errorf("commit hash required: provide as argument or use --commit-hash")
+func (t *tool) deactivate() *cobra.Command {
+	return t.change("deactivate DID", "Take an agent out of use; verifiers then trust none of its keys", "deactivated",
+		func(ctx context.Context, r *ethereum.Registrar, d did.DID) (ethereum.TxHash, error) {
+			return r.Deactivate(ctx, d)
+		})
+}
+
+func (t *tool) update() *cobra.Command {
+	var endpoint, capabilities string
+	c := t.change("update DID", "Replace the endpoint and the capabilities of an agent", "updated",
+		func(ctx context.Context, r *ethereum.Registrar, d did.DID) (ethereum.TxHash, error) {
+			if err := checkEndpoint(endpoint); err != nil {
+				return ethereum.TxHash{}, err
+			}
+			var object []byte
+			if capabilities != "" {
+				var err error
+				if object, err = readFile(capabilities, maxCapabilitiesFile); err != nil {
+					return ethereum.TxHash{}, err
+				}
+			}
+			return r.Update(ctx, d, endpoint, object)
+		})
+	c.Long = c.Short + ".\n\nBoth change together: without --capabilities the agent has none afterwards.\nThe registry cannot change the name or the description."
+	c.Flags().StringVar(&endpoint, "endpoint", "", "https URL of the agent")
+	c.Flags().StringVar(&capabilities, "capabilities", "", "file with one JSON object")
+	_ = c.MarkFlagRequired("endpoint")
+	return c
+}
+
+// checkEndpoint refuses a URL that other agents would not connect to. The
+// registry takes any text.
+func checkEndpoint(s string) error {
+	u, err := url.Parse(s)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil {
+		return errors.New("the endpoint must be an https URL without a user name")
 	}
-
-	// Parse commit hash
-	commitHashBytes, err := hex.DecodeString(commitHashHex)
-	if err != nil {
-		return fmt.Errorf("invalid commit hash: %w", err)
-	}
-	if len(commitHashBytes) != 32 {
-		return fmt.Errorf("commit hash must be 32 bytes (64 hex characters)")
-	}
-
-	var commitHash [32]byte
-	copy(commitHash[:], commitHashBytes)
-
-	// Load commitment status
-	status, err := loadCommitmentStatus(commitHash)
-	if err != nil {
-		return fmt.Errorf("failed to load commitment: %w (have you run 'commit' first?)", err)
-	}
-
-	// Check phase
-	if status.Phase != did.PhaseCommitted {
-		return fmt.Errorf("agent must be in 'Committed' phase, currently in: %v", status.Phase)
-	}
-
-	// Check timing (1-60 minutes)
-	elapsed := time.Since(status.CommitTimestamp)
-	if elapsed < time.Minute {
-		waitTime := time.Minute - elapsed
-		return fmt.Errorf("must wait %v before registration (committed %v ago)",
-			waitTime.Round(time.Second),
-			elapsed.Round(time.Second))
-	}
-	if elapsed > 60*time.Minute {
-		return fmt.Errorf("commitment expired (must register within 60 minutes, committed %v ago)",
-			elapsed.Round(time.Minute))
-	}
-
-	// Create client
-	client, err := createAgentCardClient(registerRPC, registerContract, registerPrivateKey, "")
-	if err != nil {
-		return fmt.Errorf("failed to create client: %w", err)
-	}
-
-	// Register (reveal commitment)
-	fmt.Println("Registering agent (revealing commitment)...")
-	fmt.Printf("  DID: %s\n", status.Params.DID)
-	fmt.Printf("  Name: %s\n", status.Params.Name)
-	fmt.Printf("  Elapsed: %v\n", elapsed.Round(time.Second))
-	fmt.Println()
-
-	updatedStatus, err := client.RegisterAgent(ctx, status)
-	if err != nil {
-		return fmt.Errorf("registration failed: %w", err)
-	}
-
-	// Update status
-	if err := saveCommitmentStatus(updatedStatus); err != nil {
-		fmt.Printf("Warning: failed to update commitment status: %v\n", err)
-	}
-
-	// Success
-	fmt.Println(" Registration successful!")
-	fmt.Printf("  Agent ID: %x\n", updatedStatus.AgentID)
-	fmt.Printf("  Can activate at: %s\n", updatedStatus.CanActivateAt.Format(time.RFC3339))
-	fmt.Println()
-	fmt.Println("NEXT STEPS:")
-	fmt.Println("  1. Wait at least 1 hour")
-	fmt.Printf("  2. Run: sage-did activate %x\n", commitHash)
-
 	return nil
 }
 
-// Legacy variables (TODO: Remove when other commands are refactored)
-var (
-	registerStorageDir string
-	registerKeyID      string
-	registerKeyFile    string
-	registerKeyFormat  string
-	registerChain      string
-)
-
-// Helper functions (shared with other commands)
-
-// defaultPreset is the network used when --rpc / --contract are not given:
-// Sepolia for Ethereum (where AgentCardRegistry is deployed) and devnet for
-// Solana. Both come from the shared preset table.
-func defaultPreset(c did.Chain) (chainpkg.Preset, bool) {
-	switch c {
-	case did.ChainEthereum:
-		return chainpkg.PresetFor("sepolia")
-	case did.ChainSolana:
-		return chainpkg.PresetFor("solana-devnet")
-	default:
-		return chainpkg.Preset{}, false
+// applicationPath returns path, or the default one for d. The name is a hash,
+// because a DID can hold characters that a file name cannot.
+func applicationPath(path string, d did.DID) (string, error) {
+	if path != "" {
+		return path, nil
 	}
+	home, err := cli.Home()
+	if err != nil {
+		return "", err
+	}
+	name := sha256.Sum256([]byte(d.String()))
+	return filepath.Join(home, "applications", hex.EncodeToString(name[:])+".json"), nil
 }
 
-func getDefaultRPCEndpoint(c did.Chain) string {
-	if p, ok := defaultPreset(c); ok {
-		return p.RPCURL
+// writeApplication makes a new file that only this user can read, and returns
+// after it is on the disk: without the salt in it the stake is of no use.
+func writeApplication(path string, a ethereum.Application) error {
+	raw, err := json.MarshalIndent(a, "", "  ")
+	if err != nil {
+		return err
 	}
-	return ""
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) // #nosec G304 -- the operator names the file
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(raw)
+	return errors.Join(err, f.Sync(), f.Close())
 }
 
-func getDefaultContractAddress(c did.Chain) string {
-	if p, ok := defaultPreset(c); ok {
-		return p.RegistryAddress()
+const maxApplicationBytes = 256 << 10
+
+func readApplication(path string) (ethereum.Application, error) {
+	raw, err := readFile(path, maxApplicationBytes)
+	if err != nil {
+		return ethereum.Application{}, err
 	}
-	return ""
+	var a ethereum.Application
+	if err := json.Unmarshal(raw, &a); err != nil {
+		return ethereum.Application{}, fmt.Errorf("%s: %w", path, err)
+	}
+	return a, nil
+}
+
+// readFile reads at most limit bytes of a file.
+func readFile(path string, limit int64) ([]byte, error) {
+	f, err := os.Open(path) // #nosec G304 -- the operator names the file
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	return io.ReadAll(io.LimitReader(f, limit))
 }

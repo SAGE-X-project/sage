@@ -34,6 +34,7 @@ import (
 	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/common/hexutil"
 	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/ethereum/go-ethereum/eth/ethconfig"
 	"github.com/ethereum/go-ethereum/ethclient/simulated"
@@ -102,6 +103,7 @@ type chain struct {
 	registry common.Address
 	bound    *agentcardregistry.AgentCardRegistry
 	node     *rpc.Client // the JSON-RPC interface of the chain
+	live     bool        // serve behaves like a network that runs now
 }
 
 func newChain(t *testing.T) *chain {
@@ -254,7 +256,10 @@ func (c *chain) register(r *ethereum.Registrar, d did.DID, keys ...crypto.Signer
 	c.settle(r, h, err)
 }
 
-// serve makes the chain reachable as a JSON-RPC node over HTTP.
+// serve makes the chain reachable as a JSON-RPC node over HTTP. If the chain is
+// live, a transaction is in a block at once, with another block after it, and
+// no block is dated later than now, so that a process with the real clock can
+// read a chain that wait moved into the future.
 func (c *chain) serve() string {
 	c.t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -282,11 +287,32 @@ func (c *chain) serve() string {
 			reply["error"] = failure
 		} else {
 			reply["result"] = result
+			if c.live && req.Method == "eth_sendRawTransaction" {
+				c.backend.Commit()
+				c.backend.Commit()
+			}
+			if c.live && req.Method == "eth_getBlockByNumber" {
+				reply["result"] = redate(result)
+			}
 		}
 		_ = json.NewEncoder(w).Encode(reply)
 	}))
 	c.t.Cleanup(server.Close)
 	return server.URL
+}
+
+func redate(block json.RawMessage) any {
+	var b map[string]any
+	if err := json.Unmarshal(block, &b); err != nil || b == nil {
+		return block
+	}
+	at, _ := b["timestamp"].(string)
+	seconds, err := hexutil.DecodeUint64(at)
+	if err != nil {
+		return block
+	}
+	b["timestamp"] = hexutil.EncodeUint64(min(seconds, uint64(time.Now().Unix())))
+	return b
 }
 
 // resolver returns a resolver that reads the chains, and the policy to

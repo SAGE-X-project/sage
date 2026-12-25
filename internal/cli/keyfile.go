@@ -1,71 +1,102 @@
-// Package cli holds helpers shared by the SAGE command-line tools. It is
-// internal: binaries depend on it, library packages must not.
+// SAGE - Secure Agent Guarantee Engine
+// Copyright (C) 2025 SAGE-X-project
+//
+// This file is part of SAGE.
+//
+// SAGE is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Lesser General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// SAGE is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU Lesser General Public License for more details.
+//
+// You should have received a copy of the GNU Lesser General Public License
+// along with SAGE. If not, see <https://www.gnu.org/licenses/>.
+
 package cli
 
 import (
+	"bytes"
+	"crypto/ecdh"
+	"crypto/ecdsa"
+	"crypto/ed25519"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"os"
 
-	"github.com/sage-x-project/sage/pkg/agent/crypto"
+	"github.com/sage-x-project/sage/adapters/keystore/file"
+	"github.com/sage-x-project/sage/core/secret"
+	legacy "github.com/sage-x-project/sage/pkg/agent/crypto"
 	"github.com/sage-x-project/sage/pkg/agent/crypto/formats"
-	"github.com/sage-x-project/sage/pkg/agent/crypto/storage"
 )
 
-// keyFileWrapper is the envelope written by `sage-crypto generate`:
-// {"private_key": <jwk>, "public_key": <jwk>, "key_id": "...", "key_type": "..."}.
-type keyFileWrapper struct {
-	PrivateKey json.RawMessage `json:"private_key"`
-	PublicKey  json.RawMessage `json:"public_key"`
-	KeyID      string          `json:"key_id"`
-	KeyType    string          `json:"key_type"`
+const privateKeyBytes = 32
+
+// ErrKeyFile is returned for a file that holds no private key of the expected
+// type. The error does not quote the file.
+var ErrKeyFile = errors.New("not a private key of this type")
+
+// DecodeKey returns the private key in data as the key store takes it. The
+// format is "hex", 64 digits; "jwk", also inside the {"private_key": ...} that
+// earlier versions of sage-crypto wrote; or "pem".
+func DecodeKey(data []byte, format string, want file.KeyType) (secret.Bytes, error) {
+	switch format {
+	case "hex":
+		return decodeHex(data)
+	case "jwk":
+		var old struct {
+			PrivateKey json.RawMessage `json:"private_key"`
+		}
+		if json.Unmarshal(data, &old) == nil && len(old.PrivateKey) > 0 {
+			data = old.PrivateKey
+		}
+		return decodeLegacy(formats.NewJWKImporter(), data, legacy.KeyFormatJWK, want)
+	case "pem":
+		return decodeLegacy(formats.NewPEMImporter(), data, legacy.KeyFormatPEM, want)
+	}
+	return secret.Bytes{}, fmt.Errorf("format %q: use hex, jwk or pem", format)
 }
 
-// LoadKeyPair loads a key pair either from a key file (JWK or PEM, including the
-// sage-crypto wrapper envelope) or from a file key storage entry. Exactly one
-// source must be given: keyFile+keyFormat, or storageDir+keyID.
-func LoadKeyPair(keyFile, keyFormat, storageDir, keyID string) (crypto.KeyPair, error) {
-	if storageDir != "" && keyID != "" {
-		store, err := storage.NewFileKeyStorage(storageDir)
-		if err != nil {
-			return nil, fmt.Errorf("failed to open key storage: %w", err)
-		}
-		kp, err := store.Load(keyID)
-		if err != nil {
-			return nil, fmt.Errorf("failed to load key %q from storage: %w", keyID, err)
-		}
-		return kp, nil
+func decodeHex(data []byte) (secret.Bytes, error) {
+	digits := bytes.TrimPrefix(bytes.TrimSpace(data), []byte("0x"))
+	raw := make([]byte, privateKeyBytes)
+	defer clear(raw)
+	if len(digits) != 2*privateKeyBytes {
+		return secret.Bytes{}, fmt.Errorf("%w: a key in hex has 64 digits", ErrKeyFile)
 	}
-	if keyFile == "" {
-		return nil, fmt.Errorf("no key source specified: use --key with --key-format, or --storage-dir with --key-id")
+	if _, err := hex.Decode(raw, digits); err != nil {
+		return secret.Bytes{}, fmt.Errorf("%w: a key in hex has 64 digits", ErrKeyFile)
 	}
+	return secret.From(raw), nil
+}
 
-	// #nosec G304 -- the path is supplied by the operator running the CLI
-	data, err := os.ReadFile(keyFile)
+func decodeLegacy(i legacy.KeyImporter, data []byte, format legacy.KeyFormat, want file.KeyType) (secret.Bytes, error) {
+	pair, err := i.Import(data, format)
 	if err != nil {
-		return nil, fmt.Errorf("failed to read key file: %w", err)
+		return secret.Bytes{}, fmt.Errorf("%w: %w", ErrKeyFile, err)
 	}
-
-	var importer crypto.KeyImporter
-	var format crypto.KeyFormat
-	switch keyFormat {
-	case "jwk", "":
-		importer = formats.NewJWKImporter()
-		format = crypto.KeyFormatJWK
-		var w keyFileWrapper
-		if err := json.Unmarshal(data, &w); err == nil && len(w.PrivateKey) > 0 {
-			data = w.PrivateKey
+	var got file.KeyType
+	var raw []byte
+	switch k := pair.PrivateKey().(type) {
+	case ed25519.PrivateKey:
+		got, raw = file.KeyTypeEd25519, k.Seed()
+	case *ecdsa.PrivateKey:
+		// The importers also read P-256 and RSA, which no agent key has.
+		if pair.Type() == legacy.KeyTypeSecp256k1 {
+			got, raw = file.KeyTypeSecp256k1, k.D.FillBytes(make([]byte, privateKeyBytes))
 		}
-	case "pem":
-		importer = formats.NewPEMImporter()
-		format = crypto.KeyFormatPEM
-	default:
-		return nil, fmt.Errorf("unsupported key format: %s (use jwk or pem)", keyFormat)
+	case *ecdh.PrivateKey:
+		if k.Curve() == ecdh.X25519() {
+			got, raw = file.KeyTypeX25519, k.Bytes()
+		}
 	}
-
-	kp, err := importer.Import(data, format)
-	if err != nil {
-		return nil, fmt.Errorf("failed to import %s key from %s: %w", keyFormat, keyFile, err)
+	defer clear(raw)
+	if len(raw) != privateKeyBytes || got != want {
+		return secret.Bytes{}, fmt.Errorf("%w: want %s", ErrKeyFile, want)
 	}
-	return kp, nil
+	return secret.From(raw), nil
 }

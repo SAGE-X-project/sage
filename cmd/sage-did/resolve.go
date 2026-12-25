@@ -19,124 +19,110 @@
 package main
 
 import (
-	"context"
+	"encoding/hex"
 	"encoding/json"
-	"fmt"
-	"os"
+	"errors"
+	"time"
 
-	"github.com/sage-x-project/sage/pkg/agent/did"
 	"github.com/spf13/cobra"
+
+	"github.com/sage-x-project/sage/adapters/registry/ethereum"
+	"github.com/sage-x-project/sage/core"
+	"github.com/sage-x-project/sage/core/did"
+	"github.com/sage-x-project/sage/internal/cli"
 )
 
-var resolveCmd = &cobra.Command{
-	Use:   "resolve [DID]",
-	Short: "Resolve an agent DID to retrieve metadata",
-	Long: `Resolve a Decentralized Identifier (DID) to retrieve the agent's metadata
-from the blockchain, including public key, endpoint, and capabilities.`,
-	Args: cobra.ExactArgs(1),
-	RunE: runResolve,
+// agentView is what resolve prints. The record is what the registry says; only
+// accepted and signingKey are the judgement of a verifier.
+type agentView struct {
+	DID          string          `json:"did"`
+	Accepted     bool            `json:"accepted"`
+	Refusal      string          `json:"refusal,omitempty"`
+	SigningKey   string          `json:"signingKey,omitempty"`
+	Active       bool            `json:"active"`
+	Owner        string          `json:"owner"`
+	Name         string          `json:"name"`
+	Description  string          `json:"description"`
+	Endpoint     string          `json:"endpoint"`
+	Capabilities json.RawMessage `json:"capabilities,omitempty"`
+	Keys         []keyView       `json:"keys"`
+	KEMKey       string          `json:"kemKey,omitempty"`
+	CreatedAt    time.Time       `json:"createdAt"`
+	UpdatedAt    time.Time       `json:"updatedAt"`
+	Source       string          `json:"source"`
+	Block        uint64          `json:"block"`
+	ObservedAt   time.Time       `json:"observedAt"`
 }
 
-var (
-	// Resolve flags
-	resolveRPCEndpoint  string
-	resolveContractAddr string
-	resolveOutput       string
-	resolveFormat       string
-)
-
-func init() {
-	rootCmd.AddCommand(resolveCmd)
-
-	// Optional flags
-	resolveCmd.Flags().StringVar(&resolveRPCEndpoint, "rpc", "", "Blockchain RPC endpoint")
-	resolveCmd.Flags().StringVar(&resolveContractAddr, "contract", "", "DID registry contract address")
-	resolveCmd.Flags().StringVarP(&resolveOutput, "output", "o", "", "Output file path")
-	resolveCmd.Flags().StringVar(&resolveFormat, "format", "json", "Output format (json, text)")
+type keyView struct {
+	Type string `json:"type"`
+	Key  string `json:"key"`
 }
 
-func runResolve(cmd *cobra.Command, args []string) error {
-	ctx := context.Background()
-	agentDID := did.AgentDID(args[0])
+var errNotAccepted = errors.New("a verifier does not accept this agent")
 
-	// Parse DID to get chain
-	chain, _, err := did.ParseDID(agentDID) //nolint:staticcheck // legacy registry CLI reads the chain from legacy DIDs
-	if err != nil {
-		return fmt.Errorf("invalid DID: %w", err)
-	}
+func (t *tool) resolve() *cobra.Command {
+	return &cobra.Command{
+		Use:   "resolve DID",
+		Short: "Show an agent as the registry has it and say whether a verifier accepts it",
+		Long: `Show an agent as the registry has it and say whether a verifier accepts it.
 
-	// Get config
-	config := &did.RegistryConfig{
-		RPCEndpoint:     resolveRPCEndpoint,
-		ContractAddress: resolveContractAddr,
+It reads finalized blocks, as a verifier does, so on Ethereum a change is
+visible after 13 to 20 minutes. The command fails if a verifier does not
+accept the agent.`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(c *cobra.Command, args []string) error {
+			d, err := cli.ParseDID(args[0])
+			if err != nil {
+				return err
+			}
+			cfg, err := t.config()
+			if err != nil {
+				return err
+			}
+			r, err := ethereum.NewResolver(cfg)
+			if err != nil {
+				return err
+			}
+			settings, err := core.NewSettings(core.WithSpecVersion(string(core.V0_9_0_Draft1_1)))
+			if err != nil {
+				return err
+			}
+			rec, seen, err := r.Resolve(c.Context(), d)
+			if err != nil {
+				return err
+			}
+			view := newView(rec, seen)
+			agent, refusal := did.Evaluate(c.Context(), d, rec, seen, did.Policy{Clock: cfg.Clock, Settings: settings})
+			if refusal == nil {
+				view.Accepted = true
+				view.SigningKey = hex.EncodeToString(agent.SigningKey().PublicKey().Bytes())
+			} else {
+				view.Refusal = refusal.Error()
+			}
+			out := json.NewEncoder(t.out)
+			out.SetIndent("", "  ")
+			if err := out.Encode(view); err != nil {
+				return err
+			}
+			if refusal != nil {
+				return errNotAccepted
+			}
+			return nil
+		},
 	}
-
-	if config.RPCEndpoint == "" {
-		config.RPCEndpoint = getDefaultRPCEndpoint(chain)
-	}
-	if config.ContractAddress == "" {
-		config.ContractAddress = getDefaultContractAddress(chain)
-	}
-
-	// Create DID manager
-	manager := did.NewManager()
-	if err := manager.Configure(chain, config); err != nil {
-		return fmt.Errorf("failed to configure DID manager: %w", err)
-	}
-
-	// Resolve agent
-	fmt.Printf("Resolving %s...\n", agentDID)
-	metadata, err := manager.ResolveAgent(ctx, agentDID)
-	if err != nil {
-		return fmt.Errorf("failed to resolve DID: %w", err)
-	}
-
-	// Format output
-	var output string
-	switch resolveFormat {
-	case "json":
-		data, err := json.MarshalIndent(metadata, "", "  ")
-		if err != nil {
-			return err
-		}
-		output = string(data)
-	case "text":
-		output = formatMetadataText(metadata)
-	default:
-		return fmt.Errorf("unsupported format: %s", resolveFormat)
-	}
-
-	// Write output
-	if resolveOutput != "" {
-		if err := os.WriteFile(resolveOutput, []byte(output), 0600); err != nil {
-			return fmt.Errorf("failed to write output: %w", err)
-		}
-		fmt.Printf(" Metadata saved to %s\n", resolveOutput)
-	} else {
-		fmt.Println("\n" + output)
-	}
-
-	return nil
 }
 
-func formatMetadataText(metadata *did.AgentMetadata) string {
-	output := fmt.Sprintf("DID: %s\n", metadata.DID)
-	output += fmt.Sprintf("Name: %s\n", metadata.Name)
-	if metadata.Description != "" {
-		output += fmt.Sprintf("Description: %s\n", metadata.Description)
+func newView(rec did.Record, seen did.Observation) agentView {
+	v := agentView{
+		DID: rec.DID.String(), Active: rec.IsActive, Owner: rec.Owner,
+		Name: rec.Name, Description: rec.Description, Endpoint: rec.Endpoint, Capabilities: rec.Capabilities,
+		KEMKey: hex.EncodeToString(rec.PublicKEMKey), CreatedAt: rec.CreatedAt.UTC(), UpdatedAt: rec.UpdatedAt.UTC(),
+		Source: seen.Source, Block: seen.Block, ObservedAt: seen.At.UTC(),
 	}
-	output += fmt.Sprintf("Endpoint: %s\n", metadata.Endpoint)
-	output += fmt.Sprintf("Owner: %s\n", metadata.Owner)
-	output += fmt.Sprintf("Active: %v\n", metadata.IsActive)
-	output += fmt.Sprintf("Created: %s\n", metadata.CreatedAt.Format("2006-01-02 15:04:05"))
-	output += fmt.Sprintf("Updated: %s\n", metadata.UpdatedAt.Format("2006-01-02 15:04:05"))
-
-	if len(metadata.Capabilities) > 0 {
-		output += "Capabilities:\n"
-		for key, value := range metadata.Capabilities {
-			output += fmt.Sprintf("  %s: %v\n", key, value)
-		}
+	names := map[did.KeyType]string{did.KeyTypeECDSA: "secp256k1", did.KeyTypeEd25519: "ed25519", did.KeyTypeX25519: "x25519"}
+	for _, k := range rec.Keys {
+		v.Keys = append(v.Keys, keyView{Type: names[k.Type], Key: hex.EncodeToString(k.KeyData)})
 	}
-
-	return output
+	return v
 }
