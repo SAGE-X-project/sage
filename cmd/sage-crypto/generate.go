@@ -20,6 +20,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -37,7 +38,13 @@ var (
 	outputFile   string
 	storageDir   string
 	keyID        string
+
+	stdoutPrivate bool
 )
+
+// errPrivateToStdout is returned instead of printing a private key, which
+// would then stay in terminal scrollback and CI logs.
+var errPrivateToStdout = errors.New("the output holds the private key: give --output or --format storage, or --stdout-private to print it")
 
 var generateCmd = &cobra.Command{
 	Use:   "generate",
@@ -51,9 +58,12 @@ Supported key types:
 Supported output formats:
   - jwk: JSON Web Key format
   - pem: PEM (Privacy Enhanced Mail) format
-  - storage: Store directly in key storage`,
-	Example: `  # Generate Ed25519 key and output as JWK
-  sage-crypto generate --type ed25519 --format jwk
+  - storage: Store directly in key storage
+
+The jwk and pem output holds the private key. It goes to the file given with
+--output; it is printed only with --stdout-private.`,
+	Example: `  # Generate Ed25519 key and save it as JWK
+  sage-crypto generate --type ed25519 --format jwk --output mykey.jwk
 
   # Generate Secp256k1 key and save to file
   sage-crypto generate --type secp256k1 --format pem --output mykey.pem
@@ -68,9 +78,11 @@ func init() {
 
 	generateCmd.Flags().StringVarP(&keyType, "type", "t", "ed25519", "Key type (ed25519, secp256k1)")
 	generateCmd.Flags().StringVarP(&outputFormat, "format", "f", "jwk", "Output format (jwk, pem, storage)")
-	generateCmd.Flags().StringVarP(&outputFile, "output", "o", "", "Output file (default: stdout)")
+	generateCmd.Flags().StringVarP(&outputFile, "output", "o", "", "Output file")
+	generateCmd.Flags().BoolVar(&stdoutPrivate, "stdout-private", false, "Print the output, private key included, to stdout")
 	generateCmd.Flags().StringVarP(&storageDir, "storage-dir", "s", "", "Storage directory (required for storage format)")
 	generateCmd.Flags().StringVarP(&keyID, "key-id", "k", "", "Key ID (required for storage format)")
+	generateCmd.MarkFlagsMutuallyExclusive("output", "stdout-private")
 }
 
 func runGenerate(cmd *cobra.Command, args []string) error {
@@ -191,7 +203,9 @@ func storeKey(keyPair crypto.KeyPair) error {
 
 func writeOutput(data []byte) error {
 	if outputFile == "" {
-		// Write to stdout
+		if !stdoutPrivate {
+			return errPrivateToStdout
+		}
 		fmt.Print(string(data))
 		return nil
 	}
