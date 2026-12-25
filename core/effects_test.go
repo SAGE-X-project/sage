@@ -23,7 +23,6 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
-	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -45,12 +44,9 @@ import (
 // background lists the functions that lead to something that runs later, with the
 // reason.
 var background = map[string]string{
-	"did.ResolveAgent":  "a timeout, which ends with the call",
-	"fetch.NewOperator": "the timeouts of the connections and requests, which the host starts later",
-	"fetch.NewRegistry": "the timeouts of the connections and requests, which the host starts later",
-	"session.NewPeer":   "a timer erases an abandoned session (D39)",
-	"session.NewLocal":  "a timer erases an abandoned session (D39)",
-	"suites.Session":    "makes test vectors with session.NewLocal",
+	"session.NewPeer":  "a timer erases an abandoned session (D39)",
+	"session.NewLocal": "a timer erases an abandoned session (D39)",
+	"suites.Session":   "makes test vectors with session.NewLocal",
 }
 
 // starts are the functions, by import path, that make something run later.
@@ -67,7 +63,6 @@ var processWide = map[string][]string{
 		"DebugContext", "InfoContext", "WarnContext", "ErrorContext", "With"},
 	"net/http": {"DefaultClient", "DefaultTransport", "DefaultServeMux", "Handle", "HandleFunc", "Get", "Post", "PostForm", "Head",
 		"ListenAndServe", "ListenAndServeTLS", "ProxyFromEnvironment", "Serve", "ServeTLS"},
-	"path/filepath": {"Abs"}, // reads the working directory
 }
 
 // allowed names all that may be used of a package that is mostly process-wide:
@@ -96,8 +91,9 @@ type pkg struct {
 	files      []*ast.File
 }
 
-// calls holds, for each function by "import path.name", whether it starts
-// something and to what it refers. Methods of one name count as one.
+// calls holds, for each function by "import path.name" and each method by
+// "import path.().name", whether it starts something and to what it refers. The
+// methods and fields of one name count as one.
 type calls struct {
 	runs map[string]bool
 	refs map[string][]string
@@ -127,11 +123,22 @@ func (c calls) add(p pkg) {
 				continue
 			}
 			key := p.path + "." + d.Name.Name
+			if d.Recv != nil {
+				key = p.path + ".()." + d.Name.Name
+			}
+			skip := bounded(d.Body)
 			ast.Inspect(d.Body, func(n ast.Node) bool {
+				if skip[n] {
+					return false
+				}
 				switch n := n.(type) {
 				case *ast.GoStmt:
 					c.runs[key] = true
+				case *ast.KeyValueExpr:
+					_, field := n.Key.(*ast.Ident)
+					skip[n.Key] = field
 				case *ast.SelectorExpr:
+					skip[n.Sel] = true
 					if x, ok := n.X.(*ast.Ident); ok && names[x.Name] != "" {
 						path := names[x.Name]
 						c.runs[key] = c.runs[key] || slices.Contains(starts[path], n.Sel.Name)
@@ -139,6 +146,7 @@ func (c calls) add(p pkg) {
 						return false
 					}
 					c.runs[key] = c.runs[key] || n.Sel.Name == "Go" // of a group
+					c.refs[key] = append(c.refs[key], p.path+".()."+n.Sel.Name)
 				case *ast.Ident: // also a function that is not called here but handed on
 					c.refs[key] = append(c.refs[key], p.path+"."+n.Name)
 				}
@@ -146,6 +154,31 @@ func (c calls) add(p pkg) {
 			})
 		}
 	}
+}
+
+// bounded returns the calls such as context.WithTimeout whose timer ends with
+// the function, because it defers the cancel function that they return.
+func bounded(b *ast.BlockStmt) map[ast.Node]bool {
+	deferred, calls := map[string]bool{}, map[ast.Node]bool{}
+	ast.Inspect(b, func(n ast.Node) bool {
+		if n, ok := n.(*ast.DeferStmt); ok {
+			if f, ok := n.Call.Fun.(*ast.Ident); ok {
+				deferred[f.Name] = true
+			}
+		}
+		return true
+	})
+	ast.Inspect(b, func(n ast.Node) bool {
+		if n, ok := n.(*ast.AssignStmt); ok && len(n.Lhs) == 2 && len(n.Rhs) == 1 {
+			cancel, ok := n.Lhs[1].(*ast.Ident)
+			call, isCall := n.Rhs[0].(*ast.CallExpr)
+			if ok && isCall && deferred[cancel.Name] {
+				calls[call.Fun] = true
+			}
+		}
+		return true
+	})
+	return calls
 }
 
 // reaches reports whether the function key leads to something that runs later.
@@ -304,15 +337,12 @@ func TestNoSideEffects(t *testing.T) {
 	for _, p := range all {
 		c.add(*p)
 	}
-	for name := range background {
-		pkgName, function, _ := strings.Cut(name, ".")
-		if !slices.ContainsFunc(slices.Collect(maps.Values(all)), func(p *pkg) bool {
-			return p.name == pkgName && c.reaches(p.path+"."+function, map[string]bool{})
-		}) {
-			t.Errorf("%s starts nothing any more", name)
-		}
-	}
 	for dir, p := range all {
+		for name := range background {
+			if function, ok := strings.CutPrefix(name, p.name+"."); ok && !c.reaches(dir+"."+function, map[string]bool{}) {
+				t.Errorf("%s starts nothing any more", name)
+			}
+		}
 		for _, fault := range effects(*p, slices.Contains(strings.Split(dir, "/"), "internal"), c) {
 			t.Errorf("%s: %s", dir, fault)
 		}
@@ -348,10 +378,11 @@ func NewGeneric() { generic[int]() }
 func NewParen() { (helper)() }
 func NewOther() { b.Start() }
 func NewGroup() { var g sync.WaitGroup; g.Go(nil) }
-func NewTimeout() { context.WithTimeout(nil, 1) }
+func NewTimeout() { _, cancel := context.WithTimeout(nil, 1); cancel() }
 func NewCleanup() { runtime.SetFinalizer(nil, nil) }
 func Open() { helper() }
-func NewQuiet() { slog.New(nil); fmt.Fprintln(nil); fmt.Sprint(1); b.Quiet(); o.Open("") }
+func NewBounded(start int) { ctx, cancel := context.WithTimeout(nil, 1); defer cancel(); _ = start }
+func NewQuiet() { _ = T{helper: 1}; slog.New(nil); fmt.Fprintln(nil); fmt.Sprint(1); b.Quiet(); o.Open("") }
 func later() { go NewQuiet() }
 func Print() { fmt.Println(); println(); o.Stdout.Write(nil); slog.Info(""); http.DefaultClient.Do(nil) }
 func System() { o.UserHomeDir(); o.NewFile(1, ""); syscall.Write(1, nil); runtime.GOMAXPROCS(1); http.ProxyFromEnvironment(nil) }
