@@ -43,11 +43,20 @@ type writer struct {
 	yes     bool
 }
 
-func (w *writer) addFlags(c *cobra.Command) {
+const defaultMaxFee = "0.02"
+
+func (w *writer) addAccountFlag(c *cobra.Command) {
 	c.Flags().StringVar(&w.account, "account", "", "name of the account key in the store")
-	c.Flags().StringVar(&w.maxFee, "max-fee", "0.02", "the most that the transaction may cost, in ether")
+}
+
+func (w *writer) addFlags(c *cobra.Command) {
+	w.addAccountFlag(c)
+	c.Flags().StringVar(&w.maxFee, "max-fee", defaultMaxFee, "the most that the transaction may cost, in ether")
 	c.Flags().DurationVar(&w.wait, "wait", 5*time.Minute, "how long to wait for the transaction")
-	c.Flags().BoolVar(&w.yes, "yes", false, "do not ask before a payment")
+}
+
+func (w *writer) addYesFlag(c *cobra.Command) {
+	c.Flags().BoolVar(&w.yes, "yes", false, "do not ask for a confirmation")
 }
 
 // open returns a Registrar with the account key of the DID.
@@ -93,7 +102,7 @@ func (w *writer) follow(ctx context.Context, r *ethereum.Registrar, h ethereum.T
 	}
 	_, _ = fmt.Fprintf(w.errOut, "transaction %s\n", h)
 	if sendErr != nil {
-		_, _ = fmt.Fprintf(w.errOut, "no node confirmed that it took the transaction (%v); waiting for it all the same\n", sendErr)
+		_, _ = fmt.Fprintf(w.errOut, "warning: %v; waiting for the transaction all the same\n", sendErr)
 	}
 	ctx, cancel := context.WithTimeout(ctx, w.wait)
 	defer cancel()

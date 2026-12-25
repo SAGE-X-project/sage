@@ -26,10 +26,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/sage-x-project/sage/adapters/registry/ethereum"
-	"github.com/sage-x-project/sage/core"
 	"github.com/sage-x-project/sage/core/did"
-	"github.com/sage-x-project/sage/internal/cli"
 )
 
 // agentView is what resolve prints. The record is what the registry says; only
@@ -72,37 +69,23 @@ visible after 13 to 20 minutes. The command fails if a verifier does not
 accept the agent.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
-			d, err := cli.ParseDID(args[0])
+			d, v, err := t.verifier(args[0])
 			if err != nil {
 				return err
 			}
-			cfg, err := t.config()
-			if err != nil {
-				return err
-			}
-			r, err := ethereum.NewResolver(cfg)
-			if err != nil {
-				return err
-			}
-			settings, err := core.NewSettings(core.WithSpecVersion(string(core.V0_9_0_Draft1_1)))
-			if err != nil {
-				return err
-			}
-			rec, seen, err := r.Resolve(c.Context(), d)
+			rec, seen, err := v.Resolve(c.Context(), d)
 			if err != nil {
 				return err
 			}
 			view := newView(rec, seen)
-			agent, refusal := did.Evaluate(c.Context(), d, rec, seen, did.Policy{Clock: cfg.Clock, Settings: settings})
+			agent, refusal := did.Evaluate(c.Context(), d, rec, seen, v.policy)
 			if refusal == nil {
 				view.Accepted = true
 				view.SigningKey = hex.EncodeToString(agent.SigningKey().PublicKey().Bytes())
 			} else {
-				view.Refusal = refusal.Error()
+				view.Refusal = reason(refusal)
 			}
-			out := json.NewEncoder(t.out)
-			out.SetIndent("", "  ")
-			if err := out.Encode(view); err != nil {
+			if err := t.print(view); err != nil {
 				return err
 			}
 			if refusal != nil {

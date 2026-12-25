@@ -90,6 +90,7 @@ To register an agent:
 	root.SetErr(errOut)
 	t.keys.AddFlags(root.PersistentFlags())
 	root.PersistentFlags().StringVar(&t.network, "network", "", "JSON file that names the network (default ~/.sage/network.json)")
-	root.AddCommand(t.resolve(), t.commit(), t.register(), t.activate(), t.deactivate(), t.update(), t.key())
+	root.AddCommand(t.resolve(), t.commit(), t.status(), t.register(), t.activate(), t.withdraw(),
+		t.update(), t.key(), t.card(), t.deactivate(), t.close())
 	return root
 }

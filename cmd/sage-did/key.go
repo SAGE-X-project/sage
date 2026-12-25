@@ -49,7 +49,7 @@ delete that from the store five minutes after "resolve" no longer shows it.`,
 
 func (t *tool) keyAdd() *cobra.Command {
 	var name string
-	c := t.change("add DID", "List another signing key", "key added",
+	c, _ := t.change("add DID", "List another signing key", "key added",
 		func(ctx context.Context, r *ethereum.Registrar, d did.DID) (ethereum.TxHash, error) {
 			s, err := t.keys.Signer(file.ID{DID: d, Role: file.RoleSigning, Name: name})
 			if err != nil {
@@ -63,7 +63,7 @@ func (t *tool) keyAdd() *cobra.Command {
 
 func (t *tool) keySetKEM() *cobra.Command {
 	var name string
-	c := t.change("set-kem DID", "Replace the key that others encrypt to", "kem key replaced",
+	c, _ := t.change("set-kem DID", "Replace the key that others encrypt to", "kem key replaced",
 		func(ctx context.Context, r *ethereum.Registrar, d did.DID) (ethereum.TxHash, error) {
 			k, err := t.keys.KEMPublicKey(file.ID{DID: d, Role: file.RoleKEM, Name: name})
 			if err != nil {
@@ -77,7 +77,7 @@ func (t *tool) keySetKEM() *cobra.Command {
 
 func (t *tool) keyRevoke() *cobra.Command {
 	var public string
-	c := t.change("revoke DID", "Remove a key from the list; this cannot be undone", "key revoked",
+	c, _ := t.change("revoke DID", "Remove a key from the list; this cannot be undone", "key revoked",
 		func(ctx context.Context, r *ethereum.Registrar, d did.DID) (ethereum.TxHash, error) {
 			raw, err := hex.DecodeString(strings.TrimPrefix(public, "0x"))
 			if err != nil {
@@ -85,14 +85,14 @@ func (t *tool) keyRevoke() *cobra.Command {
 			}
 			return r.RevokeKey(ctx, d, raw)
 		})
-	c.Long = c.Short + ".\n\nIt takes the public key and not a name, so that it works for a key that is\nlost. \"resolve\" and \"sage-crypto show\" print it."
+	c.Long = c.Short + ".\n\nIt takes the public key and not a name, so that it works for a key that is\nlost. \"resolve\" and \"sage-crypto show\" print it. Verifiers accept nothing\nfrom an agent without a signing key, even if a kem key is left."
 	c.Flags().StringVar(&public, "public-key", "", "public key in hex")
 	_ = c.MarkFlagRequired("public-key")
 	return c
 }
 
 // change returns a command that sends one transaction for one agent.
-func (t *tool) change(use, short, done string, send func(context.Context, *ethereum.Registrar, did.DID) (ethereum.TxHash, error)) *cobra.Command {
+func (t *tool) change(use, short, done string, send func(context.Context, *ethereum.Registrar, did.DID) (ethereum.TxHash, error)) (*cobra.Command, *writer) {
 	w := &writer{tool: t}
 	c := &cobra.Command{Use: use, Short: short, Args: cobra.ExactArgs(1)}
 	w.addFlags(c)
@@ -108,5 +108,5 @@ func (t *tool) change(use, short, done string, send func(context.Context, *ether
 		_, err = fmt.Fprintln(t.out, done)
 		return err
 	}
-	return c
+	return c, w
 }

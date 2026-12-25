@@ -59,6 +59,7 @@ command writes the application to a file, by default below
 		Args: cobra.ExactArgs(1),
 	}
 	w.addFlags(c)
+	w.addYesFlag(c)
 	c.Flags().StringVar(&name, "name", "", "name of the agent")
 	c.Flags().StringVar(&description, "description", "", "description of the agent")
 	c.Flags().StringVar(&endpoint, "endpoint", "", "https URL of the agent")
@@ -75,14 +76,11 @@ command writes the application to a file, by default below
 		if err != nil {
 			return err
 		}
-		path, err := applicationPath(application, d)
-		if err != nil {
+		if err := checkEndpoint(endpoint); err != nil {
 			return err
 		}
-		if _, err := os.Lstat(path); !errors.Is(err, fs.ErrNotExist) {
-			return fmt.Errorf("%s exists: this DID has an application. Continue with \"register\", or remove the file to give it up", path)
-		}
-		if err := checkEndpoint(endpoint); err != nil {
+		path, err := makeRoom(ctx, r, application, d)
+		if err != nil {
 			return err
 		}
 		reg := ethereum.Registration{DID: d, Name: name, Description: description, Endpoint: endpoint}
@@ -111,7 +109,7 @@ command writes the application to a file, by default below
 		if err != nil {
 			return err
 		}
-		if err := w.confirm(fmt.Sprintf("Pay a stake of %s ether from %s and at most %s ether for the transaction?", formatEther(stake), r.Account(), w.maxFee)); err != nil {
+		if err := w.confirm(fmt.Sprintf("Pay a stake of %s ether, less what an earlier commitment left, and at most %s ether for the transaction from %s?", formatEther(stake), w.maxFee, r.Account())); err != nil {
 			return err
 		}
 		if err := writeApplication(path, a); err != nil {
@@ -149,19 +147,20 @@ func (t *tool) register() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		path, err := applicationPath(application, d)
+		a, path, err := loadApplication(application, d)
 		if err != nil {
 			return err
-		}
-		a, err := readApplication(path)
-		if err != nil {
-			return err
-		}
-		if a.DID != d.String() {
-			return fmt.Errorf("%s is an application for %s", path, a.DID)
 		}
 		h, err := r.Register(c.Context(), a)
-		if err := w.follow(c.Context(), r, h, err); err != nil {
+		if errors.Is(err, ethereum.ErrStep) {
+			// Registered already if an earlier run ended before it saw that.
+			if p, unknown := r.Progress(c.Context(), a); unknown != nil || p.Stage != ethereum.Registered {
+				return fmt.Errorf("%w; \"sage-did status %s\" says what to do next", err, d)
+			}
+		} else if err := w.follow(c.Context(), r, h, err); err != nil {
+			if h != (ethereum.TxHash{}) && errors.Is(err, ethereum.ErrRefused) {
+				return fmt.Errorf("%w\nEverybody can read the application now and may use it first. Take the stake back with \"sage-did withdraw\", then start again with a new DID and new keys", err)
+			}
 			return err
 		}
 		_, err = fmt.Fprintf(t.out, "registered\nNext, after the activation delay: sage-did activate %s\n", d)
@@ -171,22 +170,24 @@ func (t *tool) register() *cobra.Command {
 }
 
 func (t *tool) activate() *cobra.Command {
-	return t.change("activate DID", "Finish a registration, or bring back a deactivated agent", "activated",
+	c, _ := t.change("activate DID", "Finish a registration, or bring back a deactivated agent", "activated",
 		func(ctx context.Context, r *ethereum.Registrar, d did.DID) (ethereum.TxHash, error) {
 			return r.Activate(ctx, d)
 		})
+	return c
 }
 
 func (t *tool) deactivate() *cobra.Command {
-	return t.change("deactivate DID", "Take an agent out of use; verifiers then trust none of its keys", "deactivated",
+	c, _ := t.change("deactivate DID", "Take an agent out of use; verifiers then trust none of its keys", "deactivated",
 		func(ctx context.Context, r *ethereum.Registrar, d did.DID) (ethereum.TxHash, error) {
 			return r.Deactivate(ctx, d)
 		})
+	return c
 }
 
 func (t *tool) update() *cobra.Command {
 	var endpoint, capabilities string
-	c := t.change("update DID", "Replace the endpoint and the capabilities of an agent", "updated",
+	c, _ := t.change("update DID", "Replace the endpoint and the capabilities of an agent", "updated",
 		func(ctx context.Context, r *ethereum.Registrar, d did.DID) (ethereum.TxHash, error) {
 			if err := checkEndpoint(endpoint); err != nil {
 				return ethereum.TxHash{}, err
@@ -229,6 +230,40 @@ func applicationPath(path string, d did.DID) (string, error) {
 	}
 	name := sha256.Sum256([]byte(d.String()))
 	return filepath.Join(home, "applications", hex.EncodeToString(name[:])+".json"), nil
+}
+
+// loadApplication reads the application for d.
+func loadApplication(path string, d did.DID) (ethereum.Application, string, error) {
+	path, err := applicationPath(path, d)
+	if err != nil {
+		return ethereum.Application{}, "", err
+	}
+	a, err := readApplication(path)
+	if err == nil && a.DID != d.String() {
+		err = fmt.Errorf("%s is an application for %s", path, a.DID)
+	}
+	return a, path, err
+}
+
+// makeRoom returns the path for a new application. It removes one that the
+// registry does not take any more, and no other: with it the stake would be
+// lost to a second registration, or the first one could not go on.
+func makeRoom(ctx context.Context, r *ethereum.Registrar, application string, d did.DID) (string, error) {
+	a, path, err := loadApplication(application, d)
+	if errors.Is(err, fs.ErrNotExist) {
+		return path, nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("the DID has an application that cannot be read: %w", err)
+	}
+	p, err := r.Progress(ctx, a)
+	if err != nil {
+		return "", fmt.Errorf("%s exists, and it is not known how far that registration got: %w", path, err)
+	}
+	if p.Stage != ethereum.Expired {
+		return "", fmt.Errorf("%s exists: \"sage-did status %s\" says how to go on with that registration", path, d)
+	}
+	return path, os.Remove(path)
 }
 
 // writeApplication makes a new file that only this user can read, and returns

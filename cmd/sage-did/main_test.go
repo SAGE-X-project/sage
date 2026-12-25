@@ -178,7 +178,7 @@ func TestApplicationFile(t *testing.T) {
 	if err := c.run("register", testDID); err == nil || !strings.Contains(err.Error(), a.DID) {
 		t.Errorf("an application of another DID: %v", err)
 	}
-	if err := c.run("commit", testDID, "--name", "a", "--endpoint", "https://a.example", "--yes"); err == nil || !strings.Contains(err.Error(), "exists") {
+	if err := c.run("commit", testDID, "--name", "a", "--endpoint", "https://a.example", "--yes"); err == nil || !strings.Contains(err.Error(), a.DID) {
 		t.Errorf("a second application: %v", err)
 	}
 	if _, err := os.Stat(path); err != nil {
