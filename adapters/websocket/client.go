@@ -191,6 +191,10 @@ type Conn struct {
 // Send signs m, sends it and returns the verified response of m.Recipient. The
 // host sets m.ID; nothing is sent twice.
 //
+// No error means that the recipient signed the response, not that it did what
+// the message asked: look at VerifiedResponse.Outcome, which can also be Failure
+// and InternalError.
+//
 // An error means that there is no response, not that the message was not
 // handled. It wraps core.ErrAuthentication when an answer came and failed a
 // check. That a peer refused the message looks the same, because a refusal is

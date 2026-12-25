@@ -320,11 +320,13 @@ func TestTLS(t *testing.T) {
 		t.Errorf("%v", err)
 	}
 	pool := x509.NewCertPool()
-	w = newWorld(t, setup{tls: true, client: func(_ *Config, o *ClientOptions) { pool = o.RootCAs }})
-	pool.AddCert(&x509.Certificate{Raw: []byte("changed after NewClient")})
-	if _, err := w.client.Dial(ctx, w.url); err != nil {
-		t.Error(err)
+	w = newWorld(t, setup{tls: true, client: func(_ *Config, o *ClientOptions) { o.RootCAs = pool }})
+	pool.AddCert(w.cert) // too late
+	if _, err := w.client.Dial(ctx, w.url); !errors.Is(err, ErrConnection) || !isCertificateError(err) {
+		t.Errorf("%v", err)
 	}
+	w = newWorld(t, setup{tls: true})
+	w.dial(t)
 	if _, err := w.client.Dial(ctx, strings.Replace(w.url, "127.0.0.1", "localhost", 1)); !errors.Is(err, ErrConnection) || !isCertificateError(err) {
 		t.Errorf("a certificate for another host: %v", err)
 	}
@@ -347,8 +349,10 @@ func TestSendContext(t *testing.T) {
 	c := w.dial(t)
 	dead, cancel := context.WithCancel(ctx)
 	cancel()
-	if _, err := c.Send(dead, message(t, "a")); !errors.Is(err, context.Canceled) {
-		t.Errorf("%v", err)
+	for range 32 { // the choice between a free turn and a dead context is random
+		if _, err := c.Send(dead, message(t, "a")); !errors.Is(err, context.Canceled) || errors.Is(err, ErrConnection) {
+			t.Fatalf("%v", err)
+		}
 	}
 	if _, err := c.Send(ctx, wire.Message{}); !errors.Is(err, wire.ErrMessage) {
 		t.Errorf("%v", err)
@@ -370,10 +374,12 @@ func TestSendContext(t *testing.T) {
 	during, cancelDuring := context.WithCancel(ctx)
 	go func() { _, err := c.Send(during, message(t, "d")); result <- err }()
 	<-entered
+	start := time.Now()
 	cancelDuring()
 	if err := <-result; !errors.Is(err, context.Canceled) || !errors.Is(err, ErrConnection) {
 		t.Errorf("under way: %v", err)
 	}
+	soon(t, start)
 	if _, err := c.Send(ctx, message(t, "e")); !errors.Is(err, ErrClosed) {
 		t.Errorf("afterwards: %v", err)
 	}

@@ -225,6 +225,11 @@ func TestRefusedMessages(t *testing.T) {
 		"1 MiB of nothing": {func(t *testing.T, c *websocket.Conn) { send(t, c, text, bytes.Repeat([]byte(" "), 1<<20)) }, obs.ReasonMalformed},
 		"1 MiB + 1":        {func(t *testing.T, c *websocket.Conn) { send(t, c, text, bytes.Repeat([]byte(" "), 1<<20+1)) }, obs.ReasonTooLarge},
 		"4 MiB":            {func(t *testing.T, c *websocket.Conn) { send(t, c, text, bytes.Repeat([]byte(" "), 4<<20)) }, obs.ReasonTooLarge},
+		"a frame of 1 TiB": {func(t *testing.T, c *websocket.Conn) { // refused after 1 MiB of it
+			if _, err := c.NetConn().Write(append([]byte{0x81, 0x80 | 127, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0}, make([]byte, 1<<20+1)...)); err != nil {
+				t.Fatal(err)
+			}
+		}, obs.ReasonTooLarge},
 		"a tampered payload": {func(t *testing.T, c *websocket.Conn) {
 			send(t, c, text, bytes.Replace(good.Bytes(), []byte(`"payload":"aGVsbG8="`), []byte(`"payload":"aGVsbG9v"`), 1))
 		}, obs.ReasonSignature},
@@ -317,8 +322,9 @@ func TestHandlerFailures(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newWorld(t, c.s)
-			conn := w.dial(t)
+			conn, start := w.dial(t), time.Now()
 			r, err := conn.Send(ctx, message(t, "m"))
+			soon(t, start)
 			if c.outcome != 0 {
 				if err != nil || r.Outcome() != c.outcome || strings.Contains(string(r.Data()), text) {
 					t.Errorf("%v %q %v", r.Outcome(), r.Data(), err)
@@ -374,12 +380,23 @@ func TestPrecheck(t *testing.T) {
 			return errors.New("no cookie: secret text")
 		}
 	}})
+	all := []obs.Event{}
 	for cookie, want := range map[string]obs.Reason{"x": obs.ReasonCookie, "rejection": obs.ReasonIdentifier} {
 		m := message(t, "m")
 		m.Metadata["cookie"] = cookie
 		c := w.peer(t)
 		send(t, c, websocket.TextMessage, w.envelope(t, m).Bytes())
-		w.refused(t, c, want)
+		if _, body, err := c.ReadMessage(); err != nil || string(body) != wire.FailureBody {
+			t.Errorf("%q %v", body, err)
+		}
+		ev := w.got.take()
+		if len(ev) != 1 || ev[0].Reason != want || !strings.Contains(fmt.Sprint(ev[0].Subject), aliceDID) || fmt.Sprint(ev[0].MessageID) == "" {
+			t.Errorf("events %+v, want one with %v", ev, want)
+		}
+		all = append(all, ev...)
+	}
+	if strings.Contains(fmt.Sprintf("%+v", all), "secret") {
+		t.Errorf("events %+v", all)
 	}
 	if n := w.reg.count(); n != 0 {
 		t.Errorf("%d resolutions", n)
@@ -396,10 +413,11 @@ func TestPrecheck(t *testing.T) {
 // TestServerClose: Close ends the connections and the context of a running
 // handler, and a closed or zero Server opens none.
 func TestServerClose(t *testing.T) {
-	running := make(chan struct{})
+	running, returned := make(chan struct{}), make(chan struct{})
 	w := newWorld(t, setup{handler: func(ctx context.Context, _ wire.VerifiedMessage) (wire.Response, error) {
 		close(running)
 		<-ctx.Done()
+		close(returned)
 		return wire.Response{Outcome: wire.Success}, nil
 	}})
 	idle, busy := w.peer(t), w.dial(t)
@@ -409,12 +427,19 @@ func TestServerClose(t *testing.T) {
 		done <- err
 	}()
 	<-running
+	start := time.Now()
 	w.server.Close()
 	if err := <-done; !errors.Is(err, ErrConnection) {
 		t.Errorf("busy: %v", err)
 	}
-	if _, _, err := idle.ReadMessage(); err == nil || errors.Is(err, os.ErrDeadlineExceeded) {
-		t.Errorf("idle: %v", err)
+	if _, _, err := idle.ReadMessage(); err == nil {
+		t.Error("idle: a message")
+	}
+	soon(t, start)
+	select {
+	case <-returned:
+	case <-time.After(5 * time.Second):
+		t.Error("the handler still runs")
 	}
 	if _, err := w.client.Dial(ctx, w.url); !errors.Is(err, ErrConnection) {
 		t.Errorf("a new connection: %v", err)
@@ -536,9 +561,28 @@ func TestWriteTimeout(t *testing.T) {
 			break
 		}
 	}
+	ended(t, served)
+}
+
+func ended(t testing.TB, served <-chan struct{}) {
+	t.Helper()
 	select {
 	case <-served:
-	case <-time.After(10 * time.Second):
+	case <-time.After(3 * time.Second):
 		t.Error("the server still waits")
 	}
+}
+
+// TestLinger: after a refusal the server does not wait long for a peer that
+// does not end the connection.
+func TestLinger(t *testing.T) {
+	w := newWorld(t, setup{})
+	served := make(chan struct{})
+	w.answerWith(func(rw http.ResponseWriter, r *http.Request) {
+		w.server.ServeHTTP(rw, r)
+		close(served)
+	})
+	send(t, w.peer(t), websocket.TextMessage, []byte("{"))
+	ended(t, served)
+	one(t, w.got, obs.OutcomeRejected, obs.ReasonMalformed)
 }

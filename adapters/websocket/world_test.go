@@ -191,6 +191,7 @@ type world struct {
 	alice     Config
 	carol     Config
 	handled   atomic.Int32
+	cert      *x509.Certificate // with TLS, that of bob
 	// other, if set, answers instead of bob. It is atomic because a server
 	// can still run for a connection that the test has given up.
 	other atomic.Pointer[http.HandlerFunc]
@@ -259,7 +260,8 @@ func newWorld(t testing.TB, s setup) *world {
 		srv.StartTLS()
 		w.url = "wss://" + w.addr + "/ws"
 		co.RootCAs = x509.NewCertPool()
-		co.RootCAs.AddCert(srv.Certificate())
+		w.cert = srv.Certificate()
+		co.RootCAs.AddCert(w.cert)
 	} else {
 		srv.Start()
 	}
@@ -297,6 +299,15 @@ func (w *world) quiet(t testing.TB) {
 	t.Helper()
 	if a, b := w.sent.take(), w.got.take(); len(a)+len(b) != 0 {
 		t.Errorf("events %+v %+v", a, b)
+	}
+}
+
+// soon fails a test that waited for one of the timeouts of short instead of the
+// end of the connection.
+func soon(t testing.TB, start time.Time) {
+	t.Helper()
+	if d := time.Since(start); d > 3*time.Second {
+		t.Errorf("it took %v", d)
 	}
 }
 

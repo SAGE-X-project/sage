@@ -38,13 +38,17 @@ const linger = time.Second
 
 // ServerOptions say what a Server does with a message.
 type ServerOptions struct {
-	// Handler is the application. Its context ends with Server.Close, but not
-	// when the peer goes away, which nobody notices before the answer is sent.
+	// Handler is the application. Like Precheck, it is called by several
+	// goroutines at the same time, one for each connection. Its context ends
+	// with Server.Close, but not when the peer goes away, which nobody notices
+	// before the answer is sent.
 	Handler wire.Handler
 	// Precheck, if set, runs before anything that costs a resolution or a
 	// signature check, and refuses a message by returning an error. It is for
 	// the cookie of 04 §7. Everything it sees is unverified, so it must not
-	// act on it. A *core.Rejection is reported as it is.
+	// act on it. The tracer gets a *core.Rejection as it is, and ReasonCookie
+	// for any other error. An agent that answers HPKE inits must set it, to
+	// hpke.Responder.Precheck.
 	Precheck func(ctx context.Context, p wire.Parsed) error
 	Timeouts Timeouts
 }
