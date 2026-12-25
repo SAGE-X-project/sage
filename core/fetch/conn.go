@@ -22,6 +22,7 @@ import (
 	"context"
 	"crypto/tls"
 	"net"
+	"net/http/httptrace"
 	"sync"
 )
 
@@ -76,10 +77,18 @@ func (c *Client) dialTLS(ctx context.Context, network, addr string) (net.Conn, e
 	ctx, cancel := context.WithTimeout(ctx, c.options.ConnectTimeout)
 	defer cancel()
 	secure := tls.Client(conn, &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: c.options.RootCAs, ServerName: host})
-	if err := secure.HandshakeContext(ctx); err != nil {
+	trace := httptrace.ContextClientTrace(ctx) // net/http reports only a handshake of its own
+	if trace != nil && trace.TLSHandshakeStart != nil {
+		trace.TLSHandshakeStart()
+	}
+	err = secure.HandshakeContext(ctx)
+	state := secure.ConnectionState()
+	if trace != nil && trace.TLSHandshakeDone != nil {
+		trace.TLSHandshakeDone(state, err)
+	}
+	if err != nil {
 		_ = conn.Close()
 		return nil, err
 	}
-	state := secure.ConnectionState()
 	return hold(secure, &state), nil
 }

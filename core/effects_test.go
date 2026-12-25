@@ -203,24 +203,37 @@ func effects(p pkg, inner bool, c calls) (faults []string) {
 				add("imports " + path + " as " + name)
 			}
 		}
+		careful := map[ast.Node]bool{}
 		ast.Inspect(f, func(n ast.Node) bool {
 			switch n := n.(type) {
+			case *ast.StarExpr:
+				careful[n.X] = true // a pointer to one that somebody else has made
+			case *ast.CompositeLit:
+				if t, ok := n.Type.(*ast.SelectorExpr); ok && t.Sel.Name == "Client" {
+					careful[t] = slices.ContainsFunc(n.Elts, func(e ast.Expr) bool {
+						kv, ok := e.(*ast.KeyValueExpr)
+						if !ok {
+							return false
+						}
+						k, ok := kv.Key.(*ast.Ident)
+						return ok && k.Name == "Transport"
+					})
+				}
 			case *ast.SelectorExpr:
 				if x, ok := n.X.(*ast.Ident); ok {
 					path := names[x.Name]
 					if list, ok := allowed[path]; slices.Contains(processWide[path], n.Sel.Name) || ok && !slices.Contains(list, n.Sel.Name) {
 						add("uses " + x.Name + "." + n.Sel.Name)
 					}
+					// These print to the default logger, or use http.DefaultTransport,
+					// unless they are set up with care, as in package fetch.
+					if path == "net/http" && !careful[n] && p.path != modulePath+"/fetch" && slices.Contains([]string{"Client", "Server", "Transport"}, n.Sel.Name) {
+						add("uses " + x.Name + "." + n.Sel.Name)
+					}
 				}
 			case *ast.CallExpr:
 				if x, ok := n.Fun.(*ast.Ident); ok && (x.Name == "print" || x.Name == "println") {
 					add("uses " + x.Name)
-				}
-			case *ast.CompositeLit:
-				if s, ok := n.Type.(*ast.SelectorExpr); ok && s.Sel.Name == "Client" && !sets(n, "Transport") {
-					if x, ok := s.X.(*ast.Ident); ok && names[x.Name] == "net/http" {
-						add("makes an http.Client that uses http.DefaultTransport")
-					}
 				}
 			}
 			return true
@@ -244,18 +257,6 @@ func effects(p pkg, inner bool, c calls) (faults []string) {
 	}
 	slices.Sort(faults)
 	return faults
-}
-
-// sets reports whether l gives the field a value.
-func sets(l *ast.CompositeLit, field string) bool {
-	return slices.ContainsFunc(l.Elts, func(e ast.Expr) bool {
-		kv, ok := e.(*ast.KeyValueExpr)
-		if !ok {
-			return true // every field has a value
-		}
-		k, ok := kv.Key.(*ast.Ident)
-		return ok && k.Name == field
-	})
 }
 
 // variables finds the variables that another package could change, and those
@@ -386,7 +387,8 @@ func NewQuiet() { _ = T{helper: 1}; slog.New(nil); fmt.Fprintln(nil); fmt.Sprint
 func later() { go NewQuiet() }
 func Print() { fmt.Println(); println(); o.Stdout.Write(nil); slog.Info(""); http.DefaultClient.Do(nil) }
 func System() { o.UserHomeDir(); o.NewFile(1, ""); syscall.Write(1, nil); runtime.GOMAXPROCS(1); http.ProxyFromEnvironment(nil) }
-func Clients() { _ = http.Client{}; _ = http.Client{Transport: nil}; _ = &http.Client{Timeout: 1}; _ = http.Client{nil, nil, nil, 0} }
+func Clients() { _ = http.Client{}; _ = new(http.Transport); var _ http.Server }
+func Careful(*http.Client, *http.Server) { _ = &http.Client{Transport: nil} }
 `
 	parse := func(name, src string) pkg {
 		f, err := parser.ParseFile(token.NewFileSet(), name+".go", src, parser.SkipObjectResolution)
@@ -414,11 +416,12 @@ func Clients() { _ = http.Client{}; _ = http.Client{Transport: nil}; _ = &http.C
 		"a: imports net/http/pprof as _",
 		"a: imports net/http/pprof: it adds a handler to http.DefaultServeMux",
 		"a: imports strings as .",
-		"a: makes an http.Client that uses http.DefaultTransport",
-		"a: makes an http.Client that uses http.DefaultTransport",
 		"a: uses fmt.Println",
+		"a: uses http.Client",
 		"a: uses http.DefaultClient",
 		"a: uses http.ProxyFromEnvironment",
+		"a: uses http.Server",
+		"a: uses http.Transport",
 		"a: uses o.NewFile",
 		"a: uses o.Stdout",
 		"a: uses o.UserHomeDir",
@@ -427,7 +430,11 @@ func Clients() { _ = http.Client{}; _ = http.Client{Transport: nil}; _ = &http.C
 		"a: uses slog.Info",
 		"a: uses syscall.Write",
 	}
-	compare(t, "effects", effects(a, false, c), want)
+	got := effects(a, false, c)
+	compare(t, "effects", got, want)
+	if len(got) != len(want) {
+		t.Errorf("%d effects, want %d", len(got), len(want))
+	}
 	compare(t, "effects of an internal package", effects(a, true, c), slices.DeleteFunc(want, func(s string) bool {
 		return strings.Contains(s, "exported variable")
 	}))

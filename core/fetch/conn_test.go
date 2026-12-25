@@ -27,6 +27,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httptrace"
 	"os"
 	"sync"
 	"sync/atomic"
@@ -184,6 +185,31 @@ func TestOneRequestPerConnection(t *testing.T) {
 		}
 		if n := conns.Load(); n != 5 {
 			t.Errorf("%d connections for 5 requests", n)
+		}
+	}
+}
+
+// TestHandshakeTrace: the trace of the caller sees the handshake.
+func TestHandshakeTrace(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(ok))
+	defer srv.Close()
+	for name, o := range map[string]Options{"trusted": trust(testOptions(), srv), "unknown": testOptions()} {
+		var started, done int
+		var state tls.ConnectionState
+		var failure error
+		req, err := http.NewRequestWithContext(httptrace.WithClientTrace(t.Context(), &httptrace.ClientTrace{
+			TLSHandshakeStart: func() { started++ },
+			TLSHandshakeDone:  func(s tls.ConnectionState, err error) { state, failure, done = s, err, done+1 },
+		}), http.MethodGet, srv.URL, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp, err := newOperator(t, o).RoundTrip(req)
+		if err == nil {
+			readAll(t, resp)
+		}
+		if trusted := name == "trusted"; started != 1 || done != 1 || state.HandshakeComplete != trusted || (failure == nil) != trusted || (err == nil) != trusted {
+			t.Errorf("%s: %d started, %d done, state %v, %v; RoundTrip: %v", name, started, done, state.HandshakeComplete, failure, err)
 		}
 	}
 }
