@@ -355,6 +355,8 @@ func (r *Registrar) Register(ctx context.Context, a Application) (TxHash, error)
 			return call{}, misstep("the account is not committed to this application")
 		case p.Stage == Registered:
 			return call{}, misstep("the application is registered already")
+		case p.Stage == Closing:
+			return call{}, misstep("the commitment is too close to its end")
 		case p.Stage != Committed:
 			return call{}, misstep("the commitment expired")
 		case now.Before(p.From):
