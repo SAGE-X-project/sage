@@ -195,7 +195,7 @@ func NewLocal(seed secret.Bytes, label string, cfg Config) (*Session, error) {
 }
 
 func newSession(seed secret.Bytes, label string, out, in direction, cfg Config) (*Session, error) {
-	if err := cfg.validate(); err != nil {
+	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
 	// The clock is read before any key exists, so a failure leaves none.

@@ -88,9 +88,12 @@ func DefaultConfig(c clock.Clock) Config {
 	return Config{Clock: c, Limits: core.DefaultLimits(), Lifetime: DefaultLifetime()}
 }
 
-// validate checks the bounds; newSession reads the clock, which also fails
-// for a nil one.
-func (c Config) validate() error {
+// Validate returns ErrConfig for a Config that NewPeer and NewLocal would
+// refuse, so that a component can check it before it has a seed.
+func (c Config) Validate() error {
+	if c.Clock == nil {
+		return ErrConfig
+	}
 	if err := c.Limits.Validate(); err != nil {
 		return errors.Join(ErrConfig, err)
 	}
