@@ -2,9 +2,9 @@ name: Security
 
 on:
   push:
-    branches: [main, dev]
+    branches: [main, dev, 'spec/**']
   pull_request:
-    branches: [main, dev]
+    branches: [main, dev, 'spec/**']
   schedule:
     # Run weekly on Monday at 00:00 UTC
     - cron: '0 0 * * 1'
@@ -84,7 +84,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          go-version: '1.26.11'
+          go-version: '1.26.12'
           cache: true
 
       - name: Download dependencies
@@ -201,6 +201,7 @@ jobs:
   govulncheck:
     name: Go Vulnerability Check
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
 
@@ -208,11 +209,26 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Run govulncheck
-        uses: golang/govulncheck-action@032d45514ae346b1db93c04b0c90b841c370344f # v1.1.0
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          go-version-input: '1.26.11'
-          go-package: ./...
+          go-version: '1.26.12'
+          cache: true
+
+      - name: Install govulncheck
+        run: go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+
+      # ./... stops at a go.mod, so every module is scanned by itself.
+      - name: Run govulncheck in every Go module
+        run: |
+          mods=$(git ls-files 'go.mod' '**/go.mod')
+          test -n "$mods"
+          failed=
+          for mod in $mods; do
+            echo "== $mod"
+            (cd "$(dirname "$mod")" && govulncheck -test ./...) || failed="$failed $mod"
+          done
+          test -z "$failed" || { echo "Vulnerabilities in:$failed"; exit 1; }
 
   # Secret scanning
   gitleaks:
@@ -246,7 +262,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          go-version: '1.26.11'
+          go-version: '1.26.12'
           cache: true
 
       - name: Install go-licenses v2
