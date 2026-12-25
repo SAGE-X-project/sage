@@ -1,5 +1,7 @@
 # SAGE Handshake Documentation
 
+> **Removed.** The four-phase `pkg/agent/handshake` package has been deleted from this repository. What this page says about the traditional protocol is kept as a record. Use the HPKE handshake: [hpke-based-handshake-en.md](./hpke-based-handshake-en.md).
+
 This folder contains documentation for SAGE's secure handshake protocols for establishing authenticated, encrypted sessions between AI agents.
 
 ## Quick Navigation

@@ -1,5 +1,7 @@
 # SAGE 핸드셰이크 문서
 
+> **Removed.** The four-phase `pkg/agent/handshake` package has been deleted from this repository. What this page says about the traditional protocol is kept as a record. Use the HPKE handshake: [hpke-based-handshake-ko.md](./hpke-based-handshake-ko.md).
+
 이 폴더는 AI 에이전트 간 인증되고 암호화된 세션을 수립하기 위한 SAGE의 보안 핸드셰이크 프로토콜 문서를 포함합니다.
 
 ## 빠른 네비게이션
