@@ -74,14 +74,6 @@ func (s *sigSpec) drop(id string) {
 	s.covered = out
 }
 
-func (s *sigSpec) replace(old, new string) {
-	for i, c := range s.covered {
-		if c == old {
-			s.covered[i] = new
-		}
-	}
-}
-
 // member returns the Signature-Input member as sent.
 func (s sigSpec) member() string {
 	var b strings.Builder

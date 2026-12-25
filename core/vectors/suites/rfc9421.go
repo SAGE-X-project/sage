@@ -628,8 +628,8 @@ func rfc9421Rejects() []vectors.Case {
 			receivedWith(base, other.input+", "+second, other.signature+", "+strings.Replace(other.signature, "sig1=", "sig2=", 1)), obs.ReasonDuplicate),
 		req("label-sets-differ", "E03-06", "the Signature label renamed to sig2", parsed,
 			receivedWith(base, other.input, strings.Replace(other.signature, "sig1=", "sig2=", 1)), obs.ReasonMalformed),
-		req("repeated-label", "E03-06", "the sig1 member repeated in both dictionaries", parsed,
-			receivedWith(base, other.input+", "+other.input, other.signature+", "+other.signature), obs.ReasonDuplicate),
+		req("repeated-label", "E03-06", "the sig1 member repeated in Signature; Signature-Input and the signature are unchanged", parsed,
+			receivedWith(base, other.input, other.signature+", "+other.signature), obs.ReasonDuplicate),
 		req("two-signature-input-lines", "E03-07", "a second Signature-Input field line with the same value", parsed,
 			receivedWith(base, other.input, other.signature, [2]string{"signature-input", other.input}), obs.ReasonDuplicate),
 		req("signature-input-too-large", "E03-21", "a covered field x-pad-aaa… (present in the request with the value 1) whose name makes Signature-Input 8 KiB + 1 bytes, re-signed", sized,
@@ -653,10 +653,10 @@ func rfc9421Rejects() []vectors.Case {
 			with(func(s *sigSpec) { s.url += "?q=1"; insert(s, `"@authority"`, `"@query-param";name="q"`) }), obs.ReasonCoverage),
 		req("authority-not-normal", "E03-08", "the default port in the target URI (https://agent-b.example:443/...), so @authority is agent-b.example:443, re-signed over that value (a verifier that normalised @authority instead of rejecting it would fail the signature)", covered,
 			with(func(s *sigSpec) { s.url = strings.Replace(s.url, "agent-b.example/", "agent-b.example:443/", 1) }), obs.ReasonCoverage),
-		req("component-param-sf", "E03-09", `"content-type";sf covered instead of "content-type", re-signed`, covered,
-			with(func(s *sigSpec) { s.replace(`"content-type"`, `"content-type";sf`) }), obs.ReasonCoverage),
-		req("req-in-request", "03 §4", `"@method";req covered instead of "@method", re-signed`, covered,
-			with(func(s *sigSpec) { s.replace(`"@method"`, `"@method";req`) }), obs.ReasonCoverage),
+		req("component-param-sf", "E03-09", `"content-digest";sf covered after "content-digest" (a dictionary, whose value ;sf does not change), re-signed`, covered,
+			with(func(s *sigSpec) { insert(s, `"content-digest"`, `"content-digest";sf`) }), obs.ReasonCoverage),
+		req("req-in-request", "03 §4", `"@method";req covered after "@method", with the value POST, re-signed`, covered,
+			with(func(s *sigSpec) { insert(s, `"@method"`, `"@method";req`) }), obs.ReasonCoverage),
 		resp("response-no-status", "E03-10", `"@status" removed from the covered components, re-signed`, covered,
 			withResp(func(s *respSpec) { s.drop(`"@status"`) }), obs.ReasonCoverage),
 		resp("response-no-signature-req", "E03-10", `"signature";req removed from the covered components, re-signed`, covered,
@@ -680,8 +680,12 @@ func rfc9421Rejects() []vectors.Case {
 				param(s, `;keyid="`+reqKeyID+`"`, `;keyid="`+reqDID+`"`)
 				s.prior = []map[string]any{baseRequest().received()}
 			}), obs.ReasonReplay),
-		req("keyid-bad-did", "E03-14", "keyid did:sage:ethereum:a/b (a path character in the identifier), re-signed", signer,
-			with(func(s *sigSpec) { param(s, `;keyid="`+reqKeyID+`"`, `;keyid="did:sage:ethereum:a/b"`) }), obs.ReasonIdentifier),
+		req("keyid-bad-did", "E03-14", "keyid did:sage:ethereum:a/b (a path character in the identifier) and without x-sage-did, which would name another DID, re-signed", signer,
+			with(func(s *sigSpec) {
+				s.dropField("x-sage-did")
+				s.drop(`"x-sage-did"`)
+				param(s, `;keyid="`+reqKeyID+`"`, `;keyid="did:sage:ethereum:a/b"`)
+			}), obs.ReasonIdentifier),
 		req("keyid-bad-fragment", "E03-14", "keyid "+reqDID+"#1 (a fragment that is not key-<n>), re-signed", signer,
 			with(func(s *sigSpec) { param(s, `;keyid="`+reqKeyID+`"`, `;keyid="`+reqDID+`#1"`) }), obs.ReasonIdentifier),
 		req("x-sage-did-mismatch", "03 §3", "X-SAGE-DID naming another DID ("+respDID+"), re-signed", signer,

@@ -20,10 +20,15 @@ package suites
 
 import (
 	"bytes"
+	"crypto/ed25519"
+	"encoding/hex"
 	"encoding/json"
+	"math/big"
 	"os"
 	"reflect"
+	"regexp"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/sage-x-project/sage/core/vectors"
@@ -143,6 +148,85 @@ func TestCardRejectsOnlyForTheirRule(t *testing.T) {
 		card, record := c.Input["card_json"] != good, !reflect.DeepEqual(c.Input["record"], f.record)
 		if c.Mode != vectors.ModeReject || card == record {
 			t.Errorf("%s: card changed %v, record changed %v, want exactly one", name, card, record)
+		}
+	}
+}
+
+// fromBase58 returns the size bytes of text.
+func fromBase58(text any, size int) []byte {
+	n := new(big.Int)
+	for _, digit := range text.(string) {
+		i := strings.IndexRune("123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz", digit)
+		n.Add(n.Mul(n, big.NewInt(58)), big.NewInt(int64(i)))
+	}
+	return n.FillBytes(make([]byte, size))
+}
+
+// brokenCardRules returns the rules of 07 that the text of an Ed25519 card
+// breaks: both encodings of every key (§1, E07-03), steps 2 and 3 of §3
+// (E07-04), each on its own, and the signature of step 4 by the key of the
+// entry that verificationMethod names, read from either encoding and whatever
+// type the entry has.
+func brokenCardRules(t *testing.T, text any) (broken []string) {
+	t.Helper()
+	c := object(t, text)
+	proof := c["proof"].(map[string]any)
+	rule := func(name string, holds bool) {
+		if !holds {
+			broken = append(broken, name)
+		}
+	}
+	method := proof["verificationMethod"].(string)
+	name, fragment, _ := strings.Cut(method, "#")
+	rule("DID of verificationMethod", name == c["id"])
+	rule("form of verificationMethod", regexp.MustCompile(`^key-[1-9][0-9]*$`).MatchString(fragment))
+	var named []map[string]any
+	encodings := true
+	for _, e := range c["publicKey"].([]any) {
+		e := e.(map[string]any)
+		textHex, _ := e["publicKeyHex"].(string)
+		raw, err := hex.DecodeString(textHex)
+		encodings = encodings && err == nil && len(raw) > 0 && e["publicKeyBase58"] == base58Text(raw)
+		if e["id"] == method {
+			named = append(named, e)
+		}
+	}
+	rule("both encodings", encodings)
+	rule("one entry", len(named) == 1)
+	if len(named) != 1 {
+		return broken
+	}
+	rule("controller", named[0]["controller"] == c["id"])
+	rule("type of the key and the proof", named[0]["type"] == "Ed25519VerificationKey2020" && proof["type"] == "Ed25519Signature2020")
+	rule("purpose", proof["proofPurpose"] == "assertionMethod")
+	delete(c, "proof")
+	input, sig := []byte(wireEnvelope(c).canonical()), fromBase58(proof["proofValue"], ed25519.SignatureSize)
+	textHex, _ := named[0]["publicKeyHex"].(string)
+	fromHex, err := hex.DecodeString(textHex)
+	rule("signature", ed25519.Verify(fromBase58(named[0]["publicKeyBase58"], ed25519.PublicKeySize), input, sig) &&
+		err == nil && len(fromHex) == ed25519.PublicKeySize && ed25519.Verify(fromHex, input, sig))
+	return broken
+}
+
+// TestCardRejectsBreakOneRule: a verifier that misses the rule of a vector
+// accepts its card, because no other rule rejects it.
+func TestCardRejectsBreakOneRule(t *testing.T) {
+	for name, rule := range map[string]string{
+		"card-proof-tampered":     "signature",
+		"card-hex-base58-differ":  "both encodings",
+		"card-hex-missing":        "both encodings",
+		"card-vm-other-did":       "DID of verificationMethod",
+		"card-vm-not-key-id":      "form of verificationMethod",
+		"card-controller-other":   "controller",
+		"card-type-mismatch":      "type of the key and the proof",
+		"card-vm-x25519":          "type of the key and the proof",
+		"card-purpose":            "purpose",
+		"card-key-not-registered": "",
+		"card-agent-inactive":     "",
+		"card-endpoint-differs":   "",
+	} {
+		if got := strings.Join(brokenCardRules(t, cardCase(t, name).Input["card_json"]), ", "); got != rule {
+			t.Errorf("%s breaks %q, want only %q", name, got, rule)
 		}
 	}
 }
