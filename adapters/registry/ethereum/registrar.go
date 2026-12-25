@@ -326,7 +326,8 @@ func (r *Registrar) Commit(ctx context.Context, a Application, stake *big.Int) (
 // few seconds, until it returns ErrStep because the application is registered or
 // Wait returns nil for one of the hashes. ErrPending is no reason to stop: it
 // does not say that an honest node has the transaction. If it stays, use a
-// Config without the node that reports it.
+// Config without the node that reports it. Stop when Wait returns ErrRefused: a
+// transaction failed then, its fee is paid, and another one would fail as well.
 //
 // When Register returns ErrRefused without a hash, every node expects the
 // transaction to fail, and nothing was sent. The nodes know the DID and the

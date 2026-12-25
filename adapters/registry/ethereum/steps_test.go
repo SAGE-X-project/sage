@@ -60,7 +60,9 @@ func commit(t testing.TB, a Application, age time.Duration, nodes ...*node) {
 func quiet(t *testing.T, name string, nodes ...*node) {
 	t.Helper()
 	for i, n := range nodes {
-		if len(n.account.estimated)+len(n.account.sent) != 0 {
+		var estimated int
+		n.edit(func(n *node) { estimated = len(n.account.estimated) })
+		if estimated+n.got() != 0 {
 			t.Errorf("%s: node %d learned the transaction", name, i)
 		}
 	}
@@ -258,7 +260,7 @@ func TestRegisterIsAffordable(t *testing.T) {
 				if step == "Register" || name != "one wei short" {
 					quiet(t, step+", "+name, n, o)
 				}
-				if len(n.account.sent)+len(o.account.sent) != 0 {
+				if n.got()+o.got() != 0 {
 					t.Errorf("%s, %s: sent", step, name)
 				}
 			}
@@ -372,7 +374,7 @@ func TestTimeLimit(t *testing.T) {
 // stall makes a node keep the requests of one method open until the client
 // gives up, as one does that wants to win time.
 func (n *node) stall(method string) {
-	n.stalled = method
+	n.stalled, n.stalls = method, time.Hour
 }
 
 // registering returns a Registrar whose next step is Register.
@@ -443,7 +445,7 @@ func TestRegisterIsSent(t *testing.T) {
 		o.edit(func(o *node) { o.late = late * time.Millisecond })
 		if h, err := r.Register(t.Context(), a); h == (TxHash{}) {
 			quiet(t, fmt.Sprintf("%d ms late, %v", late, err), n, o)
-		} else if len(n.account.sent) != 1 {
+		} else if n.got() != 1 {
 			t.Errorf("%d ms late: %s was not sent to the other node, %v", late, h, err)
 		}
 	}
@@ -470,7 +472,7 @@ func TestRegisterIsSent(t *testing.T) {
 	r, a = registering(t, timeout, account, n, o)
 	n.account.revert, o.account.revert = revert("one"), revert("two")
 	if h, err := r.Register(t.Context(), a); h != (TxHash{}) || !errors.Is(err, ErrRefused) ||
-		!strings.Contains(err.Error(), "one") || !strings.Contains(err.Error(), "two") || len(n.account.sent)+len(o.account.sent) != 0 {
+		!strings.Contains(err.Error(), "one") || !strings.Contains(err.Error(), "two") || n.got()+o.got() != 0 {
 		t.Errorf("all nodes refuse: %s, %v", h, err)
 	}
 	for text, change := range map[string]func(*node){
@@ -483,7 +485,7 @@ func TestRegisterIsSent(t *testing.T) {
 			t.Errorf("all nodes say the same: %s, %v", h, err)
 		}
 	}
-	if len(n.account.sent)+len(o.account.sent) != 0 {
+	if n.got()+o.got() != 0 {
 		t.Error("sent although all nodes expect it to fail")
 	}
 }
@@ -513,7 +515,7 @@ func TestRegisterSignsFirst(t *testing.T) {
 		}
 		return false
 	}
-	if h, err := r.Register(ctx, a); err != nil || h == (TxHash{}) || signed != 1 || len(o.account.sent) != 1 {
+	if h, err := r.Register(ctx, a); err != nil || h == (TxHash{}) || signed != 1 || o.got() != 1 {
 		t.Errorf("%s, %v, %d signatures", h, err, signed)
 	}
 
@@ -592,8 +594,8 @@ func TestRegisterIsOfferedLonger(t *testing.T) {
 		n.account.sent = nil // it did not take it
 		return replyError(w, "too many requests")
 	}
-	if h, err := r.Register(t.Context(), a); h == (TxHash{}) || err != nil || len(n.account.sent) != 1 {
-		t.Errorf("%s, %v, sent %d", h, err, len(n.account.sent))
+	if h, err := r.Register(t.Context(), a); h == (TxHash{}) || err != nil || n.got() != 1 {
+		t.Errorf("%s, %v, sent %d", h, err, n.got())
 	}
 }
 

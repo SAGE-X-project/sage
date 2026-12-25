@@ -364,7 +364,8 @@ func reverted(err error) error {
 	if with, ok := said.(rpc.DataError); ok {
 		data, _ = with.ErrorData().(string)
 	}
-	if said.ErrorCode() != 3 && !strings.Contains(strings.ToLower(said.Error()+data), "revert") {
+	text := strings.ToLower(said.Error() + data)
+	if said.ErrorCode() != 3 && !strings.Contains(text, "revert") && !strings.Contains(text, "vm execution error") {
 		return nil
 	}
 	if _, digits, ok := strings.Cut(data, "0x"); ok {
@@ -499,18 +500,19 @@ func (r *Registrar) prepare(ctx context.Context, p plan) (draft, error) {
 }
 
 // broadcast sends tx to every endpoint and returns what they say against it. It
-// offers it for as long as patience to one that does not take it, and lets no
-// attempt last longer than attempt. One that takes it is enough for the
-// transaction to get into a block, but one that lies can say that it took it and
-// keep it. So neither a request that gets lost nor a short failure of the others
-// must count, and no other answer is left out.
+// offers it for as long as patience to one that does not take it. The first
+// attempt lasts no longer than attempt, and every other one can take twice as
+// long as the one before, for a node that is slow. One that takes it is enough
+// for the transaction to get into a block, but one that lies can say that it
+// took it and keep it. So neither a request that gets lost nor a short failure
+// of the others must count, and no other answer is left out.
 func (q quorum) broadcast(ctx context.Context, tx *types.Transaction, patience, attempt time.Duration) error {
 	ctx, cancel := context.WithTimeout(ctx, patience)
 	defer cancel()
 	return distinct(q.each(ctx, func(ctx context.Context, e *endpoint) (last error) {
-		for {
+		for limit := attempt; ; limit *= 2 {
 			_, err := ask(ctx, e, func(ctx context.Context) (struct{}, error) {
-				ctx, cancel := context.WithTimeout(ctx, attempt)
+				ctx, cancel := context.WithTimeout(ctx, limit)
 				defer cancel()
 				return struct{}{}, e.eth.SendTransaction(ctx, tx)
 			})

@@ -54,7 +54,7 @@ func newRegistrar(t testing.TB, nodes ...*node) *Registrar {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r.poll, r.patience = time.Millisecond, 50*time.Millisecond
+	r.poll, r.patience = time.Millisecond, 300*time.Millisecond
 	return r
 }
 
@@ -86,6 +86,14 @@ func apply(t testing.TB, r *Registrar) Application {
 		t.Fatal(err)
 	}
 	return a
+}
+
+// got returns how many transactions the node took. A request that the client
+// gave up can still be on its way.
+func (n *node) got() int {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return len(n.account.sent)
 }
 
 // input returns the arguments of the only transaction that n received, after a
@@ -386,7 +394,7 @@ func TestRefusedChanges(t *testing.T) {
 	if _, err := r.Update(t.Context(), mustDID(t, testDID), strings.Repeat("e", did.MaxEndpointBytes+1), nil); !errors.Is(err, ErrApplication) {
 		t.Errorf("a long endpoint: %v", err)
 	}
-	if len(n.account.sent)+len(o.account.sent) != 0 {
+	if n.got()+o.got() != 0 {
 		t.Error("a refused change was sent")
 	}
 }
@@ -514,7 +522,7 @@ func TestOneNodeRefuses(t *testing.T) {
 			if h != (TxHash{}) || err == nil || c.want != errAny && !errors.Is(err, c.want) {
 				t.Errorf("%s, node %d: %s, %v", name, liar, h, err)
 			}
-			if len(nodes[0].account.sent)+len(nodes[1].account.sent) != 0 {
+			if nodes[0].got()+nodes[1].got() != 0 {
 				t.Errorf("%s, node %d: sent", name, liar)
 			}
 		}
@@ -548,7 +556,7 @@ func TestNotSent(t *testing.T) {
 			if h, err := deactivate(t, newRegistrar(t, nodes...)); !errors.Is(err, c.want) || h != (TxHash{}) {
 				t.Errorf("%s, node %d: %v", name, liar, err)
 			}
-			if len(nodes[0].account.sent)+len(nodes[1].account.sent)+len(nodes[0].account.estimated)+len(nodes[1].account.estimated) != 0 {
+			if nodes[0].got()+nodes[1].got()+len(nodes[0].account.estimated)+len(nodes[1].account.estimated) != 0 {
 				t.Errorf("%s, node %d: shown to a node", name, liar)
 			}
 		}
@@ -574,7 +582,7 @@ func TestReasons(t *testing.T) {
 		if h, err := deactivate(t, newRegistrar(t, n, o)); !errors.Is(err, ErrRefused) || h != (TxHash{}) || err.Error() != ErrRefused.Error()+c.text {
 			t.Errorf("%s: %v", name, err)
 		}
-		if len(n.account.sent)+len(o.account.sent) != 0 {
+		if n.got()+o.got() != 0 {
 			t.Errorf("%s: sent", name)
 		}
 	}
@@ -595,6 +603,7 @@ func TestFormsOfARevert(t *testing.T) {
 		"data without meaning": {"Execution Reverted", "0xzz", `: "Execution Reverted"`, -32000},
 		"data is no text":      {"execution reverted", map[string]any{}, `: "execution reverted"`, -32000},
 		"controls a terminal":  {"reverted \x1b[2J", nil, `: "reverted \x1b[2J"`, -32000},
+		"only its name":        {"VM execution error", reason, `: "Not agent owner"`, -32015},
 		"only the code":        {"failed", nil, `: "failed"`, 3},
 		"another error":        {"header not found", nil, "-", -32000},
 		"it names a block":     {"header not found", "0x" + strings.Repeat("ab", 32), "-", -32000},
@@ -641,7 +650,7 @@ func TestBroadcast(t *testing.T) {
 			t.Errorf("%s: %s, %v", name, h, err)
 		}
 		for i, n := range nodes {
-			if len(n.account.sent) == 0 {
+			if n.got() == 0 {
 				t.Errorf("%s: node %d did not get the transaction", name, i)
 			}
 		}
@@ -707,8 +716,8 @@ func TestShortFailure(t *testing.T) {
 		r := newRegistrar(t, n, o)
 		r.patience = time.Second
 		h, err := deactivate(t, r)
-		if h == (TxHash{}) || silent != (err != nil) || len(n.account.sent) != 1 || left != 0 {
-			t.Errorf("%s: %s, %v, sent %d", name, h, err, len(n.account.sent))
+		if h == (TxHash{}) || silent != (err != nil) || n.got() != 1 || left != 0 {
+			t.Errorf("%s: %s, %v, sent %d", name, h, err, n.got())
 		}
 	}
 }
@@ -720,8 +729,21 @@ func TestLostRequest(t *testing.T) {
 	r := newRegistrar(t, n, o)
 	r.patience = 3 * time.Second
 	time.AfterFunc(700*time.Millisecond, func() { n.edit(func(n *node) { n.stalled = "" }) })
-	if h, err := deactivate(t, r); h == (TxHash{}) || err != nil || len(n.account.sent) != 1 {
-		t.Errorf("%s, %v, sent %d", h, err, len(n.account.sent))
+	if h, err := deactivate(t, r); h == (TxHash{}) || err != nil || n.got() != 1 {
+		t.Errorf("%s, %v, sent %d", h, err, n.got())
+	}
+}
+
+// A node that needs longer than the first attempt lasts, and forgets a request
+// that the client gives up, gets enough time in a later attempt.
+func TestSlowNode(t *testing.T) {
+	n, o := newNode(t, oneAgent(t)), newNode(t, oneAgent(t))
+	r, a := registering(t, time.Second, signer(t, "account", crypto.NewSecp256k1Signer), n, o)
+	r.patience = 1500 * time.Millisecond // the first attempt lasts 500 ms
+	n.stall("eth_sendRawTransaction")
+	n.stalls = 800 * time.Millisecond
+	if h, err := r.Register(t.Context(), a); h == (TxHash{}) || err != nil || n.got() != 1 {
+		t.Errorf("%s, %v, sent %d", h, err, n.got())
 	}
 }
 
@@ -732,7 +754,7 @@ func TestReasonBeforeSilence(t *testing.T) {
 		if method != "eth_sendRawTransaction" {
 			return false
 		}
-		n.stalled = method
+		n.stall(method)
 		return replyError(w, "busy")
 	}
 	r := newRegistrar(t, n, o)
