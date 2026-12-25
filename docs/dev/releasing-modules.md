@@ -19,10 +19,10 @@ version of the specification that it implements, for example
 `v0.9.0-draft.1.1.1`: the go command takes it for newer than the first one and
 for older than the next draft, `v0.9.0-draft.2`.
 
-Only maintainers may create these tags. GitHub runs the workflow file of the
-commit that a tag names, so the workflow cannot check that itself: the ruleset
-"release tags" of the repository must cover the tags of every module, not only
-`v*`. Look at it before the first release of a new module.
+Only administrators of the repository may create, move or delete a tag; the
+ruleset "release tags" of the repository covers every tag. GitHub runs the
+workflow file of the commit that a tag names, so the workflow cannot check that
+itself. Do not narrow the ruleset to `v*`.
 
 A tag cannot be taken back: the module proxy and the checksum database keep
 the first content they saw under it. When a release is wrong, release the next
