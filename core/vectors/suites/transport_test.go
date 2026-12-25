@@ -20,6 +20,7 @@ package suites
 
 import (
 	"context"
+	"encoding/json"
 	"maps"
 	"strings"
 	"testing"
@@ -105,7 +106,8 @@ func TestTransportRejectsOnlyForTheirRule(t *testing.T) {
 	for _, want := range []string{"labels", "wire-message-ed25519", "envelope-member-changed", "recipient-other", "created-stale",
 		"created-future", "nonce-replay", "created-forms", "signature-member-in-input", "request-signed-with-response-label",
 		"payload-only-signature", "payload-noncanonical-base64", "wire-response-ed25519", "response-signed-with-request-label",
-		"request-hash-over-body", "response-unsigned-success", "pre-handler-failure-body", "response-member-changed", "response-other-agent"} {
+		"request-hash-over-body", "response-unsigned-success", "pre-handler-failure-body", "response-member-changed", "response-other-agent",
+		"header-did-mismatch", "header-did-missing", "meta-header-not-in-body", "body-over-1mib", "http-unsigned"} {
 		found := false
 		for _, c := range Transport().Cases {
 			found = found || c.Name == want || strings.HasPrefix(c.Name, want+"-")
@@ -114,4 +116,52 @@ func TestTransportRejectsOnlyForTheirRule(t *testing.T) {
 			t.Errorf("no case for %s", want)
 		}
 	}
+}
+
+// TestTransportHTTPRejectsOnlyForTheirRule: the request that the HTTP vectors
+// start from is accepted, also when it is exactly 1 MiB long, and each vector
+// is accepted again when only its named fault is undone.
+func TestTransportHTTPRejectsOnlyForTheirRule(t *testing.T) {
+	if err := rejectMessageRequest(messageInput(messageRequest())); err != nil {
+		t.Fatal(detail(err))
+	}
+	s := messageRequest()
+	body := s.body
+	s.setBody(padded(body, maxHTTPBody))
+	in := messageInput(s)
+	in["body"], in["body_size"] = body, maxHTTPBody
+	if err := rejectMessageRequest(in); err != nil {
+		t.Fatalf("1 MiB: %s", detail(err))
+	}
+	for _, c := range httpCases() {
+		if n := len(vectorText(t, c.Input)); n > 8<<10 {
+			t.Errorf("%s: the input has %d bytes", c.Name, n)
+		}
+	}
+	for name, change := range map[string]func(map[string]any){
+		"a relative url":     func(in map[string]any) { in["url"] = "/messages" },
+		"another path":       func(in map[string]any) { in["url"] = "https://agent-b.example/a" },
+		"a short body_size":  func(in map[string]any) { in["body_size"] = 1 },
+		"a large body_size":  func(in map[string]any) { in["body_size"] = 2*maxHTTPBody + 1 },
+		"no recipient":       func(in map[string]any) { delete(in, "recipient") },
+		"a broken recipient": func(in map[string]any) { in["recipient"] = "did:sage" },
+		"no key_label":       func(in map[string]any) { delete(in, "key_label") },
+		"no verify_at":       func(in map[string]any) { delete(in, "verify_at") },
+		"no fields":          func(in map[string]any) { delete(in, "fields") },
+	} {
+		in := messageInput(messageRequest())
+		change(in)
+		if err := rejectMessageRequest(in); err == nil || isRejection(err) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func vectorText(t *testing.T, in map[string]any) []byte {
+	t.Helper()
+	out, err := json.Marshal(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
 }

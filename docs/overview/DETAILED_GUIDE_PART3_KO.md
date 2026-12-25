@@ -1273,7 +1273,6 @@ function registerAgentBatch(
 │       6. 검증                            │
 │  - active == true?                      │
 │  - publicKey valid?                     │
-│  - endpoint reachable? (optional)       │
 └──────────────┬──────────────────────────┘
                ↓
 ┌─────────────────────────────────────────┐

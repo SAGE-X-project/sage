@@ -131,8 +131,8 @@ func New(chain Chain, identifier string) (DID, error) {
 
 // String returns the canonical form: did:sage:<chain>:<identifier>. The
 // 256-byte limit applies to the DID as sent (E06-03); when it uses an alias
-// the canonical form can be up to five bytes longer, and is then used only
-// for comparison, never emitted (New refuses it).
+// the canonical form can be up to five bytes longer. It is then used only to
+// compare DIDs and to look one up, never emitted, and New and Parse refuse it.
 func (d DID) String() string {
 	if d.IsZero() {
 		return ""
