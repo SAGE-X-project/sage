@@ -36,7 +36,8 @@ import (
 )
 
 // maxRequests bounds the requests that all lookups of a Resolver together have
-// open at one node. Further ones wait, up to the time limit of their lookup.
+// open at one node. Further ones wait, up to the time limit of their lookup. A
+// node can still work on a request that the client gave up.
 const maxRequests = 16
 
 // ErrDisagreement is returned when two endpoints give different answers for
@@ -44,8 +45,8 @@ const maxRequests = 16
 var ErrDisagreement = errors.New("ethereum: the endpoints disagree")
 
 // ErrNetwork is returned when an endpoint is on another chain than the
-// configured one, has no block to read from yet, or has no contract at the
-// address of the registry.
+// configured one or has no block to read from yet, and when the endpoints agree
+// that there is no contract at the address of the registry.
 var ErrNetwork = errors.New("ethereum: wrong or unready network")
 
 // block is what the resolver needs to know about a block. The hash is the one

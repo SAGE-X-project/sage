@@ -90,6 +90,9 @@ type Config struct {
 	// offering an old block, so it should be little more than the usual age
 	// of the block that is read. Finality on Ethereum takes 13 to 20 minutes;
 	// with Confirmations a much lower value than the default is right.
+	//
+	// A clock that is behind adds its error to this time. ErrClock reports it
+	// only when it is over the usual age of the block by a minute.
 	MaxBlockAge time.Duration
 
 	// Clock dates the observation. It must be the clock of the did.Policy

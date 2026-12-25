@@ -357,6 +357,33 @@ func TestObservationTime(t *testing.T) {
 	}
 }
 
+// The requests can wait for others, so a block is compared with the time after
+// them and not with the date of the observation.
+func TestBlockTimeAfterWaiting(t *testing.T) {
+	for name, c := range map[string]struct {
+		block time.Duration
+		want  error
+	}{
+		"produced meanwhile":     {90 * time.Second, nil},
+		"dated after the clock":  {181 * time.Second, ErrClock},
+		"too old after the wait": {2*time.Minute - 30*time.Minute - time.Second, ErrStale},
+	} {
+		n := newNode(t, oneAgent(t))
+		n.blocks[7].time = testNow.Add(c.block)
+		cfg := testConfig(n)
+		cfg.SingleTrustedNode = true
+		cfg.Clock = clockFunc(func() (time.Time, error) {
+			if len(n.seen()) == 0 {
+				return testNow, nil
+			}
+			return testNow.Add(2 * time.Minute), nil
+		})
+		if _, _, err := newResolver(t, cfg).Resolve(context.Background(), mustDID(t, testDID)); !errors.Is(err, c.want) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
 func TestWrongNetwork(t *testing.T) {
 	s := oneAgent(t)
 	a, b := newNode(t, s), newNode(t, s)
@@ -502,6 +529,26 @@ func TestUndecodableAnswer(t *testing.T) {
 	}
 }
 
+// The error of a call says why it failed, and never quotes the answer.
+func TestCallError(t *testing.T) {
+	decoding := errors.New("abi: cannot marshal 0x7777")
+	ended, cancel := context.WithCancel(context.Background())
+	cancel()
+	for name, c := range map[string]struct {
+		ctx       context.Context
+		err, want error
+	}{
+		"decoding":                {context.Background(), decoding, ErrRecord},
+		"decoding while it ended": {ended, decoding, context.Canceled},
+		"disagreement":            {context.Background(), ErrDisagreement, ErrDisagreement},
+		"no block hash":           {context.Background(), ErrNetwork, ErrNetwork},
+	} {
+		if err := callError(c.ctx, c.err); !errors.Is(err, c.want) || errors.Is(err, decoding) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
 func TestConfig(t *testing.T) {
 	const one, two = "https://rpc.example/key", "https://rpc2.example"
 	for _, tt := range []struct {
@@ -639,6 +686,27 @@ func TestRequestsAreBounded(t *testing.T) {
 	wg.Wait()
 	if m := most.Load(); m != maxRequests {
 		t.Errorf("%d requests were open at one time, want %d", m, maxRequests)
+	}
+}
+
+// A request that fails gives its slot back; otherwise some failures would lock
+// a node out for good.
+func TestFailuresKeepNoSlot(t *testing.T) {
+	n := newNode(t, oneAgent(t))
+	c := testConfig(n)
+	c.SingleTrustedNode = true
+	r := newResolver(t, c)
+	n.edit(func(n *node) { n.hook = rpcError("getAgentByDID", "busy") })
+	for range maxRequests + 1 {
+		if _, _, err := r.Resolve(context.Background(), mustDID(t, testDID)); err == nil {
+			t.Fatal("a failing node gave a record")
+		}
+	}
+	n.edit(func(n *node) { n.hook = nil })
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if _, _, err := r.Resolve(ctx, mustDID(t, testDID)); err != nil {
+		t.Errorf("after the failures: %v", err)
 	}
 }
 

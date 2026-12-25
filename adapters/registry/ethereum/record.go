@@ -72,14 +72,16 @@ func (r *Resolver) record(opts *bind.CallOpts, d did.DID) (did.Record, error) {
 	return rec, nil
 }
 
-// callError returns err if it comes from the quorum. The other errors of the
-// bindings are about the answer that the endpoints agree on, and the text of a
-// decoding error can quote it.
+// callError returns err if it comes from the quorum, and the cause if ctx
+// ended. The other errors of the bindings are about the answer that the
+// endpoints agree on, and the text of a decoding error can quote it.
 func callError(ctx context.Context, err error) error {
 	var failed *endpointError
 	switch {
-	case ctx.Err() != nil, errors.As(err, &failed), errors.Is(err, ErrDisagreement):
+	case errors.As(err, &failed), errors.Is(err, ErrDisagreement), errors.Is(err, ErrNetwork):
 		return err
+	case ctx.Err() != nil:
+		return context.Cause(ctx)
 	case errors.Is(err, bind.ErrNoCode):
 		return fmt.Errorf("%w: %w", ErrNetwork, err)
 	}

@@ -78,12 +78,14 @@ type Observation struct {
 }
 
 // KeyResolver resolves a DID to its registry record. The host implements
-// it (an adapter per chain). An implementation resolves each chain only on
-// its one configured network and registry and never falls back to another
-// (06 §2, E06-07); any error fails the verification that asked for it. A
-// positive result older than 300 seconds is not relied on, and when the
-// registry cannot be read the resolver returns an error rather than an
-// older positive result (E06-12).
+// it (an adapter per chain). An implementation looks up the canonical form,
+// DID.String(), because all spellings of a DID are one DID (06 §2, E06-04).
+// It limits the time of a read itself, since ctx may have no deadline. It
+// resolves each chain only on its one configured network and registry and
+// never falls back to another (06 §2, E06-07); any error fails the
+// verification that asked for it. A positive result older than 300 seconds is
+// not relied on, and when the registry cannot be read the resolver returns an
+// error rather than an older positive result (E06-12).
 type KeyResolver interface {
 	Resolve(ctx context.Context, d DID) (Record, Observation, error)
 }

@@ -136,12 +136,17 @@ func (r *Resolver) Resolve(ctx context.Context, d did.DID) (did.Record, did.Obse
 	if err != nil {
 		return did.Record{}, did.Observation{}, err
 	}
+	// Read again, because the requests may have waited for others.
+	now, err := clock.Read(r.clock)
+	if err != nil {
+		return did.Record{}, did.Observation{}, err
+	}
 	// Of all blocks on offer, not only the one that is read: an endpoint that
 	// offers an old block must not hide that the clock is behind.
-	if newest, ok := unixTime(latest); !ok || newest.Sub(at) > core.RecommendedClockSkew {
+	if newest, ok := unixTime(latest); !ok || newest.Sub(now) > core.RecommendedClockSkew {
 		return did.Record{}, did.Observation{}, ErrClock
 	}
-	if produced, ok := unixTime(b.time); !ok || clock.Elapsed(at, produced) > r.maxBlockAge {
+	if produced, ok := unixTime(b.time); !ok || clock.Elapsed(now, produced) > r.maxBlockAge {
 		return did.Record{}, did.Observation{}, ErrStale
 	}
 	rec, err := r.record(&bind.CallOpts{Context: ctx, BlockHash: b.hash}, d)
