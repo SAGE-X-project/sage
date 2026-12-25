@@ -35,7 +35,7 @@ mkdir -p "$OUT"
 for name in "${CONTRACTS[@]}"; do
   abi="$ABI_DIR/$name.json"
   if [ ! -f "$abi" ]; then
-    echo "gen-bindings: missing ABI $abi" >&2
+    echo "gen-bindings: missing ABI $abi; run 'make contracts-checkout' or set CONTRACTS_DIR" >&2
     exit 1
   fi
   "${ABIGEN[@]}" --abi "$abi" --pkg "$PKG" --type "$name" --out "$OUT/$name.go"
