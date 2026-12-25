@@ -93,7 +93,6 @@ sage/
 │   ├── keys/               # Ed25519, Secp256k1, X25519 key pair implementations
 │   ├── chain/              # Blockchain-specific providers (Ethereum, Solana)
 │   ├── storage/            # Secure key storage (file, memory)
-│   ├── vault/              # Passphrase-encrypted file vault and in-memory vault
 │   └── formats/            # JWK, PEM key format converters
 ├── did/                     # Decentralized Identity
 │   ├── ethereum/           # Ethereum DID client with enhanced provider

@@ -38,7 +38,7 @@
 | Chapter | Name | Package(s) |
 |---------|------|-----------|
 | 1 | RFC 9421 | `pkg/agent/core/rfc9421` |
-| 2 | Key Management | `pkg/agent/crypto/{keys,rotation,storage,vault}` |
+| 2 | Key Management | `pkg/agent/crypto/{keys,rotation,storage}` |
 | 3 | DID Management | `pkg/agent/did/...` |
 | 4 | Blockchain | `tests` (blockchain tests) |
 | 5 | Message Processing | `pkg/agent/core/message/...`, `pkg/agent/transport/...` |
