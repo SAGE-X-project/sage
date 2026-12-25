@@ -47,7 +47,7 @@ var ErrClosed = errors.New("websocket: the connection is closed")
 
 // errUnoffered is the cause of an ErrConnection. With an extension such as
 // compression a message could take more than its limit on the way.
-var errUnoffered = errors.New("websocket: the server chose an extension or a subprotocol that was not offered")
+const errUnoffered = failure("websocket: the server chose an extension or a subprotocol that was not offered")
 
 type connectionError struct{ cause error }
 

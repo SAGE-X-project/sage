@@ -143,8 +143,13 @@ func (a *agent) trace(ctx context.Context, p wire.Parsed, err error) {
 	a.settings.Trace(ctx, e)
 }
 
+// failure is an error that is only its text, so that it can be a constant.
+type failure string
+
+func (f failure) Error() string { return string(f) }
+
 // errPartial marks an error of the connection in the middle of a message.
-var errPartial = errors.New("websocket: the message did not arrive whole")
+const errPartial = failure("websocket: the message did not arrive whole")
 
 // read returns the next message. It reads no more than the limit and one byte,
 // whatever length the frame announces. A *core.Rejection says that the message

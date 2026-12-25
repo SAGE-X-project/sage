@@ -39,6 +39,7 @@ import (
 // A new entry needs a review (DP-2.5, D24). The check does not see what a
 // function in the list does wrong, so every change of one needs a review too.
 var deliveries = []string{
+	"gives card.Verifier.Verify VerifiedCard",
 	"gives httpsig.Verifier.VerifyRequest VerifiedRequest",
 	"gives httpsig.Verifier.VerifyResponse VerifiedResponse",
 	"gives httpwire.Client.Send VerifiedResponse",
@@ -46,6 +47,10 @@ var deliveries = []string{
 	"gives seal.New Provenance", // internal: no host can call it
 	"gives wire.Verifier.VerifyMessage VerifiedMessage",
 	"gives wire.Verifier.VerifyResponse VerifiedResponse",
+	"makes card.VerifiedCard.get verified", // the zero value
+	"makes card.Verifier.Verify VerifiedCard",
+	"makes card.Verifier.verify Provenance",
+	"makes card.Verifier.verify verified",
 	"makes httpsig.Verifier.VerifyRequest VerifiedRequest",
 	"makes httpsig.Verifier.VerifyResponse VerifiedResponse",
 	"makes httpsig.Verifier.verify Provenance",

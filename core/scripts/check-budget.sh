@@ -30,8 +30,9 @@ if [ -n "$matches" ]; then
 fi
 
 # Package-level variables: only error sentinels made with errors.New and
-# compile-time interface assertions (var _ T = ...) are allowed.
-vars=$(grep -rnE '^var ' --include='*.go' . | grep -v '_test\.go:' \
+# compile-time interface assertions (var _ T = ...) are allowed. The go command
+# ignores testdata, which holds packages that tests read.
+vars=$(grep -rnE '^var ' --include='*.go' --exclude-dir=testdata . | grep -v '_test\.go:' \
   | grep -vE '^[^:]+:[0-9]+:var Err[A-Za-z0-9]* = errors\.New\(' \
   | grep -vE '^[^:]+:[0-9]+:var _ ' || true)
 if [ -n "$vars" ]; then

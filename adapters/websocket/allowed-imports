@@ -1,0 +1,4 @@
+# Packages that this module may import besides the standard library and the
+# core module (adapters/scripts/check-budget.sh). An entry covers the packages
+# below it.
+github.com/gorilla/websocket
