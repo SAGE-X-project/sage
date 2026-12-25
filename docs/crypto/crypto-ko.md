@@ -7,7 +7,7 @@ SAGE (Secure Agent Guarantee Engine) 프로젝트의 암호화 기능을 제공�
 - **키 쌍 생성**: Ed25519, Secp256k1, X25519, RS256 알고리즘 지원
 - **키 내보내기/가져오기**: JWK (JSON Web Key), PEM 형식 지원
 - **안전한 키 저장소**: 메모리 및 파일 기반 저장소
-- **암호화된 키 보관소**: Vault를 통한 AES-256-GCM 암호화 저장
+- **암호화된 키 저장**: 별도 모듈 `adapters/keystore/file`
 - **키 회전**: 자동 키 회전 및 이력 관리
 - **메시지 서명 및 검증**: 디지털 서명 생성 및 검증
 - **ECDH 키 교환**: X25519 기반 키 협상 및 HPKE 지원
@@ -44,8 +44,6 @@ crypto/
 ├── storage/              # 키 저장소
 │   ├── memory.go        # 메모리 저장소
 │   └── file.go          # 파일 저장소
-├── vault/                # 암호화된 키 보관소
-│   └── secure_storage.go # AES-256-GCM 암호화 저장
 ├── rotation/             # 키 회전
 │   └── rotator.go       # 키 회전 관리
 └── chain/               # 블록체인 통합
@@ -233,24 +231,22 @@ recoveredSecret, _ := keys.HPKEOpenSharedSecretWithPriv(
 // sharedSecret == recoveredSecret
 ```
 
-#### Vault를 사용한 암호화된 키 저장
+#### 암호화된 키 저장
+
+`github.com/sage-x-project/sage/adapters/keystore/file` 모듈이 키를 암호화한
+파일에 보관한다. 이 패키지의 `KeyPair`가 아니라 `core` 모듈의 키 핸들을 쓴다.
 
 ```go
-import "github.com/sage-x-project/sage/crypto/vault"
+import "github.com/sage-x-project/sage/adapters/keystore/file"
 
-// Vault 생성
-fileVault, _ := vault.NewFileVault("./secure-keys")
+store, err := file.Open("./secure-keys") // 권한 0700
 
-// 키를 암호화하여 저장
-passphrase := "강력한-비밀번호"
-keyData := []byte("sensitive key material")
-fileVault.StoreEncrypted("my-secure-key", keyData, passphrase)
+// agentDID는 did.DID, passphrase는 secret.Bytes이다.
+id := file.ID{DID: agentDID, Role: file.RoleSigning}
+err = store.Create(id, file.KeyTypeEd25519, passphrase, file.WriteOptions{})
 
-// 암호화된 키 복호화 및 로드
-decryptedKey, _ := fileVault.LoadDecrypted("my-secure-key", passphrase)
-
-// 저장된 키 목록 확인
-keys := fileVault.ListKeys()
+// 핸들로 서명한다. 개인키는 밖으로 나오지 않는다.
+signer, err := store.Signer(id, passphrase)
 ```
 
 ### 2. CLI 도구 사용
@@ -258,8 +254,8 @@ keys := fileVault.ListKeys()
 #### 키 생성
 
 ```bash
-# Ed25519 키 생성 (JWK 형식 출력)
-./sage-crypto generate --type ed25519 --format jwk
+# Ed25519 키를 생성하고 JWK 파일로 저장
+./sage-crypto generate --type ed25519 --format jwk --output mykey.jwk
 
 # Secp256k1 키 생성하여 파일로 저장
 ./sage-crypto generate --type secp256k1 --format pem --output mykey.pem

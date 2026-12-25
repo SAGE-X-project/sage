@@ -32,8 +32,8 @@ GitHub 릴리스 페이지에서 최신 릴리스를 다운로드하세요.
 #### generate - 새 키 쌍 생성
 
 ```bash
-# Ed25519 키를 JWK로 생성
-sage-crypto generate --type ed25519 --format jwk
+# Ed25519 키를 생성하고 JWK 파일로 저장
+sage-crypto generate --type ed25519 --format jwk --output mykey.jwk
 
 # Secp256k1 키를 생성하고 파일에 저장
 sage-crypto generate --type secp256k1 --format pem --output mykey.pem
@@ -45,7 +45,8 @@ sage-crypto generate --type ed25519 --format storage --storage-dir ./keys --key-
 **옵션:**
 - `--type, -t`: 키 타입 (ed25519, secp256k1)
 - `--format, -f`: 출력 형식 (jwk, pem, storage)
-- `--output, -o`: 출력 파일 경로
+- `--output, -o`: 출력 파일 경로. 이미 있는 파일에는 쓰지 않는다 (jwk와 pem 출력에는 개인키가 암호화되지 않은 채 들어 있다)
+- `--stdout-private`: jwk나 pem 출력을 개인키까지 표준 출력에 쓴다. 이 옵션이 없으면 표준 출력에 개인키를 쓰지 않는다
 - `--storage-dir, -s`: storage 형식용 저장소 디렉토리
 - `--key-id, -k`: storage 형식용 키 ID
 

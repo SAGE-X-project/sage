@@ -93,7 +93,6 @@ sage/
 │   ├── keys/               # Ed25519, Secp256k1, X25519 key pair implementations
 │   ├── chain/              # Blockchain-specific providers (Ethereum, Solana)
 │   ├── storage/            # Secure key storage (file, memory)
-│   ├── vault/              # Passphrase-encrypted file vault and in-memory vault
 │   └── formats/            # JWK, PEM key format converters
 ├── did/                     # Decentralized Identity
 │   ├── ethereum/           # Ethereum DID client with enhanced provider
@@ -311,6 +310,11 @@ make contracts-checkout  # clone sage-contracts into .sage-contracts at the pinn
 make bindings-check      # regenerate bindings from .sage-contracts/v1/abi and diff
 make bindings            # rewrite the bindings after bumping .contracts-version
 ```
+
+The adapter's tests in `adapters/registry/ethereum/chaintest` run those
+contracts on a chain inside the test process, so they need no node and no
+network. Their bytecode is committed and has to be rebuilt with
+`tools/scripts/gen-chaintest-contracts.sh` when `.contracts-version` moves.
 
 ### Feature Verification
 
