@@ -181,8 +181,18 @@ func (w *writer) finish(ctx context.Context, r *ethereum.Registrar, d did.DID) e
 		return w.missing(err, d)
 	}
 	_, _ = fmt.Fprintln(w.errOut, "registering; this can take some minutes. After Ctrl-C it can go on for one more minute. A second Ctrl-C ends it at once.")
-	switch err := w.enroll(ctx, r, a); {
-	case err == nil:
+	if err := w.enroll(ctx, r, a); err != nil {
+		return w.explain(err, d)
+	}
+	if err := w.settle(d, path, a); err != nil {
+		return fmt.Errorf("the agent is registered, but \"commit\" would not know that; run \"register\" again: %w", err)
+	}
+	return nil
+}
+
+// explain adds to an error of enroll what it means for the registration of d.
+func (w *writer) explain(err error, d did.DID) error {
+	switch {
 	case errors.Is(err, errUnclear):
 		return fmt.Errorf("%w\nThe transaction may have succeeded, or may still do so, and others may know the DID by now. \"%s\" says how far the registration got and what to do next", err, w.step("status", d))
 	case errors.Is(err, ethereum.ErrRefused), errors.Is(err, errTooLate):
@@ -194,10 +204,6 @@ func (w *writer) finish(ctx context.Context, r *ethereum.Registrar, d did.DID) e
 	default:
 		return fmt.Errorf("%w\nThis run sent nothing and showed no node the DID, so you can repeat \"%s\"", err, w.step("register", d))
 	}
-	if err := w.settle(d, path, a); err != nil {
-		return fmt.Errorf("the agent is registered, but \"commit\" would not know that; run \"register\" again: %w", err)
-	}
-	return nil
 }
 
 func (t *tool) activate() *cobra.Command {

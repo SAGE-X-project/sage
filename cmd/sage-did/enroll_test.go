@@ -22,6 +22,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"slices"
 	"strings"
 	"testing"
@@ -148,8 +149,10 @@ func TestEnroll(t *testing.T) {
 				if err != nil && !strings.Contains(err.Error(), o.says) {
 					t.Errorf("got %v, want %q", err, o.says)
 				}
-				if o.err != nil && !errors.Is(o.err, errUnclear) && errors.Is(err, errUnclear) {
-					t.Errorf("not sure of %v", err)
+				for _, sent := range []error{errUnclear, errTooLate} { // an error of a transaction that was sent
+					if errors.Is(err, sent) != errors.Is(o.err, sent) {
+						t.Errorf("%v, want %v", err, o.err)
+					}
 				}
 				hashes := []ethereum.TxHash{}
 				for _, a := range o.answers[:min(o.calls, len(o.answers))] {
@@ -164,6 +167,33 @@ func TestEnroll(t *testing.T) {
 				}
 			})
 		})
+	}
+}
+
+// What the user reads: whether something was sent, and what to do.
+func TestExplain(t *testing.T) {
+	root := newCommand(strings.NewReader(""), io.Discard, io.Discard)
+	register, _, err := root.Find([]string{"register"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := &writer{cmd: register}
+	const status, withdraw, again = "sage-did status " + testDID, "sage-did withdraw " + testDID, "sage-did register " + testDID
+	for _, o := range []struct {
+		err       error
+		says, not string
+	}{
+		{errUnclear, status, "new keys"},
+		{fmt.Errorf("%w: %w", errTooLate, ethereum.ErrStep), "application is spent", status},
+		{fmt.Errorf("%w: %w", errTooLate, ethereum.ErrStep), withdraw, "sent nothing"},
+		{ethereum.ErrRefused, withdraw, "sent nothing"},
+		{ethereum.ErrStep, status, "spent"},
+		{ethereum.ErrApplication, "--keys or --account", again},
+		{ethereum.ErrStale, again, "spent"},
+	} {
+		if err := w.explain(o.err, mustDID(t)); !errors.Is(err, o.err) && !has(err, o.err.Error()) || !has(err, o.says) || has(err, o.not) {
+			t.Errorf("got %v, want %q and not %q", err, o.says, o.not)
+		}
 	}
 }
 

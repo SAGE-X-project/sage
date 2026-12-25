@@ -615,8 +615,15 @@ func TestNoteThatCannotBeWritten(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(c.home, ".sage", "registered"), 0o500); err != nil {
 		t.Fatal(err)
 	}
-	if out, errOut, err := c.exec("", "activate", testDID); err != nil || out == "" || !strings.Contains(errOut, "warning: \"commit\" will not know that "+testDID+" is registered") {
-		t.Errorf("%v, %q, %q", err, out, errOut)
+	c.committed(5 * time.Minute)
+	c.node.edit(func(n *node) { n.revealed = true })
+	for _, verb := range []string{"status", "activate"} {
+		if out, errOut, err := c.exec("", verb, testDID); err != nil || out == "" || !strings.Contains(errOut, "warning: \"commit\" will not know that "+testDID+" is registered") {
+			t.Errorf("%s: %v, %q, %q", verb, err, out, errOut)
+		}
+	}
+	if left := c.applications(); len(left) != 1 { // without the note it says what the DID is
+		t.Errorf("applications %v", left)
 	}
 }
 
