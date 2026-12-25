@@ -251,86 +251,31 @@ signer, err := store.Signer(id, passphrase)
 
 ### 2. CLI 도구 사용
 
-#### 키 생성
+`sage-crypto`는 에이전트의 키를 암호화된 키 저장소에 보관합니다. 기본 위치는 `~/.sage/keys`입니다. 키는 DID 하나에 속하고 역할이 하나 있습니다. 암호는 터미널에서 묻거나 `--passphrase-file`로 지정한 파일에서 읽습니다.
 
 ```bash
-# Ed25519 키를 생성하고 JWK 파일로 저장
-./sage-crypto generate --type ed25519 --format jwk --output mykey.jwk
+# Ed25519 서명 키를 만든다
+sage-crypto generate did:sage:ethereum:my-agent
+# 두 번째 서명 키를 secp256k1로 만든다
+sage-crypto generate did:sage:ethereum:my-agent --name backup --type secp256k1
+# 다른 에이전트가 암호화할 때 쓰는 X25519 키를 만든다
+sage-crypto generate did:sage:ethereum:my-agent --role kem
+# 레지스트리 트랜잭션 비용을 내는 Ethereum 계정을 만든다
+sage-crypto generate did:sage:ethereum:my-agent --role account
 
-# Secp256k1 키 생성하여 파일로 저장
-./sage-crypto generate --type secp256k1 --format pem --output mykey.pem
+# 저장소에 있는 키를 본다
+sage-crypto list
+# 공개키와 Ethereum 주소를 본다
+sage-crypto show did:sage:ethereum:my-agent --role account
 
-# 키 생성하여 저장소에 저장
-./sage-crypto generate --type ed25519 --format storage --storage-dir ./keys --key-id mykey
+# 이전 버전이 파일에 쓴 키를 가져온다
+sage-crypto import did:sage:ethereum:my-agent --name old --in mykey.jwk --format jwk
+
+# 키를 완전히 지운다
+sage-crypto delete did:sage:ethereum:my-agent --name old --yes
 ```
 
-#### 메시지 서명
-
-```bash
-# JWK 키 파일로 서명
-./sage-crypto sign --key mykey.jwk --message "Hello, World!"
-
-# PEM 키로 파일 서명
-./sage-crypto sign --key mykey.pem --format pem --message-file document.txt
-
-# 저장소의 키로 서명
-./sage-crypto sign --storage-dir ./keys --key-id mykey --message "Test message"
-
-# stdin에서 메시지 읽어 서명 (base64 출력)
-echo "Message to sign" | ./sage-crypto sign --key mykey.jwk --base64
-```
-
-#### 서명 검증
-
-```bash
-# 공개키와 base64 서명으로 검증
-./sage-crypto verify --key public.jwk --message "Hello, World!" --signature-b64 "base64sig..."
-
-# 서명 파일로 검증
-./sage-crypto verify --key mykey.pem --format pem --message-file document.txt --signature-file sig.json
-```
-
-#### 키 회전
-
-```bash
-# 키 회전 (이전 키 삭제)
-./sage-crypto rotate --storage-dir ./keys --key-id mykey
-
-# 키 회전 (이전 키 보관)
-./sage-crypto rotate --storage-dir ./keys --key-id mykey --keep-old
-```
-
-#### 키 목록 조회
-
-```bash
-# 저장소의 모든 키 목록
-./sage-crypto list --storage-dir ./keys
-```
-
-#### 블록체인 주소 생성
-
-```bash
-# Ed25519 키로 Solana 주소 생성
-./sage-crypto generate --type ed25519 --format storage --storage-dir ./keys --key-id alice-sol
-./sage-crypto address generate --storage-dir ./keys --key-id alice-sol --chain solana
-
-# Secp256k1 키로 Ethereum 주소 생성
-./sage-crypto generate --type secp256k1 --format storage --storage-dir ./keys --key-id alice-eth
-./sage-crypto address generate --storage-dir ./keys --key-id alice-eth --chain ethereum
-
-# 모든 호환 가능한 블록체인 주소 생성
-./sage-crypto address generate --storage-dir ./keys --key-id alice-eth --all
-```
-
-#### 블록체인 주소 파싱
-
-```bash
-# Ethereum 주소 파싱 및 검증
-./sage-crypto address parse 0x742d35Cc6634C0532925a3b844Bc9e7595f2bd80
-
-# Solana 주소 파싱 및 검증
-./sage-crypto address parse 9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM
-```
+이 도구는 개인키를 출력하거나 내보내지 않고, 메시지에 서명하거나 서명을 검증하지도 않습니다. 그런 작업과 Solana 주소 생성에는 이 라이브러리의 패키지를 사용하세요. 에이전트를 등록하는 순서, 키를 교체하는 순서, 옛 명령 대신 쓸 명령은 [CLI 안내서](../cli/cli-guide-ko.md)에 있습니다.
 
 ## 블록체인 지원
 
@@ -406,94 +351,11 @@ func init() {
 }
 ```
 
-## 실제 사용 예제
-
-### 1. 전체 워크플로우 예제 (블록체인 포함)
-
-```bash
-# 1. 키 저장소 디렉토리 생성
-mkdir -p ./my-keys
-
-# 2. Ed25519 키 생성 및 저장
-./sage-crypto generate --type ed25519 --format storage \
-    --storage-dir ./my-keys --key-id alice-key
-
-# 3. 키 목록 확인
-./sage-crypto list --storage-dir ./my-keys
-
-# 4. 메시지 서명
-echo "Important message from Alice" | ./sage-crypto sign \
-    --storage-dir ./my-keys --key-id alice-key \
-    --output alice-signature.json
-
-# 5. 서명 검증
-./sage-crypto verify --storage-dir ./my-keys --key-id alice-key \
-    --message "Important message from Alice" \
-    --signature-file alice-signature.json
-
-# 6. 블록체인 주소 생성
-./sage-crypto address generate --storage-dir ./my-keys --key-id alice-key --all
-
-# 7. 키 회전
-./sage-crypto rotate --storage-dir ./my-keys --key-id alice-key --keep-old
-```
-
-### 2. JWK 형식 사용 예제
-
-```bash
-# JWK 키 생성
-./sage-crypto generate --type ed25519 --format jwk --output alice.jwk
-
-# JWK 키로 서명
-./sage-crypto sign --key alice.jwk --message "Test message" --output signature.json
-
-# 서명 검증
-./sage-crypto verify --key alice.jwk --message "Test message" --signature-file signature.json
-```
-
-### 3. PEM 형식 사용 예제
-
-```bash
-# PEM 키 생성
-./sage-crypto generate --type secp256k1 --format pem --output bob.pem
-
-# PEM 키로 파일 서명
-echo "Document content" > document.txt
-./sage-crypto sign --key bob.pem --format pem --message-file document.txt --base64
-
-# Base64 서명을 직접 검증
-./sage-crypto verify --key bob.pem --format pem --message-file document.txt \
-    --signature-b64 "MEUCIQDx..."
-```
-
-### 4. 블록체인 통합 예제
-
-```bash
-# Ethereum과 Solana를 위한 키 생성
-./sage-crypto generate --type secp256k1 --format storage --storage-dir ./keys --key-id eth-key
-./sage-crypto generate --type ed25519 --format storage --storage-dir ./keys --key-id sol-key
-
-# 각 키에 대한 블록체인 주소 생성
-./sage-crypto address generate --storage-dir ./keys --key-id eth-key --all
-./sage-crypto address generate --storage-dir ./keys --key-id sol-key --all
-
-# 특정 체인의 주소만 생성
-./sage-crypto address generate --storage-dir ./keys --key-id eth-key --chain ethereum
-./sage-crypto address generate --storage-dir ./keys --key-id sol-key --chain solana
-
-# 주소 검증
-./sage-crypto address parse 0x742d35Cc6634C0532925a3b844Bc9e7595f2bd80
-./sage-crypto address parse 9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM
-
-# JSON 형식으로 주소 내보내기
-./sage-crypto address generate --storage-dir ./keys --key-id eth-key --all --output addresses.json
-```
-
 ## 보안 고려사항
 
-1. **키 파일 권한**: 생성된 키 파일은 자동으로 `0600` 권한으로 설정되어 소유자만 읽고 쓸 수 있습니다.
+1. **키 파일 권한**: `storage.NewFileKeyStorage`는 개인키를 암호화하지 않고 `0600` 권한의 파일에 씁니다. `sage-crypto`의 키 저장소(`adapters/keystore/file`)는 개인키를 암호화합니다.
 
-2. **키 회전**: 정기적인 키 회전을 권장합니다. `--keep-old` 옵션을 사용하면 이전 키를 보관할 수 있습니다.
+2. **키 회전**: 정기적인 키 회전을 권장합니다. 에이전트의 옛 키는 어떤 검증자도 쓰지 않을 때까지 남겨 두세요. 순서는 [CLI 안내서](../cli/cli-guide-ko.md#서명-키-교체하기)에 있습니다.
 
 3. **저장소 보안**: 파일 기반 저장소를 사용할 때는 디렉토리 권한을 적절히 설정하세요.
 
@@ -520,17 +382,13 @@ echo "Document content" > document.txt
 
 ## 문제 해결
 
+여기에는 라이브러리의 오류를 적었습니다. `sage-crypto`의 오류는 [CLI 안내서](../cli/cli-guide-ko.md#문제-해결)에 있습니다.
+
 ### 키를 찾을 수 없음
 ```
 Error: key not found
 ```
 저장소 디렉토리와 키 ID를 확인하세요.
-
-### 잘못된 서명
-```
-Signature verification FAILED
-```
-올바른 키와 메시지를 사용하고 있는지 확인하세요.
 
 ### 권한 오류
 ```

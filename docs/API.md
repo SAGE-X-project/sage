@@ -391,18 +391,13 @@ docker-compose up -d postgres redis blockchain
 ### 2. Generate Agent Credentials
 
 ```bash
-# Generate client agent credentials
-./build/bin/sage-crypto generate -o alice
-
-# Generate server agent credentials
-./build/bin/sage-crypto generate -o server
-
-# Register DIDs (development only)
-./build/bin/sage-did register \
-  --key alice/private.key \
-  --name "Alice Agent" \
-  --chain-id 1337
+# Generate the signing key, the kem key and the account of an agent
+./build/bin/sage-crypto generate did:sage:ethereum:alice
+./build/bin/sage-crypto generate did:sage:ethereum:alice --role kem
+./build/bin/sage-crypto generate did:sage:ethereum:alice --role account
 ```
+
+Do the same for the server with its own DID. The [CLI guide](cli/cli-guide-en.md#register-an-agent) shows how to register both agents.
 
 ### 3. Start Server
 
@@ -685,15 +680,11 @@ SAGE protects against:
 #### 1. Key Management
 
 ```bash
-# Generate keys securely
-./sage-crypto generate -o agent_name
-
-# Permissions
-chmod 600 agent_name/private.key
-chmod 644 agent_name/public.key
+# Generate a key in the encrypted key store, by default ~/.sage/keys
+./sage-crypto generate did:sage:ethereum:my-agent
 
 # Storage
-#  DO: Use encrypted key stores (HashiCorp Vault, AWS KMS)
+#  DO: Use encrypted key stores (sage-crypto, HashiCorp Vault, AWS KMS)
 #  DON'T: Commit keys to version control
 #  DON'T: Share keys between environments
 ```
@@ -701,16 +692,20 @@ chmod 644 agent_name/public.key
 #### 2. DID Registration
 
 ```bash
-# Production DID registration
-./sage-did register \
-  --key /secure/path/private.key \
-  --name "Production Agent" \
-  --chain-id 1 \  # Mainnet
-  --confirm
+# The network and the registry are in ~/.sage/network.json
+./sage-did commit did:sage:ethereum:my-agent --name "Production Agent" --endpoint https://agent.example
 
-# Verify registration
-./sage-did resolve did:sage:ethereum:0x...
+# One minute to one hour later
+./sage-did register did:sage:ethereum:my-agent
+
+# After the activation delay
+./sage-did activate did:sage:ethereum:my-agent
+
+# What a verifier accepts
+./sage-did resolve did:sage:ethereum:my-agent
 ```
+
+See the [CLI guide](cli/cli-guide-en.md).
 
 #### 3. Session Configuration
 

@@ -59,8 +59,8 @@ SECTIONS = [
 ]
 
 CLI_TOOLS = [
-    ("sage-crypto", "key generation, import/export (JWK, PEM), signing, verification and address derivation"),
-    ("sage-did", "agent registration (commit -> register -> activate), resolution, key and A2A card management"),
+    ("sage-crypto", "an encrypted store for the keys of agents: generate, import (hex, JWK, PEM), show, list, delete"),
+    ("sage-did", "agents in the registry: commit, register, activate, update, close, keys, cards, and what a verifier accepts"),
     ("sage-verify", "health, blockchain and system checks; `deployment` prints the configuration and deployment record for a network and tests the RPC and registry code"),
 ]
 

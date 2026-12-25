@@ -80,6 +80,12 @@ func TestString(t *testing.T) {
 		t.Errorf("String should contain branch name, got: %s", str)
 	}
 
+	// A short commit is printed as it is.
+	GitCommit = "abc"
+	if str := String(); !strings.Contains(str, "commit: abc,") {
+		t.Errorf("String should contain the short commit, got: %s", str)
+	}
+
 	// Restore original values
 	Version = origVersion
 	GitCommit = origCommit

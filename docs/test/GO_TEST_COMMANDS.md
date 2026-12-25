@@ -368,262 +368,56 @@ go test -v github.com/sage-x-project/sage/pkg/agent/hpke
 
 ## 8. CLI 도구 검증
 
-### 8.1 sage-crypto CLI
+### 8.1 자동 테스트
 
-#### 8.1.1 키 생성 CLI
-
-**Ed25519 키 생성**:
+첫 명령은 두 도구의 명령, 키 파일, 암호 입력을 체인 없이 검사한다. 둘째 명령은 시뮬레이션 체인에서 두 도구로 에이전트를 등록하고, 바꾸고, 비활성화한다. 네트워크에는 연결하지 않는다.
 
 ```bash
-./build/bin/sage-crypto generate --type ed25519 --format jwk --output /tmp/test-ed25519.jwk
-test -f /tmp/test-ed25519.jwk && echo " 키 생성 성공"
-cat /tmp/test-ed25519.jwk | jq -r '.private_key.kty, .private_key.crv'
+go test ./cmd/sage-crypto ./cmd/sage-did ./internal/cli
+(cd adapters/registry/ethereum/chaintest && go test -run TestTools .)
 ```
 
-**예상 결과**:
-```
- 키 생성 성공
-OKP
-Ed25519
-```
+### 8.2 sage-crypto 직접 실행하기
 
-**Secp256k1 키 생성**:
+임시 디렉터리에 키 저장소를 만들므로 `~/.sage`를 건드리지 않는다.
 
 ```bash
-./build/bin/sage-crypto generate --type secp256k1 --format jwk --output /tmp/test-secp256k1.jwk
+make build
+export PATH="$PWD/build/bin:$PATH"
+T="$(mktemp -d)"
+echo test-passphrase > "$T/pass"
+DID=did:sage:ethereum:test
+
+sage-crypto generate "$DID" --keys "$T/keys" --passphrase-file "$T/pass"
+sage-crypto generate "$DID" --name eth --type secp256k1 --keys "$T/keys" --passphrase-file "$T/pass"
+sage-crypto generate "$DID" --role kem --keys "$T/keys" --passphrase-file "$T/pass"
+sage-crypto generate "$DID" --role account --keys "$T/keys" --passphrase-file "$T/pass"
+sage-crypto list --keys "$T/keys"
+sage-crypto show "$DID" --role account --keys "$T/keys" --passphrase-file "$T/pass"
+sage-crypto delete "$DID" --name eth --yes --keys "$T/keys"
 ```
 
-#### 8.1.2 서명 CLI
+`list`는 키 네 개를 이렇게 보여 준다.
 
-**메시지 서명**:
+```
+DID                     ROLE     NAME  TYPE
+did:sage:ethereum:test  kem            x25519
+did:sage:ethereum:test  signing        ed25519
+did:sage:ethereum:test  signing  eth   secp256k1
+did:sage:ethereum:test  account        secp256k1
+```
+
+### 8.3 sage-did 직접 실행하기
+
+레지스트리 컨트랙트, 이더가 든 account 키, 네트워크 파일이 필요하다. `register`는 `commit`을 실행하고 1분이 지나야 하고, `activate`는 활성화 대기 시간이 지나야 한다. 준비하는 방법은 [CLI 안내서](../cli/cli-guide-ko.md#네트워크-파일)에 있다.
 
 ```bash
-# 메시지 작성
-echo "test message" > /tmp/msg.txt
-
-# 서명 생성
-./build/bin/sage-crypto sign --key /tmp/test-ed25519.jwk --message-file /tmp/msg.txt --output /tmp/sig.bin
-
-# 확인
-test -f /tmp/sig.bin && echo " 서명 생성 성공"
-ls -lh /tmp/sig.bin
-```
-
-**예상 결과**:
-```
-Signature saved to: /tmp/sig.bin
- 서명 생성 성공
--rw-r--r-- 1 user group 190 Oct 22 10:00 /tmp/sig.bin
-```
-
-#### 8.1.3 검증 CLI
-
-**서명 검증**:
-
-```bash
-./build/bin/sage-crypto verify --key /tmp/test-ed25519.jwk --message-file /tmp/msg.txt --signature-file /tmp/sig.bin
-```
-
-**예상 결과**:
-```
-Signature verification PASSED
-Key Type: Ed25519
-Key ID: 67afcf6c322beb76
-```
-
-#### 8.1.4 주소 생성 CLI (Ethereum)
-
-**Ethereum 주소 생성**:
-
-```bash
-# Secp256k1 키 생성
-./build/bin/sage-crypto generate --type secp256k1 --format jwk --output /tmp/test-secp256k1.jwk
-
-# Ethereum 주소 생성
-./build/bin/sage-crypto address generate --key /tmp/test-secp256k1.jwk --chain ethereum
-```
-
-**예상 결과**:
-```
-Ethereum Address: 0x742d35Cc6634C0532925a3b844Bc9e7595f2bd80
-```
-
-### 8.2 sage-did CLI
-
-**주요 명령어**:
-- `register`: 새로운 AI 에이전트 등록
-- `resolve`: DID로 에이전트 메타데이터 조회
-- `list`: 소유자 주소로 에이전트 목록 조회
-- `update`: 에이전트 메타데이터 업데이트
-- `deactivate`: 에이전트 비활성화
-- `key`: 에이전트 키 관리 (add, list, revoke, verify-pop)
-
-#### 8.2.1 DID 키 생성 (sage-crypto 사용)
-
-**Ed25519 키 생성**:
-
-```bash
-# sage-crypto를 사용하여 Ed25519 키 생성
-./build/bin/sage-crypto generate --type ed25519 --format jwk --output /tmp/did-key.jwk
-
-# 키 정보 확인
-cat /tmp/did-key.jwk | jq -r '.private_key.kty, .private_key.crv'
-```
-
-**예상 결과**:
-```
-Key saved to: /tmp/did-key.jwk
-OKP
-Ed25519
-```
-
-**Secp256k1 키 생성 (Ethereum 호환)**:
-
-```bash
-./build/bin/sage-crypto generate --type secp256k1 --format jwk --output /tmp/eth-key.jwk
-```
-
-#### 8.2.2 DID 조회 CLI
-
-**기본 조회 (JSON 형식)**:
-
-```bash
-./build/bin/sage-did resolve did:sage:ethereum:<agent-id> \
-  --rpc http://localhost:8545 \
-  --contract 0xYourContractAddress
-```
-
-**텍스트 형식으로 조회**:
-
-```bash
-./build/bin/sage-did resolve did:sage:ethereum:<agent-id> \
-  --rpc http://localhost:8545 \
-  --contract 0xYourContractAddress \
-  --format text
-```
-
-**예상 결과** (JSON):
-```json
-{
-  "did": "did:sage:ethereum:xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx",
-  "publicKey": "0x1234...",
-  "endpoint": "https://agent.example.com",
-  "owner": "0xabcd...",
-  "isActive": true,
-  "name": "My Agent",
-  "capabilities": {}
-}
-```
-
-#### 8.2.3 DID 등록 CLI
-
-**단일 키로 등록**:
-
-```bash
-# 로컬 블록체인 노드 실행 필요 (Hardhat/Anvil)
-./build/bin/sage-did register \
-  --chain ethereum \
-  --name "My SAGE Agent" \
-  --endpoint "https://agent.example.com" \
-  --key /tmp/eth-key.jwk \
-  --rpc http://localhost:8545 \
-  --contract 0xYourContractAddress \
-  --private-key 0xYourPrivateKeyForGasFees
-```
-
-**다중 키로 등록 (Multi-Key Registration)**:
-
-```bash
-# 여러 타입의 키로 등록 (Ed25519, ECDSA, X25519)
-./build/bin/sage-did register \
-  --chain ethereum \
-  --name "Multi-Key Agent" \
-  --endpoint "https://agent.example.com" \
-  --key /tmp/eth-key.jwk \
-  --additional-keys /tmp/ed25519.jwk,/tmp/x25519.key \
-  --key-types ed25519,x25519 \
-  --rpc http://localhost:8545 \
-  --contract 0xYourContractAddress \
-  --private-key 0xYourPrivateKeyForGasFees
-```
-
-**예상 결과**:
-```
-Registering agent on ethereum...
-Transaction Hash: 0x1234567890abcdef...
-Block Number: 15
-Agent registered successfully!
-DID: did:sage:ethereum:xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
-```
-
-#### 8.2.4 DID 목록 조회 CLI
-
-**테이블 형식으로 조회**:
-
-```bash
-./build/bin/sage-did list \
-  --chain ethereum \
-  --owner 0x742d35Cc6634C0532925a3b844Bc9e7595f2bd80 \
-  --rpc http://localhost:8545 \
-  --contract 0xYourContractAddress \
-  --format table
-```
-
-**JSON 형식으로 조회**:
-
-```bash
-./build/bin/sage-did list \
-  --chain ethereum \
-  --owner 0x742d35Cc6634C0532925a3b844Bc9e7595f2bd80 \
-  --rpc http://localhost:8545 \
-  --contract 0xYourContractAddress \
-  --format json
-```
-
-**예상 결과** (테이블):
-```
-Owner: 0x742d35Cc6634C0532925a3b844Bc9e7595f2bd80
-
-DID                                                            | Name        | Active
----------------------------------------------------------------|-------------|--------
-did:sage:ethereum:12345678-1234-1234-1234-123456789abc       | Agent 1     | true
-did:sage:ethereum:abcdefab-abcd-abcd-abcd-abcdefabcdef       | Agent 2     | true
-
-Total: 2 agents
-```
-
-#### 8.2.5 키 관리 CLI
-
-**에이전트에 추가 키 등록**:
-
-```bash
-./build/bin/sage-did key add \
-  --chain ethereum \
-  did:sage:ethereum:<agent-id> \
-  --key /tmp/new-key.jwk \
-  --rpc http://localhost:8545 \
-  --contract 0xYourContractAddress
-```
-
-**에이전트의 모든 키 조회**:
-
-```bash
-./build/bin/sage-did key list \
-  --chain ethereum \
-  did:sage:ethereum:<agent-id> \
-  --rpc http://localhost:8545 \
-  --contract 0xYourContractAddress
-```
-
-**키 해지**:
-
-```bash
-./build/bin/sage-did key revoke \
-  --chain ethereum \
-  did:sage:ethereum:<agent-id> \
-  --key-id <key-id> \
-  --rpc http://localhost:8545 \
-  --contract 0xYourContractAddress
+sage-did commit did:sage:ethereum:my-agent --name "My agent" --endpoint https://agent.example
+sage-did register did:sage:ethereum:my-agent
+sage-did activate did:sage:ethereum:my-agent
+sage-did resolve did:sage:ethereum:my-agent
+sage-did update did:sage:ethereum:my-agent --endpoint https://moved.example
+sage-did deactivate did:sage:ethereum:my-agent
 ```
 
 ---
@@ -739,44 +533,19 @@ go test -cover ./...
 
 ### 6단계: CLI 도구 검증
 
-**sage-crypto CLI 검증**:
-
 ```bash
-# 키 생성
-./build/bin/sage-crypto generate --type ed25519 --format jwk --output /tmp/test-ed25519.jwk
-./build/bin/sage-crypto generate --type secp256k1 --format jwk --output /tmp/test-secp256k1.jwk
-
-# 서명 및 검증
-echo "test message" > /tmp/msg.txt
-./build/bin/sage-crypto sign --key /tmp/test-ed25519.jwk --message-file /tmp/msg.txt --output /tmp/sig.bin
-./build/bin/sage-crypto verify --key /tmp/test-ed25519.jwk --message-file /tmp/msg.txt --signature-file /tmp/sig.bin
-
-# Ethereum 주소 생성
-./build/bin/sage-crypto address generate --key /tmp/test-secp256k1.jwk --chain ethereum
+go test ./cmd/sage-crypto ./cmd/sage-did ./internal/cli
+(cd adapters/registry/ethereum/chaintest && go test -run TestTools .)
 ```
 
-**sage-did CLI 검증** (TODO: 수정 필요):
-
-```bash
-# DID 키 생성
-./build/bin/sage-did key create --type ed25519 --output /tmp/did-key.jwk
-
-# DID 조회
-./build/bin/sage-did resolve did:sage:ethereum:test-123
-
-# DID 등록 (로컬 블록체인 필요)
-./build/bin/sage-did register --key /tmp/did-key.jwk --chain ethereum --network local
-
-# DID 목록 조회
-./build/bin/sage-did list --owner 0x742d35Cc6634C0532925a3b844Bc9e7595f2bd80
-```
+직접 실행하는 명령은 [8장](#8-cli-도구-검증)에 있다.
 
 ---
 
 ## 문서 정보
 
 - **생성일**: 2025-10-24
-- **최종 업데이트**: 2025-10-24
+- **최종 업데이트**: 2026-12-25 (CLI 부분만)
 - **출처**: SPECIFICATION_VERIFICATION_MATRIX.md
 - **목적**: Go 테스트 및 CLI 명령어 체계적 정리 및 참조 문서
-- **추가된 내용**: 6장 CLI 도구 검증 (sage-crypto, sage-did)
+- **추가된 내용**: 8장 CLI 도구 검증 (sage-crypto, sage-did)
