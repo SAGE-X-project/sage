@@ -40,6 +40,10 @@ One pull request to `main` prepares the release:
    exists. Consumers ignore it and get the version that is named, which is why
    a pseudo-version or `v0.0.0` is refused.
 2. Add the changes to `CHANGELOG.md`.
+3. For the first release of the new modules, correct what `README.md` (State,
+   Quick start, Tools) and `SECURITY.md` (Supported versions) say about it:
+   both state that there is no release and no tag, and the quick start names a
+   commit.
 
 Check each module with `python3 .github/scripts/release_module.py check <tag>`.
 
