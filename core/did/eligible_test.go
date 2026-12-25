@@ -72,16 +72,72 @@ func TestEligibleKeys(t *testing.T) {
 	}
 }
 
+// TestHasEligibleKey: it agrees with EligibleKeys for every key, also when a
+// key is listed twice and only its second entry has a valid proof.
+func TestHasEligibleKey(t *testing.T) {
+	k := newEvalKeys(t)
+	noProof, other := entry(t, k.k1, evalDID, nil), entry(t, k.k1b, evalDID, nil)
+	noProof.Signature, other.Signature = nil, noProof.Signature
+	x := Key{Type: KeyTypeX25519, KeyData: k.ed.Public().Bytes(), Verified: true} // the bytes of a signing key
+	short := Key{Type: KeyTypeEd25519, KeyData: []byte{1}}
+	a, err := evaluate(t, activeRecord(t, noProof, other, x, entry(t, k.k1, evalDID, nil), short))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]struct {
+		pub  crypto.PublicKey
+		want bool
+	}{"listed twice": {k.k1.Public(), true}, "proof of another key": {k.k1b.Public(), false}, "listed as X25519": {k.ed.Public(), false}, "nil": {nil, false}} {
+		if got := a.HasEligibleKey(c.pub); got != c.want {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+	if (Agent{}).HasEligibleKey(k.k1.Public()) || (Agent{}).HasEligibleKey(nil) {
+		t.Error("the zero agent has a key")
+	}
+}
+
+// TestHasEligibleKeyCost: a key that the record does not list costs no check
+// of a proof, so a card that names the DID of an agent with 32 keys and is
+// signed by another key is cheap to refuse. The allocations stand for the work.
+func TestHasEligibleKeyCost(t *testing.T) {
+	k := newEvalKeys(t)
+	one := entry(t, k.k1, evalDID, nil)
+	keys := make([]Key, MaxKeys)
+	for i := range keys {
+		keys[i] = one
+	}
+	a, err := evaluate(t, activeRecord(t, keys...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := testing.AllocsPerRun(10, func() {
+		if crypto.VerifyPoP(k.k1.Public(), one.KeyData, evalDID, one.Signature) != nil {
+			t.Error("proof")
+		}
+	})
+	all := testing.AllocsPerRun(10, func() { a.EligibleKeys() })
+	listed := testing.AllocsPerRun(10, func() { a.HasEligibleKey(k.k1.Public()) })
+	other := testing.AllocsPerRun(10, func() { a.HasEligibleKey(k.k1b.Public()) })
+	if check < 1 || other > all-MaxKeys*check || listed > all-(MaxKeys-1)*check {
+		t.Fatalf("allocations: %v for a proof, %v for all keys, %v for a listed key, %v for another", check, all, listed, other)
+	}
+}
+
 // TestAgentKeepsWhatWasEvaluated: an agent does not change when the resolver
 // changes the record it returned, and it hands out copies.
 func TestAgentKeepsWhatWasEvaluated(t *testing.T) {
 	k := newEvalKeys(t)
 	rec := activeRecord(t, entry(t, k.k1, evalDID, nil), entry(t, k.ed, evalDID, nil))
 	rec.Name, rec.Description, rec.Endpoint, rec.Capabilities = "n", "d", "https://a.example", []byte(`{"a":"b"}`)
+	rec.PublicKEMKey = bytes.Repeat([]byte{7}, 32)
 	rec.CreatedAt, rec.UpdatedAt = time.Unix(1, 0), time.Unix(2, 0)
 	a, err := evaluate(t, rec)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if a.record().PublicKEMKey != nil {
+		t.Fatal("the agent keeps the dedicated field, which is a KEM key only when it is selected")
 	}
 	rec.Capabilities[2], rec.Keys[0].KeyData[5], rec.Keys[1].Signature[0] = 'x', rec.Keys[0].KeyData[5]^1, rec.Keys[1].Signature[0]^1
 	rec.Keys[0] = Key{}

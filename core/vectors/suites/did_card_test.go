@@ -31,7 +31,7 @@ import (
 
 func cardCase(t *testing.T, name string) vectors.Case {
 	t.Helper()
-	s, err := Card()
+	s, err := DID()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,8 +77,8 @@ func object(t *testing.T, text any) map[string]any {
 // order of the members, which JSON does not define, is another.
 func TestCardReproducesPublished(t *testing.T) {
 	want := storedCard(t, published+"/did.json")
-	if got := storedCard(t, "testdata/card.json"); !reflect.DeepEqual(got, want) {
-		t.Fatalf("testdata/card.json has another vector:\n got %v\nwant %v", got, want)
+	if got := storedCard(t, "testdata/did.json"); !reflect.DeepEqual(got, want) {
+		t.Fatalf("testdata/did.json has another vector:\n got %v\nwant %v", got, want)
 	}
 	c, output := cardCase(t, "a2a-card-proof-ed25519"), want["output"].(map[string]any)
 	if err := c.Verify(c.Input, output); err != nil {

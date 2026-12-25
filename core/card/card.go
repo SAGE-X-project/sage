@@ -123,8 +123,9 @@ type Service struct {
 // content is a card whose size and syntax are right and whose parts agree
 // with each other (07 §3 steps 1 to 3). Nothing in it is verified.
 //
-// It has none of the dates: proof.created is not signed (E07-07), and created
-// and updated are the registry's, which the record has.
+// It has none of the dates. proof.created is not signed (E07-07). created and
+// updated are signed, but they are what the agent wrote, and nobody compares
+// them with the dates of the record.
 type content struct {
 	id                did.DID
 	name, description string

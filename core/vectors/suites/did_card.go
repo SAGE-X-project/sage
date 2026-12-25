@@ -40,9 +40,6 @@ import (
 	"github.com/sage-x-project/sage/core/vectors"
 )
 
-// CardDescription is the description of the card suite file.
-const CardDescription = "A2A agent card (07): the registry record as a JSON document with a proof, a signature over JCS(card without proof) with a base58 proofValue. In the reject vectors, card_json is the card as received at verify_at (Unix seconds), and record is what the registry returns for its id, read at that time. A card whose signed members were changed is signed again by the key of the proof, unless the description says otherwise, so only the named rule rejects it."
-
 const (
 	labelX25519A    = "sage-spec/vectors/x25519/agent-a"
 	cardEndpoint    = "https://agent-a.example/a2a"
@@ -135,13 +132,19 @@ func kemPublic(label string) ([]byte, error) {
 	return pub[:], nil
 }
 
-// Card returns the card suite: the published a2a-card-proof-ed25519, its
-// secp256k1 counterpart and the errata §11 reject cases of 07, with a card
-// that has the members id and Id (E02-03) and one with 33 keys (E02-06).
-func Card() (vectors.Suite, error) {
+// didCards returns the cases of 07, which errata §11 keeps in the did suite:
+// the published a2a-card-proof-ed25519, its secp256k1 counterpart and the
+// reject cases, with a card that has the members id and Id (E02-03) and one
+// with 33 keys (E02-06).
+//
+// In a reject case, card_json is the card as received at verify_at (Unix
+// seconds), and record is what the registry returns for its id at that time.
+// A card whose signed members were changed is signed again by the key of the
+// proof, except in card-proof-tampered, so only the named rule rejects it.
+func didCards() ([]vectors.Case, error) {
 	m, err := newPoPMaterial()
 	if err != nil {
-		return vectors.Suite{}, err
+		return nil, err
 	}
 	in := func(label, value string) map[string]any {
 		return map[string]any{"created": cardCreated, "did": popDID, "endpoint": cardEndpoint, "kem_label": labelX25519A,
@@ -162,10 +165,7 @@ func Card() (vectors.Suite, error) {
 		},
 	}
 	rejects, err := cardRejects(m)
-	if err != nil {
-		return vectors.Suite{}, err
-	}
-	return vectors.Suite{Name: "card", Description: CardDescription, Cases: append(cases, rejects...)}, nil
+	return append(cases, rejects...), err
 }
 
 func cardRejects(m *popMaterial) ([]vectors.Case, error) {
@@ -235,6 +235,7 @@ func cardRejects(m *popMaterial) ([]vectors.Case, error) {
 }
 
 func cardReject(name, desc string, reason obs.Reason, text string, record map[string]any) vectors.Case {
+	desc += ". card_json is the card received at verify_at, when the registry returns record for its id."
 	return vectors.Case{Name: name, Mode: vectors.ModeReject, Description: desc, Reject: rejectCard, Reason: reason,
 		Input: map[string]any{"card_json": text, "record": record, "verify_at": evaluationTime}}
 }
@@ -396,5 +397,5 @@ func receiveCard(received string, rec did.Record, at int64) (card.VerifiedCard, 
 	if err != nil {
 		return card.VerifiedCard{}, err
 	}
-	return v.Verify(context.Background(), []byte(received))
+	return v.Verify(context.Background(), did.DID{}, []byte(received))
 }

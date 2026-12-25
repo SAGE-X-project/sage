@@ -86,11 +86,7 @@ func TestSuiteFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cardSuite, err := Card()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, s := range []vectors.Suite{JCS(), crypto, didSuite, RFC9421(), sessionSuite, Transport(), cardSuite} {
+	for _, s := range []vectors.Suite{JCS(), crypto, didSuite, RFC9421(), sessionSuite, Transport()} {
 		r := runner(t, s, generator)
 		name := vectors.FileName(s.Name)
 		// Verify-mode outputs come from the previous file: this suite's own

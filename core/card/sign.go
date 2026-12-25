@@ -81,9 +81,14 @@ func (c SignedCard) Bytes() []byte {
 // §2). The card lists the eligible keys of the record, and the signer's key
 // must be one of them.
 //
-// The spec does not say how capability names are found in the free-form object
-// of the record. Sign takes the strings of its member capabilities, or else of
-// functions, as the draft.1 generator did.
+// The spec does not say how a card shows the free-form object of the record.
+// Sign takes the capability names from its member capabilities, or from
+// functions when that is empty, and the further services from endpoints (07
+// §1), all by their exact names; a member that is null counts as absent. What
+// a card cannot show there is an error, so that nothing is left out unnoticed.
+// Any other member is ignored, whatever its form. One of them can have a name
+// that differs only in case, such as Endpoints: 02 §2 forbids that in signed
+// JSON, which the object of the record is not.
 func (s *Signer) Sign(ctx context.Context, a did.Agent) (SignedCard, error) {
 	if s == nil || s.signer == nil {
 		return SignedCard{}, ErrSigner
@@ -156,7 +161,7 @@ func project(a did.Agent, keys []did.EligibleKey) (map[string]any, error) {
 	if p.CreatedAt.IsZero() || p.UpdatedAt.IsZero() {
 		return nil, fmt.Errorf("%w: the record has no creation or update time", ErrCard)
 	}
-	names, services, err := capabilities(p.Capabilities)
+	names, services, err := readCapabilities(p.Capabilities)
 	if err != nil {
 		return nil, err
 	}
@@ -188,55 +193,6 @@ func keyID(a did.Agent, k did.EligibleKey) string {
 }
 
 func format(t time.Time) string { return t.UTC().Format(time.RFC3339Nano) }
-
-// capabilities returns the capability names and the further services in the
-// free-form object of a record. An entry that a card cannot show is an error:
-// leaving it out would sign a card that hides it from the agent's owner.
-func capabilities(raw []byte) ([]string, []Service, error) {
-	names := []string{"message-signing", "message-verification"} // 07 §1
-	if len(raw) == 0 {
-		return names, nil, nil
-	}
-	lim := jcs.SignedLimits()
-	lim.Numbers = true // the object is not signed JSON
-	root, err := jcs.Parse(raw, lim)
-	if err != nil || root.Kind() != jcs.KindObject {
-		return nil, nil, fmt.Errorf("%w: capabilities of the record is not a JSON object", ErrCard)
-	}
-	for _, member := range []string{"capabilities", "functions"} {
-		v, ok := root.Get(member)
-		if !ok {
-			continue
-		}
-		list, err := texts(v)
-		if err != nil {
-			return nil, nil, fmt.Errorf("%w: %s of the record is not an array of strings", ErrCard, member)
-		}
-		if len(list) > 0 {
-			names = list
-		}
-		break
-	}
-	v, ok := root.Get("endpoints")
-	if !ok {
-		return names, nil, nil
-	}
-	list, err := items(v)
-	if err != nil {
-		return nil, nil, fmt.Errorf("%w: endpoints of the record is not an array", ErrCard)
-	}
-	services := make([]Service, len(list))
-	for i, item := range list {
-		kind, _ := item.Get(memberType)
-		uri, _ := item.Get(memberURI)
-		services[i].Type, _ = kind.Str()
-		services[i].URI, _ = uri.Str()
-		if services[i].Type == "" || services[i].URI == "" {
-			return nil, nil, fmt.Errorf("%w: an endpoint of the record has no type or uri", ErrCard)
-		}
-	}
-	return names, services, nil
-}
 
 func canonical(card map[string]any) ([]byte, error) {
 	raw, err := json.Marshal(card)

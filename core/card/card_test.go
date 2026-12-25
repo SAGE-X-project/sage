@@ -219,7 +219,7 @@ func resign(t testing.TB, k crypto.Signer, card object) []byte {
 func refused(t *testing.T, f fixture, data []byte, want obs.Reason) {
 	t.Helper()
 	f.ev.all = nil
-	c, err := f.v.Verify(ctx, data)
+	c, err := f.v.Verify(ctx, did.DID{}, data)
 	var r *core.Rejection
 	if !errors.As(err, &r) {
 		t.Fatalf("got %v, want a rejection with %v", err, want)
@@ -238,7 +238,7 @@ func refused(t *testing.T, f fixture, data []byte, want obs.Reason) {
 func accepted(t *testing.T, f fixture, data []byte) VerifiedCard {
 	t.Helper()
 	f.ev.all = nil
-	c, err := f.v.Verify(ctx, data)
+	c, err := f.v.Verify(ctx, did.DID{}, data)
 	if err != nil || !c.Valid() {
 		t.Fatalf("not accepted: %s", detail(err))
 	}
@@ -748,8 +748,41 @@ func TestRegistryDecides(t *testing.T) {
 	same := edit(t, k, rec, func(c, _ object, _ []any) {
 		c["service"] = append(c["service"].([]any), object{"type": "MessageService", "uri": endpoint}, object{"type": "X", "uri": "https://x.example"})
 	})
-	if s := accepted(t, verifier(t, rec), same).Services(); len(s) != 3 || s[2] != (Service{"X", "https://x.example"}) {
-		t.Fatalf("services %v", s)
+	c := accepted(t, verifier(t, rec), same)
+	if s := c.Services(); len(s) != 3 || s[2] != (Service{"X", "https://x.example"}) || c.Endpoint() != endpoint {
+		t.Fatalf("services %v, endpoint %q", s, c.Endpoint())
+	}
+	// Name and Description are those of the card that was signed.
+	now := with(func(r *did.Record) { r.Name, r.Description = "renamed", "another agent" })
+	if c := accepted(t, verifier(t, now), good); c.Name() != "alice" || c.Description() != "an agent" || c.Agent().Profile().Name != "renamed" {
+		t.Fatalf("name %q, description %q", c.Name(), c.Description())
+	}
+}
+
+// TestForgedCardIsCheap: a card that names an agent with 32 keys, signed with
+// another key, costs no check of the agent's proofs of possession. The
+// allocations stand for the work.
+func TestForgedCardIsCheap(t *testing.T) {
+	victim, forger := k1Key(t, 1), edKey(t, 77)
+	one := listed(t, victim, aliceDID)
+	forged := signed(t, forger, record(t, aliceDID, listed(t, forger, aliceDID)))
+	v, err := NewVerifier(clock.NewFixed(t0()), settings(t), fixed32{record(t, aliceDID, slices.Repeat([]did.Key{one}, did.MaxKeys)...)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	allocs := func(f func()) float64 { return testing.AllocsPerRun(10, f) }
+	proof := allocs(func() {
+		if crypto.VerifyPoP(victim.Public(), one.KeyData, aliceDID, one.Signature) != nil {
+			t.Error("proof")
+		}
+	})
+	all := allocs(func() {
+		if _, err := v.Verify(ctx, did.DID{}, forged); !errors.Is(err, core.ErrAuthentication) {
+			t.Errorf("%v", err)
+		}
+	})
+	if proof < 1 || all >= did.MaxKeys*proof {
+		t.Fatalf("%v allocations for a proof, %v for a forged card", proof, all)
 	}
 }
 
@@ -814,7 +847,7 @@ func TestConfig(t *testing.T) {
 		}
 	}
 	for _, v := range []*Verifier{nil, {}} {
-		if got, err := v.Verify(ctx, nil); got.Valid() || !errors.Is(err, ErrVerifier) {
+		if got, err := v.Verify(ctx, did.DID{}, nil); got.Valid() || !errors.Is(err, ErrVerifier) {
 			t.Errorf("%v: %v", v, err)
 		}
 	}
@@ -857,6 +890,63 @@ func (s *spySigner) Sign(ctx context.Context, p crypto.Purpose, in []byte) (cryp
 		return s.do(in)
 	}
 	return s.Signer.Sign(ctx, p, in)
+}
+
+// TestSignedCardIsNotChanged: Bytes hands out a copy.
+func TestSignedCardIsNotChanged(t *testing.T) {
+	k := edKey(t, 1)
+	s, err := NewSigner(clock.NewFixed(t0()), k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := record(t, aliceDID, listed(t, k, aliceDID))
+	c, err := s.Sign(ctx, evaluated(t, rec))
+	if err != nil {
+		t.Fatal(err)
+	}
+	clear(c.Bytes())
+	accepted(t, verifier(t, rec), c.Bytes())
+}
+
+// TestWantedAgent: a card of another agent than the wanted one is refused
+// before its signature is checked or anything is resolved. DIDs are compared
+// in canonical form (06 §2), and the zero DID wants no agent in particular.
+func TestWantedAgent(t *testing.T) {
+	k := edKey(t, 1)
+	rec := record(t, bobDID, listed(t, k, bobDID))
+	rec.Name = "alice" // the text says nothing about who it is
+	f := verifier(t, rec)
+	data := signed(t, k, rec)
+	unsigned := bytes.Replace(data, []byte(`"alice"`), []byte(`"carol"`), 1)
+	for _, c := range []struct {
+		want string
+		data []byte
+		why  obs.Reason
+	}{
+		{bobDID, data, 0}, {strings.Replace(bobDID, "ethereum", "ETH", 1), data, 0}, {"", data, 0},
+		{aliceDID, data, obs.ReasonPeerMismatch}, {aliceDID, unsigned, obs.ReasonPeerMismatch},
+		{bobDID, unsigned, obs.ReasonSignature}, {aliceDID, nil, obs.ReasonMalformed},
+	} {
+		var want did.DID
+		if c.want != "" {
+			var err error
+			if want, err = did.Parse(c.want); err != nil {
+				t.Fatal(err)
+			}
+		}
+		f.reg.calls, f.ev.all = 0, nil
+		got, err := f.v.Verify(ctx, want, c.data)
+		if c.why == 0 {
+			if err != nil || got.Agent().DID().String() != bobDID || f.reg.calls != 1 {
+				t.Errorf("want %q: %v", c.want, err)
+			}
+			continue
+		}
+		var r *core.Rejection
+		if !errors.As(err, &r) || r.Reason() != c.why || got.Valid() || f.reg.calls != 0 || len(f.ev.all) != 1 || f.ev.all[0].Reason != c.why {
+			t.Errorf("want %q: %v, %d resolutions, events %+v", c.want, err, f.reg.calls, f.ev.all)
+		}
+	}
 }
 
 // TestSignerSees: the key is asked once, with its purpose and the canonical
@@ -928,22 +1018,38 @@ func TestSignRefuses(t *testing.T) {
 		"key without proof": {false, func(r *did.Record) {
 			r.Keys = []did.Key{listed(t, edKey(t, 2), aliceDID), listed(t, spy.Signer, bobDID)}
 		}},
-		"name is not UTF-8":     {false, func(r *did.Record) { r.Name = "\xff" }},
-		"text is not UTF-8":     {false, func(r *did.Record) { r.Description = "\xff" }},
-		"endpoint is not UTF-8": {false, func(r *did.Record) { r.Endpoint = "\xff" }},
-		"no creation time":      {false, func(r *did.Record) { r.CreatedAt = time.Time{} }},
-		"no update time":        {false, func(r *did.Record) { r.UpdatedAt = time.Time{} }},
-		"year 10000":            {false, func(r *did.Record) { r.UpdatedAt = time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC) }},
-		"not JSON":              {false, func(r *did.Record) { r.Capabilities = []byte("x") }},
-		"not an object":         {false, func(r *did.Record) { r.Capabilities = []byte("[]") }},
-		"names not strings":     {false, func(r *did.Record) { r.Capabilities = []byte(`{"capabilities":[1]}`) }},
-		"names not an array":    {false, func(r *did.Record) { r.Capabilities = []byte(`{"functions":"a"}`) }},
-		"endpoints no array":    {false, func(r *did.Record) { r.Capabilities = []byte(`{"endpoints":{}}`) }},
-		"endpoint is a string":  {false, func(r *did.Record) { r.Capabilities = []byte(`{"endpoints":["a"]}`) }},
-		"endpoint without uri":  {false, func(r *did.Record) { r.Capabilities = []byte(`{"endpoints":[{"type":"X"}]}`) }},
-		"endpoint without type": {false, func(r *did.Record) { r.Capabilities = []byte(`{"endpoints":[{"uri":"X"}]}`) }},
+		"name is not UTF-8":        {false, func(r *did.Record) { r.Name = "\xff" }},
+		"text is not UTF-8":        {false, func(r *did.Record) { r.Description = "\xff" }},
+		"endpoint is not UTF-8":    {false, func(r *did.Record) { r.Endpoint = "\xff" }},
+		"no creation time":         {false, func(r *did.Record) { r.CreatedAt = time.Time{} }},
+		"no update time":           {false, func(r *did.Record) { r.UpdatedAt = time.Time{} }},
+		"year 10000":               {false, func(r *did.Record) { r.UpdatedAt = time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC) }},
+		"not JSON":                 {false, func(r *did.Record) { r.Capabilities = []byte("x") }},
+		"not whole":                {false, func(r *did.Record) { r.Capabilities = []byte("{\"a\":1") }},
+		"two texts":                {false, func(r *did.Record) { r.Capabilities = []byte("{}{}") }},
+		"an array":                 {false, func(r *did.Record) { r.Capabilities = []byte("[]") }},
+		"a string":                 {false, func(r *did.Record) { r.Capabilities = []byte("\"a\"") }},
+		"not UTF-8":                {false, func(r *did.Record) { r.Capabilities = []byte("{\"a\":\"\xff\"}") }},
+		"names not strings":        {false, func(r *did.Record) { r.Capabilities = []byte("{\"capabilities\":[\"a\",1]}") }},
+		"a name is null":           {false, func(r *did.Record) { r.Capabilities = []byte("{\"capabilities\":[\"a\",null]}") }},
+		"names in an object":       {false, func(r *did.Record) { r.Capabilities = []byte("{\"capabilities\":{\"chat\":true}}") }},
+		"names not an array":       {false, func(r *did.Record) { r.Capabilities = []byte("{\"functions\":\"a\"}") }},
+		"name is half a character": {false, func(r *did.Record) { r.Capabilities = []byte("{\"capabilities\":[\"\\ud800\"]}") }},
+		"two capabilities":         {false, func(r *did.Record) { r.Capabilities = []byte("{\"capabilities\":[\"a\"],\"capabilities\":[\"a\"]}") }},
+		"two endpoints members":    {false, func(r *did.Record) { r.Capabilities = []byte("{\"endpoints\":[],\"x\":1,\"endpoints\":[]}") }},
+		"endpoints no array":       {false, func(r *did.Record) { r.Capabilities = []byte("{\"endpoints\":{}}") }},
+		"endpoint is a string":     {false, func(r *did.Record) { r.Capabilities = []byte("{\"endpoints\":[\"a\"]}") }},
+		"endpoint is null":         {false, func(r *did.Record) { r.Capabilities = []byte("{\"endpoints\":[null]}") }},
+		"endpoint without uri":     {false, func(r *did.Record) { r.Capabilities = []byte("{\"endpoints\":[{\"type\":\"X\"}]}") }},
+		"endpoint without type":    {false, func(r *did.Record) { r.Capabilities = []byte("{\"endpoints\":[{\"uri\":\"X\"}]}") }},
+		"endpoint type empty":      {false, func(r *did.Record) { r.Capabilities = []byte("{\"endpoints\":[{\"type\":\"\",\"uri\":\"X\"}]}") }},
+		"endpoint uri empty":       {false, func(r *did.Record) { r.Capabilities = []byte("{\"endpoints\":[{\"type\":\"X\",\"uri\":\"\"}]}") }},
+		"endpoint type not text":   {false, func(r *did.Record) { r.Capabilities = []byte("{\"endpoints\":[{\"type\":1,\"uri\":\"X\"}]}") }},
+		"endpoint with two uris": {false, func(r *did.Record) {
+			r.Capabilities = []byte("{\"endpoints\":[{\"type\":\"X\",\"uri\":\"a\",\"uri\":\"b\"}]}")
+		}},
 		"other MessageService": {false, func(r *did.Record) {
-			r.Capabilities = []byte(`{"endpoints":[{"type":"MessageService","uri":"https://b.example"}]}`)
+			r.Capabilities = []byte("{\"endpoints\":[{\"type\":\"MessageService\",\"uri\":\"https://b.example\"}]}")
 		}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -975,12 +1081,23 @@ func TestCapabilities(t *testing.T) {
 	defaults := []string{"message-signing", "message-verification"}
 	for in, want := range map[string][]string{
 		"":                                       defaults,
+		" \n":                                    defaults,
+		"null":                                   defaults,
+		`{"capabilities":null,"endpoints":null}`: defaults,
 		"{}":                                     defaults,
 		`{"version":1.5,"x":null}`:               defaults,
 		`{"capabilities":[]}`:                    defaults,
 		`{"capabilities":["a","<b>"]}`:           {"a", "<b>"},
 		`{"functions":["f"]}`:                    {"f"},
 		`{"capabilities":["a"],"functions":[1]}`: {"a"},
+		`{"capabilities":[],"functions":["f"]}`:  {"f"},
+		// 06 §3 calls the object free-form and bounds only its size, so what the
+		// card does not show may have any form: names that differ in case are
+		// two members, and only the exact name is read.
+		`{"Skills":"x","skills":"y","skills":"z"}`:                                                 defaults,
+		`{"Capabilities":["b"],"capabilities":["a"],"CAPABILITIES":1}`:                             {"a"},
+		`{"tags":["` + strings.Repeat(`a","`, 3000) + `a"],"capabilities":["a"]}`:                  {"a"},
+		`{"meta":` + strings.Repeat("[", 8000) + strings.Repeat("]", 8000) + `,"functions":["f"]}`: {"f"},
 	} {
 		rec := record(t, aliceDID, listed(t, k, aliceDID))
 		rec.Capabilities = []byte(in)
@@ -1072,7 +1189,7 @@ func TestConcurrentUse(t *testing.T) {
 		wg.Go(func() {
 			c, err := s.Sign(ctx, a)
 			if err == nil {
-				_, err = v.Verify(ctx, c.Bytes())
+				_, err = v.Verify(ctx, a.DID(), c.Bytes())
 			}
 			if err != nil {
 				t.Error(err)
