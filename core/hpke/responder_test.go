@@ -282,7 +282,7 @@ func TestResponderRejects(t *testing.T) {
 			m := w.message(d)
 			resp, err := w.responder.Handle(t.Context(), m)
 			wantRejected(t, err, c.reason)
-			if !errors.Is(err, errNotAccepted) || resp.Outcome != 0 || resp.TaskID != "" || resp.Data != nil {
+			if !errors.Is(err, wire.ErrNotAccepted) || resp.Outcome != 0 || resp.TaskID != "" || resp.Data != nil {
 				t.Fatal(resp, err)
 			}
 			w.wantOneEvent(c.reason, d.from, m.ID())
@@ -401,7 +401,7 @@ func TestResponderStoreFailures(t *testing.T) {
 	w.replay.err = down
 	_, err := w.responder.Handle(t.Context(), w.message(w.draft()))
 	var r *core.Rejection
-	if !errors.Is(err, down) || !errors.Is(err, core.ErrAuthentication) || !errors.Is(err, errNotAccepted) || errors.As(err, &r) || err.Error() != core.AuthenticationFailedText {
+	if !errors.Is(err, down) || !errors.Is(err, core.ErrAuthentication) || !errors.Is(err, wire.ErrNotAccepted) || errors.As(err, &r) || err.Error() != core.AuthenticationFailedText {
 		t.Fatalf("%v", err)
 	}
 	if ev := w.events.take(); len(ev) != 1 || ev[0].Outcome != obs.OutcomeRejected || ev[0].Stage != obs.StageReplay || ev[0].Reason != obs.ReasonUnknown {
@@ -426,7 +426,7 @@ func TestResponderStoreFailures(t *testing.T) {
 	w.replay.Store = w.nonces
 	cancel()
 	w.events.take()
-	if _, err = w.responder.Handle(ctx, m); !errors.Is(err, context.Canceled) || !errors.Is(err, errNotAccepted) {
+	if _, err = w.responder.Handle(ctx, m); !errors.Is(err, context.Canceled) || !errors.Is(err, wire.ErrNotAccepted) {
 		t.Fatal(err)
 	}
 }
@@ -460,7 +460,7 @@ func TestResponderHostFailures(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			w := newWorld(t, change)
 			resp, err := w.responder.Handle(t.Context(), w.message(w.draft()))
-			if !errors.Is(err, down) || errors.Is(err, errNotAccepted) || errors.Is(err, core.ErrAuthentication) || resp.Data != nil {
+			if !errors.Is(err, down) || errors.Is(err, wire.ErrNotAccepted) || errors.Is(err, core.ErrAuthentication) || resp.Data != nil {
 				t.Fatal(resp, err)
 			}
 			if ev := w.events.take(); len(ev) != 1 || ev[0].Outcome != obs.OutcomeDiagnostic || ev[0].Stage != obs.StageDeliver {
@@ -606,7 +606,7 @@ func TestHandleRepeatsThePrecheck(t *testing.T) {
 		m := w.message(d)
 		_, err := w.responder.Handle(ctx, m)
 		wantRejected(t, err, c.reason)
-		if !errors.Is(err, errNotAccepted) || len(w.calls.take()) != 0 || w.nonces.Len() != 0 {
+		if !errors.Is(err, wire.ErrNotAccepted) || len(w.calls.take()) != 0 || w.nonces.Len() != 0 {
 			t.Fatal("the init was used", err)
 		}
 		w.wantOneEvent(c.reason, aliceDID, m.ID())

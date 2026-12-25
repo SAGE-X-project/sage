@@ -181,15 +181,16 @@ func (r *Responder) precheck(ctx context.Context, p wire.Parsed) error {
 	return nil
 }
 
-// Handle answers a verified init. It has the form of a handler of package
-// wire. When every check of 04 §6 has passed, it gives the new session to
-// Accept and returns the response envelope. The transport MUST have called
-// Precheck before it verified the message.
+// Handle answers a verified init. It is a wire.Handler. When every check of
+// 04 §6 has passed, it gives the new session to Accept and returns the response
+// envelope. The transport MUST have called Precheck before it verified the
+// message.
 //
 // An init that fails a check, or for which the KEM key or the replay store
 // fails, is refused and reported once. The error has the generic text and wraps
-// core.ErrAuthentication and the cause. The transport must answer it like a
-// message whose envelope fails, with wire.FailureBody.
+// core.ErrAuthentication, the cause and wire.ErrNotAccepted, for which a
+// wire.Responder makes the transport send wire.FailureBody, as for a message
+// whose envelope fails.
 //
 // After the last check the init is accepted. An error of the signer or of
 // Accept is then no refusal, whatever it wraps. It is returned with its own

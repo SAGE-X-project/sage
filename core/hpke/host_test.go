@@ -34,6 +34,7 @@ import (
 	"github.com/sage-x-project/sage/core/obs"
 	"github.com/sage-x-project/sage/core/replay"
 	"github.com/sage-x-project/sage/core/session"
+	"github.com/sage-x-project/sage/core/wire"
 )
 
 // module is a KEM key of the host whose behaviour a test changes after the
@@ -97,7 +98,7 @@ func TestKEMKeyFailure(t *testing.T) {
 			m := w.message(w.draft())
 			resp, err := w.responder.Handle(t.Context(), m)
 			var r *core.Rejection
-			if !errors.Is(err, errNotAccepted) || !errors.Is(err, core.ErrAuthentication) || errors.As(err, &r) ||
+			if !errors.Is(err, wire.ErrNotAccepted) || !errors.Is(err, core.ErrAuthentication) || errors.As(err, &r) ||
 				err.Error() != core.AuthenticationFailedText || resp.Data != nil {
 				t.Fatalf("%v, %+v", err, resp)
 			}
@@ -233,12 +234,30 @@ func TestModuleFailureIsNoRejection(t *testing.T) {
 		w, k := newModuleWorld(t)
 		fail(w, k)
 		_, err := w.responder.Handle(t.Context(), w.message(w.draft()))
-		if !errors.Is(err, errNotAccepted) || !errors.Is(err, inner) || err.Error() != core.AuthenticationFailedText {
+		if !errors.Is(err, wire.ErrNotAccepted) || !errors.Is(err, inner) || err.Error() != core.AuthenticationFailedText {
 			t.Fatal(err)
 		}
 		if ev := w.events.take(); len(ev) != 1 || ev[0].Stage != stage || ev[0].Reason != obs.ReasonUnknown || strings.Contains(ev[0].Detail.String(), "KMS") {
 			t.Fatalf("%+v", ev)
 		}
+	}
+}
+
+// TestOtherFailures: an error that is neither a rejection nor that of a module,
+// as crypto/hpke could give one, is still a failed handshake for the host, with
+// one event that blames nobody. No input makes such an error.
+func TestOtherFailures(t *testing.T) {
+	w := newWorld(t)
+	raw := errors.New("crypto")
+	for _, err := range []error{failure{raw}, refusal{failure{raw}}} {
+		if !errors.Is(err, core.ErrAuthentication) || !errors.Is(err, raw) || err.Error() != core.AuthenticationFailedText {
+			t.Fatal(err)
+		}
+	}
+	trace(t.Context(), w.settings, parseDID(t, aliceDID), "m", raw)
+	if ev := w.events.take(); len(ev) != 1 || ev[0].Outcome != obs.OutcomeRejected || ev[0].Stage != obs.StageVerify || ev[0].Reason != obs.ReasonUnknown ||
+		ev[0].Subject != obs.Unverified(aliceDID) || strings.Contains(ev[0].Detail.String(), "KEM") {
+		t.Fatalf("%+v", ev)
 	}
 }
 
@@ -311,12 +330,12 @@ func (e *hostErr) Error() string { return "host" }
 func TestAcceptCannotRefuse(t *testing.T) {
 	cause := &hostErr{7}
 	w := newWorld(t, func(c *ResponderConfig) {
-		c.Accept = func(context.Context, *Session) error { return fmt.Errorf("%w: %w", errNotAccepted, cause) }
+		c.Accept = func(context.Context, *Session) error { return fmt.Errorf("%w: %w", wire.ErrNotAccepted, cause) }
 	})
 	m := w.message(w.draft())
 	_, err := w.responder.Handle(t.Context(), m)
 	var found *hostErr
-	if err == nil || errors.Is(err, errNotAccepted) || !errors.Is(err, cause) || !errors.As(err, &found) || found.code != 7 {
+	if err == nil || errors.Is(err, wire.ErrNotAccepted) || !errors.Is(err, cause) || !errors.As(err, &found) || found.code != 7 {
 		t.Fatal(err)
 	}
 	if ev := w.events.take(); len(ev) != 1 || ev[0].Outcome != obs.OutcomeDiagnostic || ev[0].Stage != obs.StageDeliver ||

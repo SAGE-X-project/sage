@@ -19,11 +19,16 @@
 package hpke
 
 import (
+	"context"
+	"crypto/ecdh"
 	"errors"
 	"fmt"
 	"testing"
+	"time"
 
+	"github.com/sage-x-project/sage/core"
 	"github.com/sage-x-project/sage/core/crypto"
+	"github.com/sage-x-project/sage/core/obs"
 	"github.com/sage-x-project/sage/core/replay"
 	"github.com/sage-x-project/sage/core/session"
 	"github.com/sage-x-project/sage/core/wire"
@@ -98,21 +103,90 @@ func TestEndToEnd(t *testing.T) {
 	}
 }
 
-// TestRefusedInitGivesNoSession: the initiator gets the failure body, which
-// package wire refuses, and closes the handshake (04 §6, 08 §2).
-func TestRefusedInitGivesNoSession(t *testing.T) {
-	w := newWorld(t)
-	x := w.start(w.initiator())
-	w.replay.err = replay.ErrFull
-	if _, err := w.responder.Handle(t.Context(), x.request); !errors.Is(err, errNotAccepted) {
-		t.Fatal(err)
+// transport answers x with a wire.Responder of bob, as its documentation asks a
+// transport to do.
+func (w *world) transport(x *exchange) []byte {
+	w.t.Helper()
+	r, err := wire.NewResponder(w.wireVerifier(bobDID), w.wireSigner(bobDID, w.bob), w.responder.Handle)
+	if err != nil {
+		w.t.Fatal(err)
 	}
-	if _, err := w.wireVerifier(aliceDID).VerifyResponse(t.Context(), x.sent, []byte(wire.FailureBody)); err == nil {
-		t.Fatal("the failure body verifies")
+	out, err := r.Respond(w.t.Context(), x.sent.Bytes())
+	switch {
+	case errors.Is(err, wire.ErrUnanswered):
+		w.t.Fatal(err)
+	case err != nil:
+		return []byte(wire.FailureBody)
 	}
-	x.pending.Close()
-	if !x.erased() || len(w.accepted) != 0 {
-		t.Fatal("secrets or a session")
+	return out.Bytes()
+}
+
+// TestThroughAWireResponder: an init that is refused gets the failure body,
+// which nobody signed and which is the same for every reason. After the
+// acceptance the peer gets a signed answer, also when the host fails and
+// whatever its error wraps (04 §6, 08 §2, 00 §7.5).
+func TestThroughAWireResponder(t *testing.T) {
+	down := errors.New("host is down")
+	accept := func(err error) func(*world, *module) {
+		return func(w *world, _ *module) {
+			c := w.config
+			c.Accept = func(context.Context, *Session) error { return err }
+			var made error
+			if w.responder, made = NewResponder(c); made != nil {
+				t.Fatal(made)
+			}
+		}
+	}
+	for name, c := range map[string]struct {
+		change func(w *world, k *module)
+		want   wire.Outcome // 0 for the failure body
+	}{
+		"accepted":           {func(*world, *module) {}, wire.Success},
+		"stale ts":           {func(w *world, _ *module) { w.clock.Advance(121 * time.Second) }, 0},
+		"replay store full":  {func(w *world, _ *module) { w.replay.err = replay.ErrFull }, 0},
+		"replay store down":  {func(w *world, _ *module) { w.replay.err = down }, 0},
+		"KEM key offline":    {func(_ *world, k *module) { k.ecdh = func(*ecdh.PublicKey) ([]byte, error) { return nil, down } }, 0},
+		"signer down":        {func(w *world, _ *module) { w.bobSigner.err = down }, wire.InternalError},
+		"Accept fails":       {accept(down), wire.InternalError},
+		"Accept says no":     {accept(wire.ErrNotAccepted), wire.InternalError},
+		"Accept wraps no":    {accept(fmt.Errorf("%w: %w", down, wire.ErrNotAccepted)), wire.InternalError},
+		"Accept wraps a no":  {accept(refusal{failure{down}}), wire.InternalError},
+		"Accept is rejected": {accept(core.Reject(obs.ReasonCookie, obs.Known("x"))), wire.InternalError},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w, k := newModuleWorld(t)
+			x := w.start(w.initiator())
+			c.change(w, k)
+			body := w.transport(x)
+			if n := len(w.events.take()); (n == 1) != (c.want != wire.Success) || n > 1 {
+				t.Error(n, "events")
+			}
+			answer, err := w.wireVerifier(aliceDID).VerifyResponse(t.Context(), x.sent, body)
+			w.events.take()
+			if c.want == 0 {
+				if string(body) != wire.FailureBody || err == nil {
+					t.Fatalf("%s, %v", body, err)
+				}
+				if x.pending.Close(); !x.erased() || len(w.accepted) != 0 {
+					t.Fatal("secrets or a session")
+				}
+				return
+			}
+			if err != nil || answer.Outcome() != c.want {
+				t.Fatalf("%s, %v", body, err)
+			}
+			s, err := x.pending.Finish(t.Context(), answer)
+			if c.want == wire.Success {
+				if err != nil || s.ID() != w.accepted[0].ID() {
+					t.Fatal(err)
+				}
+				s.Close()
+				return
+			}
+			if wantRejected(t, err, obs.ReasonParameters); answer.Data() != nil || !x.erased() || len(w.accepted) != 0 {
+				t.Fatalf("%s", body)
+			}
+		})
 	}
 }
 

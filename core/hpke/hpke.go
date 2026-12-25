@@ -44,6 +44,7 @@ import (
 	"github.com/sage-x-project/sage/core/internal/handshake"
 	"github.com/sage-x-project/sage/core/internal/reservation"
 	"github.com/sage-x-project/sage/core/obs"
+	"github.com/sage-x-project/sage/core/wire"
 )
 
 // Task is the task id of a handshake message (04 §6.0). A host sends a
@@ -55,14 +56,6 @@ const Task = handshake.Task
 // by the methods of a value that no constructor made.
 var ErrConfig = errors.New("hpke: invalid configuration")
 
-// notAccepted stands in for wire.ErrNotAccepted, which tells the transport to
-// answer with wire.FailureBody.
-type notAccepted string
-
-const errNotAccepted notAccepted = "hpke: the message is not accepted"
-
-func (e notAccepted) Error() string { return string(e) }
-
 // failure is the error of a handshake that fails. Its text is the generic one,
 // so a host that forwards it says nothing about the reason (00 §7.5). errors.Is
 // and errors.As find core.ErrAuthentication and the cause, which is a
@@ -73,10 +66,11 @@ func (failure) Error() string { return core.AuthenticationFailedText }
 
 func (f failure) Unwrap() []error { return []error{core.ErrAuthentication, f.cause} }
 
-// refusal is the failure of an init that 04 §6 refuses.
+// refusal is the failure of an init that 04 §6 refuses. wire.ErrNotAccepted in it
+// makes the transport answer with wire.FailureBody.
 type refusal struct{ failure }
 
-func (r refusal) Unwrap() []error { return append(r.failure.Unwrap(), errNotAccepted) }
+func (r refusal) Unwrap() []error { return append(r.failure.Unwrap(), wire.ErrNotAccepted) }
 
 // hostError is an error of the host after the init was accepted. The peer then
 // gets a signed answer (00 §7.5 item 2), so the mark of a refusal, which may be
@@ -86,7 +80,7 @@ type hostError struct{ cause error }
 func (e hostError) Error() string { return e.cause.Error() }
 
 func (e hostError) Is(target error) bool {
-	return target != errNotAccepted && errors.Is(e.cause, target)
+	return target != wire.ErrNotAccepted && errors.Is(e.cause, target)
 }
 
 func (e hostError) As(target any) bool { return errors.As(e.cause, target) }
