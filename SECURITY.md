@@ -4,7 +4,7 @@
 
 | Version | Supported |
 |---|---|
-| 1.5.x (latest release: `v1.5.2`) | Yes, with fixes in the next release. `v1.5.2` does not have those that the [changelog](CHANGELOG.md) lists under "Unreleased" |
+| 1.5.x (latest release: `v1.5.2`) | Until its code is removed from the development branch. Fixes go to that branch only, and there will be no `v1.5.3`. `v1.5.2` does not have the fixes that the [changelog](CHANGELOG.md) lists under "Unreleased" |
 | < 1.5 | No |
 | 0.9.0-draft.1.1, the modules `core/` and `adapters/` and their tools `sage-crypto` and `sage-did` | Not released yet. Please report problems. Fixes go to the development branch only |
 
