@@ -319,7 +319,7 @@ func TestRefusedResponses(t *testing.T) {
 			next.ServeHTTP(rw, r)
 		})
 	}})
-	carolSrv, err := NewServer(w.carol, ServerOptions{Origin: w.origin, Handler: func(context.Context, wire.VerifiedMessage) (wire.Response, error) {
+	carolSrv, err := NewServer(w.carol, ServerOptions{Origin: w.origin, Plaintext: PlaintextLoopback, Handler: func(context.Context, wire.VerifiedMessage) (wire.Response, error) {
 		return wire.Response{Outcome: wire.Success}, nil
 	}})
 	if err != nil {

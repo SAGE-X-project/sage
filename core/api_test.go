@@ -19,18 +19,8 @@
 package core
 
 import (
-	"bytes"
-	"fmt"
 	"go/ast"
-	"go/importer"
-	"go/parser"
-	"go/token"
 	"go/types"
-	"io"
-	"io/fs"
-	"os"
-	"os/exec"
-	"path/filepath"
 	"sort"
 	"strings"
 	"testing"
@@ -84,77 +74,23 @@ var allowedByteResults = map[string]string{
 // allowedMethodNames return fixed redacted text on every type.
 var allowedMethodNames = map[string]bool{"String": true, "GoString": true, "Error": true}
 
-// exportLookup returns an importer lookup that finds compiled export data
-// with `go list -export`, so imports resolve exactly as the go command
-// builds them in module mode.
-func exportLookup(t *testing.T) func(string) (io.ReadCloser, error) {
-	t.Helper()
-	cache := map[string]string{}
-	return func(path string) (io.ReadCloser, error) {
-		file, ok := cache[path]
-		if !ok {
-			out, err := exec.Command("go", "list", "-export", "-f", "{{.Export}}", path).Output()
-			if err != nil {
-				return nil, fmt.Errorf("go list -export %s: %w", path, err)
-			}
-			file = strings.TrimSpace(string(out))
-			cache[path] = file
-		}
-		if file == "" {
-			return nil, fmt.Errorf("no export data for %s", path)
-		}
-		data, err := os.ReadFile(file)
-		if err != nil {
-			return nil, err
-		}
-		return io.NopCloser(bytes.NewReader(data)), nil
-	}
-}
-
-// checkPackage type-checks the non-test files of dir as importPath and
-// returns every exposure it finds.
-func checkPackage(t *testing.T, imp types.Importer, dir, importPath string) []string {
-	t.Helper()
-	fset := token.NewFileSet()
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var files []*ast.File
-	for _, e := range entries {
-		name := e.Name()
-		if e.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
-			continue
-		}
-		f, err := parser.ParseFile(fset, filepath.Join(dir, name), nil, parser.SkipObjectResolution)
-		if err != nil {
-			t.Fatal(err)
-		}
-		files = append(files, f)
-	}
-	if len(files) == 0 {
-		return nil
-	}
-	info := &types.Info{Types: map[ast.Expr]types.TypeAndValue{}, Defs: map[*ast.Ident]types.Object{}}
-	pkg, err := (&types.Config{Importer: imp}).Check(importPath, fset, files, info)
-	if err != nil {
-		t.Fatalf("type-check %s: %v", importPath, err)
-	}
+// exposuresOf returns every exposure of p.
+func exposuresOf(p *source) []string {
 	// A defined type such as `type Scalar ecdh.PrivateKey` takes the key's
 	// unexported structure as its underlying type, so the walk also follows
 	// the type expression each declaration names.
 	rhs := map[*types.TypeName]types.Type{}
-	for _, f := range files {
+	for _, f := range p.files {
 		ast.Inspect(f, func(n ast.Node) bool {
 			if spec, ok := n.(*ast.TypeSpec); ok {
-				if tn, ok := info.Defs[spec.Name].(*types.TypeName); ok {
-					rhs[tn] = info.TypeOf(spec.Type)
+				if tn, ok := p.info.Defs[spec.Name].(*types.TypeName); ok {
+					rhs[tn] = p.info.TypeOf(spec.Type)
 				}
 			}
 			return true
 		})
 	}
-	return exposures(pkg, rhs)
+	return exposures(p.pkg, rhs)
 }
 
 type walker struct {
@@ -392,30 +328,10 @@ func (w *walker) checkSecretResults(where string, sig *types.Signature) {
 // fails when its exported API exposes a private key (spec 00-overview.md
 // §7.3; design 4.5: the core never hands out a private key).
 func TestNoExportedPrivateKey(t *testing.T) {
-	imp := importer.ForCompiler(token.NewFileSet(), "gc", exportLookup(t))
-	var findings []string
-	err := filepath.WalkDir(".", func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
+	for _, p := range loadCore(t) {
+		for _, f := range exposuresOf(p) {
+			t.Error(f)
 		}
-		if !d.IsDir() {
-			return nil
-		}
-		if path != "." && (d.Name() == "testdata" || strings.HasPrefix(d.Name(), ".")) {
-			return filepath.SkipDir
-		}
-		importPath := modulePath
-		if path != "." {
-			importPath += "/" + filepath.ToSlash(path)
-		}
-		findings = append(findings, checkPackage(t, imp, path, importPath)...)
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, f := range findings {
-		t.Error(f)
 	}
 }
 
@@ -423,8 +339,7 @@ func TestNoExportedPrivateKey(t *testing.T) {
 // holding one violation per known shape, so a checker that stops working
 // fails here.
 func TestCheckerFindsKnownExposures(t *testing.T) {
-	imp := importer.ForCompiler(token.NewFileSet(), "gc", exportLookup(t))
-	findings := checkPackage(t, imp, "testdata/apileak", modulePath+"/testdata/apileak")
+	findings := exposuresOf(loadFixture(t, "testdata/apileak"))
 	joined := strings.Join(findings, "\n")
 	for _, want := range []string{
 		"apileak.Direct:",

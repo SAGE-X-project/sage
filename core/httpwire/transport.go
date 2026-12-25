@@ -70,10 +70,7 @@ type TransportOptions struct {
 // origin, for a 307 or 308 with the method and the body of the first request.
 // Leave it out, or decide in CheckRedirect.
 //
-// With a fetch.Client that reuses connections, net/http sends a request without
-// a body again when the connection ends before an answer. If the first one
-// arrived, the peer refuses the second as a replay. An httptrace.ClientTrace
-// sees what was received, before any check.
+// An httptrace.ClientTrace sees what was received, before any check.
 type Transport struct {
 	agent    *agent
 	http     *fetch.Client
