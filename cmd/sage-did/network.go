@@ -56,7 +56,8 @@ func (t *tool) config() (ethereum.Config, error) {
 		}
 		path = filepath.Join(home, "network.json")
 	}
-	f, err := os.Open(path) // #nosec G304 -- the operator names the file
+	// #nosec G304 - User-specified file path is intentional for CLI tool
+	f, err := os.Open(path)
 	if err != nil {
 		return ethereum.Config{}, fmt.Errorf("network: %w", err)
 	}
@@ -65,6 +66,11 @@ func (t *tool) config() (ethereum.Config, error) {
 	d.DisallowUnknownFields()
 	var n networkFile
 	if err := d.Decode(&n); err != nil {
+		// The text of this error quotes the name, which can be a URL that was
+		// put into the wrong place.
+		if strings.HasPrefix(err.Error(), "json: unknown field") {
+			err = errors.New("a member is not one of chainId, registry, endpoints, singleTrustedNode, confirmations and maxBlockAge")
+		}
 		return ethereum.Config{}, fmt.Errorf("network: %s: %w", path, err)
 	}
 	if _, err := d.Token(); !errors.Is(err, io.EOF) {
@@ -74,7 +80,7 @@ func (t *tool) config() (ethereum.Config, error) {
 	c.SingleTrustedNode, c.Confirmations = n.SingleTrustedNode, n.Confirmations
 	if n.MaxBlockAge != "" {
 		if c.MaxBlockAge, err = time.ParseDuration(n.MaxBlockAge); err != nil {
-			return ethereum.Config{}, fmt.Errorf("network: %s: maxBlockAge: %w", path, err)
+			return ethereum.Config{}, fmt.Errorf("network: %s: maxBlockAge is not a duration such as \"30m\"", path)
 		}
 	}
 	return c, nil

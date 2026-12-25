@@ -205,10 +205,32 @@ func TestTools(t *testing.T) {
 	if err := os.WriteFile(kept[0], application, 0o600); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.RemoveAll(filepath.Join(w.home, ".sage", "registered")); err != nil {
+		t.Fatal(err)
+	}
 	status("registered")
 	w.fails("exists", "sage-did", commit...)
 	w.run("sage-did", "register", d)
 	applications(0)
+
+	// The registry would take the stake for the DID again, and refuse only the
+	// next step. That stays so when the account goes on with another DID.
+	registered := func() {
+		t.Helper()
+		w.fails("registered already", "sage-did", commit...)
+		status("registered")
+		if got := w.run("sage-did", "register", d); !strings.HasPrefix(got, "registered") {
+			t.Errorf("register %q", got)
+		}
+	}
+	registered()
+	const other = "did:sage:ethereum:tool-test-2"
+	w.importAccount(other)
+	w.run("sage-crypto", "generate", other)
+	w.run("sage-did", "commit", other, "--name", "other", "--endpoint", "https://other.example", "--no-kem", "--yes")
+	registered()
+	applications(1)
+	w.run("sage-did", "withdraw", other)
 
 	c.pass(2 * time.Hour)
 	w.run("sage-did", "activate", d)
@@ -251,21 +273,32 @@ func TestTools(t *testing.T) {
 	c.pass(30 * 24 * time.Hour)
 	w.run("sage-did", "close", d, "--yes")
 	w.fails("Agent already closed", "sage-did", "activate", d)
+	registered()
 	applications(0)
 }
 
-// The refusal of one node is a warning, and the tools wait for the transaction
-// that the other one took.
+// The refusal of one node stops "commit" before it pays. "register" goes on,
+// because the nodes know the DID by then, until it sees the transaction that the
+// other node took.
 func TestToolsWithOneNodeThatRefuses(t *testing.T) {
 	c := newChain(t)
 	c.live = true
 	w := buildTools(t)
-	w.write(".sage/network.json", fmt.Sprintf(`{"chainId": %d, "registry": %q, "endpoints": [%q, %q]}`, chainID, c.registry.Hex(), c.serve(), c.serveExcept(refuse("eth_estimateGas", "Reveal too soon"))))
+	network := func(name, first, second string) string {
+		w.write(name, fmt.Sprintf(`{"chainId": %d, "registry": %q, "endpoints": [%q, %q]}`, chainID, c.registry.Hex(), first, second))
+		return filepath.Join(w.home, name)
+	}
+	honest := network("honest.json", c.serve(), c.serve())
+	lying := network("lying.json", c.serve(), c.serveExcept(refuse("eth_estimateGas", "Reveal too soon")))
 	const d = "did:sage:ethereum:tool-test"
 	w.importAccount(d)
 	w.run("sage-crypto", "generate", d)
-	out, errOut, err := w.try("", "sage-did", "commit", d, "--name", "agent", "--endpoint", "https://agent.example", "--no-kem", "--yes")
-	if err != nil || !strings.HasPrefix(out, "committed") || !strings.Contains(errOut, `warning: `) || !strings.Contains(errOut, "Reveal too soon") {
+	commit := []string{"commit", d, "--name", "agent", "--endpoint", "https://agent.example", "--no-kem", "--yes", "--network"}
+	w.fails("Reveal too soon", "sage-did", append(commit, lying)...)
+	w.run("sage-did", append(commit, honest)...)
+	c.pass(2 * time.Minute)
+	out, errOut, err := w.try("", "sage-did", "register", d, "--network", lying)
+	if err != nil || !strings.HasPrefix(out, "registered") || !strings.Contains(errOut, "Reveal too soon\"; trying again") {
 		t.Errorf("%v\n%s%s", err, out, errOut)
 	}
 }

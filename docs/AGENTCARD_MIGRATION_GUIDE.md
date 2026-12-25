@@ -346,12 +346,12 @@ sage-did commit did:sage:ethereum:my-agent \
   --capabilities capabilities.json
 
 # Output:
-# Pay a stake of 0.01 ether from 0x... and at most 0.02 ether for the transaction? Type yes to go on: yes
+# Pay a stake of 0.01 ether, less what an earlier commitment left, and at most 0.02 ether for the transaction from 0x...? Type yes to go on: yes
 # transaction 0x...
 # committed; the application is in /home/user/.sage/applications/....json
-# Next, one minute to one hour from now: sage-did register did:sage:ethereum:my-agent
+# Next, 1 to 55 minutes from now: sage-did register did:sage:ethereum:my-agent
 
-# 2. Wait 1-60 minutes (anti-front-running window)
+# 2. Wait 1 to 55 minutes (anti-front-running window)
 
 # 3. Register (Phase 2)
 sage-did register did:sage:ethereum:my-agent
@@ -420,7 +420,7 @@ sage-did deactivate did:sage:ethereum:my-agent
 
 ### Q: How do I handle the commitment status file?
 
-**A:** `sage-did commit` writes an application to `~/.sage/applications/`, or to the file named with `--application`. It holds no private key. `sage-did register` needs it, and removes it when the agent is registered. Without the file, a commitment cannot be used any more.
+**A:** `sage-did commit` writes an application to `~/.sage/applications/`, or to the file named with `--application`. It holds no private key. `sage-did register` needs it, and removes it when the agent is registered. Without the file, a commitment cannot be used any more. `sage-did withdraw DID` then ends it and returns the stake.
 
 For the Go API, store `CommitmentStatus` yourself.
 
@@ -435,14 +435,23 @@ set -e
 DID=did:sage:ethereum:my-agent
 PASS=/path/to/passphrase   # readable for this user only
 
-# Phase 1. --yes pays the stake without a question
-sage-did commit "$DID" --name "Auto Agent" --endpoint https://agent.example --yes --passphrase-file "$PASS"
-
-# Wait 2 minutes
-sleep 120
-
-# Phase 2
-sage-did register "$DID" --passphrase-file "$PASS"
+# If the script stopped, run it again: status says which phases are done
+case "$(sage-did status "$DID" --passphrase-file "$PASS" || true)" in
+registered*) ;;
+committed*)
+  sleep 120
+  sage-did register "$DID" --passphrase-file "$PASS"
+  ;;
+*)
+  # Phase 1. --yes pays whatever stake the registry asks for, without a question.
+  # commit pays nothing if the account has an open commitment or the DID is
+  # registered from this computer
+  sage-did commit "$DID" --name "Auto Agent" --endpoint https://agent.example --yes --passphrase-file "$PASS"
+  # Phase 2, at least one minute later
+  sleep 120
+  sage-did register "$DID" --passphrase-file "$PASS"
+  ;;
+esac
 
 # Wait for the activation delay, one hour by default
 sleep 3660

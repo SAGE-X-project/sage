@@ -23,6 +23,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -39,6 +40,15 @@ const (
 	keyHex  = "ac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"
 	address = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
 )
+
+// TestMain runs the tool itself when a test starts this program again.
+func TestMain(m *testing.M) {
+	if os.Getenv("SAGE_TEST_MAIN") != "" {
+		main()
+		return
+	}
+	os.Exit(m.Run())
+}
 
 type cmd struct {
 	t   *testing.T
@@ -189,6 +199,20 @@ func TestArguments(t *testing.T) {
 	}
 	if list := c.ok("list"); strings.Contains(list, testDID) {
 		t.Errorf("a refused command stored a key:\n%s", list)
+	}
+}
+
+// Scripts see only the exit status.
+func TestExitStatus(t *testing.T) {
+	c := newCmd(t)
+	for want, args := range map[int][]string{0: {"list"}, 1: {"show", testDID}} {
+		var out, errOut bytes.Buffer
+		tool := exec.CommandContext(t.Context(), os.Args[0], append(args, "--keys", filepath.Join(c.dir, "keys"), "--passphrase-file", filepath.Join(c.dir, "passphrase"))...)
+		tool.Env, tool.Stdout, tool.Stderr = append(os.Environ(), "SAGE_TEST_MAIN=1"), &out, &errOut
+		err := tool.Run()
+		if got := tool.ProcessState.ExitCode(); got != want || (err == nil) != (errOut.Len() == 0) || (err == nil) == (out.Len() == 0) {
+			t.Errorf("%v: status %d, printed %q and %q", args, got, &out, &errOut)
+		}
 	}
 }
 

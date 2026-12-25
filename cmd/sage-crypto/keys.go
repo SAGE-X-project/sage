@@ -19,6 +19,7 @@
 package main
 
 import (
+	"context"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -90,8 +91,8 @@ func (t *tool) generate() *cobra.Command {
 		Args: cobra.ExactArgs(1),
 	}
 	f.add(c, true)
-	c.RunE = func(_ *cobra.Command, args []string) error {
-		return t.store(f, args[0], func(s *file.Store, id file.ID, k file.KeyType, p secret.Bytes) error {
+	c.RunE = func(c *cobra.Command, args []string) error {
+		return t.store(c.Context(), f, args[0], func(s *file.Store, id file.ID, k file.KeyType, p secret.Bytes) error {
 			return s.Create(id, k, p, file.WriteOptions{})
 		})
 	}
@@ -114,9 +115,9 @@ standard input with --in -. The file is left as it is: delete it afterwards.`,
 	c.Flags().StringVar(&from, "in", "", "file with the private key, or - for standard input")
 	c.Flags().StringVar(&format, "format", "hex", "hex (64 digits), jwk or pem")
 	_ = c.MarkFlagRequired("in")
-	c.RunE = func(_ *cobra.Command, args []string) error {
-		return t.store(f, args[0], func(s *file.Store, id file.ID, k file.KeyType, p secret.Bytes) error {
-			key, err := t.readKey(from, format, k)
+	c.RunE = func(c *cobra.Command, args []string) error {
+		return t.store(c.Context(), f, args[0], func(s *file.Store, id file.ID, k file.KeyType, p secret.Bytes) error {
+			key, err := cli.Read(c.Context(), func() (secret.Bytes, error) { return t.readKey(from, format, k) })
 			if err != nil {
 				return err
 			}
@@ -130,7 +131,8 @@ standard input with --in -. The file is left as it is: delete it afterwards.`,
 func (t *tool) readKey(from, format string, k file.KeyType) (secret.Bytes, error) {
 	in := t.in
 	if from != "-" {
-		opened, err := os.Open(from) // #nosec G304 -- the operator names the file
+		// #nosec G304 - User-specified file path is intentional for CLI tool
+		opened, err := os.Open(from)
 		if err != nil {
 			return secret.Bytes{}, err
 		}
@@ -147,7 +149,7 @@ func (t *tool) readKey(from, format string, k file.KeyType) (secret.Bytes, error
 
 // store puts a key into the store and prints what is public about it, which it
 // reads back, so that a key that cannot be opened again is noticed at once.
-func (t *tool) store(f keyFlags, d string, put func(*file.Store, file.ID, file.KeyType, secret.Bytes) error) error {
+func (t *tool) store(ctx context.Context, f keyFlags, d string, put func(*file.Store, file.ID, file.KeyType, secret.Bytes) error) error {
 	id, err := f.id(d)
 	if err != nil {
 		return err
@@ -160,7 +162,7 @@ func (t *tool) store(f keyFlags, d string, put func(*file.Store, file.ID, file.K
 	if err != nil {
 		return err
 	}
-	p, err := t.keys.Passphrase(id, true)
+	p, err := t.keys.Passphrase(ctx, id, true)
 	if err != nil {
 		return err
 	}
@@ -182,7 +184,7 @@ func (t *tool) show() *cobra.Command {
 		Args:  cobra.ExactArgs(1),
 	}
 	f.add(c, false)
-	c.RunE = func(_ *cobra.Command, args []string) error {
+	c.RunE = func(c *cobra.Command, args []string) error {
 		id, err := f.id(args[0])
 		if err != nil {
 			return err
@@ -191,7 +193,7 @@ func (t *tool) show() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		p, err := t.keys.Passphrase(id, false)
+		p, err := t.keys.Passphrase(c.Context(), id, false)
 		if err != nil {
 			return err
 		}

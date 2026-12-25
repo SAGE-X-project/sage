@@ -33,7 +33,7 @@ import (
 )
 
 func (t *tool) key() *cobra.Command {
-	c := &cobra.Command{
+	c := group(&cobra.Command{
 		Use:   "key",
 		Short: "Change the keys that the registry lists for an agent",
 		Long: `Change the keys that the registry lists for an agent.
@@ -42,7 +42,7 @@ A verifier uses the first secp256k1 key of the list, or else the first ed25519
 key. To replace a signing key: "sage-crypto generate" one with another name,
 "key add" it, wait until "resolve" shows it, "key revoke" the old one, and
 delete that from the store five minutes after "resolve" no longer shows it.`,
-	}
+	})
 	c.AddCommand(t.keyAdd(), t.keySetKEM(), t.keyRevoke())
 	return c
 }
@@ -51,7 +51,7 @@ func (t *tool) keyAdd() *cobra.Command {
 	var name string
 	c, _ := t.change("add DID", "List another signing key", "key added",
 		func(ctx context.Context, r *ethereum.Registrar, d did.DID) (ethereum.TxHash, error) {
-			s, err := t.keys.Signer(file.ID{DID: d, Role: file.RoleSigning, Name: name})
+			s, err := t.keys.Signer(ctx, file.ID{DID: d, Role: file.RoleSigning, Name: name})
 			if err != nil {
 				return ethereum.TxHash{}, err
 			}
@@ -65,7 +65,7 @@ func (t *tool) keySetKEM() *cobra.Command {
 	var name string
 	c, _ := t.change("set-kem DID", "Replace the key that others encrypt to", "kem key replaced",
 		func(ctx context.Context, r *ethereum.Registrar, d did.DID) (ethereum.TxHash, error) {
-			k, err := t.keys.KEMPublicKey(file.ID{DID: d, Role: file.RoleKEM, Name: name})
+			k, err := t.keys.KEMPublicKey(ctx, file.ID{DID: d, Role: file.RoleKEM, Name: name})
 			if err != nil {
 				return ethereum.TxHash{}, err
 			}
@@ -97,13 +97,19 @@ func (t *tool) change(use, short, done string, send func(context.Context, *ether
 	c := &cobra.Command{Use: use, Short: short, Args: cobra.ExactArgs(1)}
 	w.addFlags(c)
 	c.RunE = func(c *cobra.Command, args []string) error {
-		r, d, err := w.open(args[0])
+		r, d, err := w.open(c.Context(), args[0])
 		if err != nil {
 			return err
 		}
 		h, err := send(c.Context(), r, d)
 		if err := w.follow(c.Context(), r, h, err); err != nil {
 			return err
+		}
+		if note, err := w.registered(d); err == nil && note == "" {
+			// "register" ended before it saw its transaction, or ran elsewhere.
+			if err := w.remember(d); err != nil {
+				_, _ = fmt.Fprintf(w.errOut, "warning: \"commit\" will not know that %s is registered: %v\n", d, err)
+			}
 		}
 		_, err = fmt.Fprintln(t.out, done)
 		return err

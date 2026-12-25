@@ -22,16 +22,19 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/spf13/pflag"
 	"golang.org/x/term"
 
 	"github.com/sage-x-project/sage/adapters/keystore/file"
+	"github.com/sage-x-project/sage/core"
 	"github.com/sage-x-project/sage/core/crypto"
 	"github.com/sage-x-project/sage/core/did"
 	"github.com/sage-x-project/sage/core/secret"
@@ -40,6 +43,9 @@ import (
 // maxPassphraseBytes bounds a passphrase and keeps a wrong file, such as a
 // device, from being read without an end.
 const maxPassphraseBytes = 1024
+
+// echoOff is more than ReadPassword needs to turn the echo of a terminal off.
+const echoOff = 50 * time.Millisecond
 
 // Keys is the key store of a tool. No flag takes a secret, because every user
 // of the computer can read the arguments of a process.
@@ -58,7 +64,30 @@ func (k *Keys) AddFlags(f *pflag.FlagSet) {
 	f.StringVar(&k.PassphraseFile, "passphrase-file", "", "file whose first line is the passphrase (default: ask on the terminal)")
 }
 
-// Home returns the directory ~/.sage, which it makes for this user only.
+// Read returns what read returns, or the reason why ctx ended before that. It is
+// for reads that wait for a person or for another program: they cannot be
+// stopped, and without Read the tool would not end on Ctrl-C.
+func Read[T any](ctx context.Context, read func() (T, error)) (T, error) {
+	type result struct {
+		value T
+		err   error
+	}
+	done := make(chan result, 1)
+	go func() {
+		v, err := read()
+		done <- result{v, err}
+	}()
+	select {
+	case r := <-done:
+		return r.value, r.err
+	case <-ctx.Done():
+		var none T
+		return none, context.Cause(ctx)
+	}
+}
+
+// Home returns the directory ~/.sage. If it does not exist, Home makes it for
+// this user only.
 func Home() (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -87,13 +116,13 @@ func (k *Keys) Store() (*file.Store, error) {
 
 // Passphrase returns the passphrase for the key id. For a new key it asks
 // twice, because a mistake would make the key useless.
-func (k *Keys) Passphrase(id file.ID, isNew bool) (secret.Bytes, error) {
+func (k *Keys) Passphrase(ctx context.Context, id file.ID, isNew bool) (secret.Bytes, error) {
 	if k.PassphraseFile != "" {
-		return k.fromFile()
+		return Read(ctx, k.fromFile)
 	}
 	read := k.read
 	if read == nil {
-		read = k.terminal
+		read = func(prompt string) ([]byte, error) { return k.terminal(ctx, prompt) }
 	}
 	first, err := read(fmt.Sprintf("Passphrase for the %s: ", describe(id)))
 	if err != nil {
@@ -114,7 +143,8 @@ func (k *Keys) Passphrase(id file.ID, isNew bool) (secret.Bytes, error) {
 }
 
 func (k *Keys) fromFile() (secret.Bytes, error) {
-	f, err := os.Open(k.PassphraseFile) // #nosec G304 -- the operator names the file
+	// #nosec G304 - User-specified file path is intentional for CLI tool
+	f, err := os.Open(k.PassphraseFile)
 	if err != nil {
 		return secret.Bytes{}, err
 	}
@@ -138,25 +168,34 @@ func passphrase(b []byte) (secret.Bytes, error) {
 	return secret.From(b), nil
 }
 
-func (k *Keys) terminal(prompt string) ([]byte, error) {
+func (k *Keys) terminal(ctx context.Context, prompt string) ([]byte, error) {
 	in := int(os.Stdin.Fd()) // #nosec G115 -- a file descriptor
-	if !term.IsTerminal(in) {
+	state, err := term.GetState(in)
+	if err != nil {
 		return nil, errors.New("no terminal to ask for the passphrase; use --passphrase-file")
 	}
 	_, _ = fmt.Fprint(k.Prompt, prompt)
 	defer func() { _, _ = fmt.Fprintln(k.Prompt) }()
-	return term.ReadPassword(in)
+	line, err := Read(ctx, func() ([]byte, error) { return term.ReadPassword(in) })
+	if ctx.Err() == nil {
+		return line, err
+	}
+	// ReadPassword still waits for a line and turns the echo on only after it.
+	// If it has just started, it has yet to turn the echo off.
+	clear(line)
+	time.Sleep(echoOff)
+	return nil, errors.Join(context.Cause(ctx), term.Restore(in, state))
 }
 
 // Signer opens the signing key id, whose role decides what it signs.
-func (k *Keys) Signer(id file.ID) (crypto.Signer, error) {
-	return open(k, id, (*file.Store).Signer)
+func (k *Keys) Signer(ctx context.Context, id file.ID) (crypto.Signer, error) {
+	return open(ctx, k, id, (*file.Store).Signer)
 }
 
 // KEMPublicKey opens the key agreement key id and returns its public key, which
 // is all that the registry needs.
-func (k *Keys) KEMPublicKey(id file.ID) (crypto.X25519PublicKey, error) {
-	key, err := open(k, id, (*file.Store).KEMKey)
+func (k *Keys) KEMPublicKey(ctx context.Context, id file.ID) (crypto.X25519PublicKey, error) {
+	key, err := open(ctx, k, id, (*file.Store).KEMKey)
 	if err != nil {
 		return crypto.X25519PublicKey{}, err
 	}
@@ -164,13 +203,13 @@ func (k *Keys) KEMPublicKey(id file.ID) (crypto.X25519PublicKey, error) {
 	return crypto.ParseX25519PublicKey(public[:])
 }
 
-func open[T any](k *Keys, id file.ID, get func(*file.Store, file.ID, secret.Bytes) (T, error)) (T, error) {
+func open[T any](ctx context.Context, k *Keys, id file.ID, get func(*file.Store, file.ID, secret.Bytes) (T, error)) (T, error) {
 	var none T
 	s, err := k.Store()
 	if err != nil {
 		return none, err
 	}
-	p, err := k.Passphrase(id, false)
+	p, err := k.Passphrase(ctx, id, false)
 	if err != nil {
 		return none, err
 	}
@@ -216,11 +255,13 @@ func ParseRole(name string) (file.Role, error) {
 	return file.RoleUnknown, fmt.Errorf("role %q: use signing, kem or account", name)
 }
 
-// ParseDID parses a DID argument.
+// ParseDID parses a DID argument. Its error says what is wrong with s, which
+// the text of a core.Rejection leaves out because a peer could see it.
 func ParseDID(s string) (did.DID, error) {
 	d, err := did.Parse(s)
-	if err != nil {
-		return did.DID{}, fmt.Errorf("DID %q: %w", s, err)
+	var r *core.Rejection
+	if errors.As(err, &r) {
+		return did.DID{}, fmt.Errorf("DID %q: %s", s, r.Detail())
 	}
-	return d, nil
+	return d, err
 }

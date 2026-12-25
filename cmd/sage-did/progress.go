@@ -23,7 +23,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -47,35 +46,45 @@ nothing. For an agent that is registered, see "resolve".`,
 	w.addAccountFlag(c)
 	c.Flags().StringVar(&application, "application", "", "file that commit wrote")
 	c.RunE = func(c *cobra.Command, args []string) error {
-		r, d, err := w.open(args[0])
+		r, d, err := w.open(c.Context(), args[0])
 		if err != nil {
 			return err
 		}
-		a, path, err := loadApplication(application, d)
+		note, err := w.registered(d)
 		if err != nil {
 			return err
 		}
-		p, err := r.Progress(c.Context(), a)
-		if err != nil {
-			return err
+		p, path := ethereum.Progress{Stage: ethereum.Registered}, ""
+		if note == "" {
+			var a ethereum.Application
+			if a, path, err = loadApplication(application, d); err != nil {
+				return missing(err, d)
+			}
+			if p, err = r.Progress(c.Context(), a); err != nil {
+				return err
+			}
 		}
-		_, err = fmt.Fprintln(t.out, describe(p, d, path))
+		_, err = fmt.Fprintln(t.out, describe(p, d, application, path))
 		return err
 	}
 	return c
 }
 
-func describe(p ethereum.Progress, d did.DID, path string) string {
+// describe says what p means for the application for d in the file path, which
+// the user named with --application or not.
+func describe(p ethereum.Progress, d did.DID, application, path string) string {
 	at := func(t time.Time) string { return t.Local().Format(time.RFC3339) }
 	switch p.Stage {
 	case ethereum.Committed:
-		return fmt.Sprintf("committed\nNext, from %s to %s: sage-did register %s", at(p.From), at(p.Until), d)
+		return fmt.Sprintf("committed\nNext, from %s to %s: %s", at(p.From), at(p.Until), step("register", d, application))
 	case ethereum.Expired:
-		return fmt.Sprintf("expired at %s; the registry still has the stake\nNext: the same \"sage-did commit\" again, which does not pay the stake twice, or sage-did withdraw %s", at(p.Until), d)
+		return fmt.Sprintf("expired at %s; the registry still has the stake\nNext: the same \"sage-did commit\" again, which does not pay the stake twice, or %s", at(p.Until), step("withdraw", d, application))
 	case ethereum.Registered:
-		return fmt.Sprintf("registered\nNext, after the activation delay: sage-did activate %s", d)
+		return fmt.Sprintf("registered\nNext, after the activation delay: sage-did activate %s\nOnce the block is final, \"sage-did resolve %s\" shows what the registry has.", d, d)
 	default:
-		return fmt.Sprintf("not committed: the registry has no commitment to this application\nIf the transaction of \"commit\" can still arrive, wait for it. Otherwise remove %s and commit again.", path)
+		return fmt.Sprintf(`not committed: the account has no commitment to this application
+If you ran "register" for it, "sage-did resolve %s" shows whether the agent is registered.
+If the transaction of "commit" can still arrive, wait for it. Otherwise remove %s and commit again.`, d, path)
 	}
 }
 
@@ -85,25 +94,46 @@ func (t *tool) withdraw() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "withdraw DID",
 		Short: "Give up a registration before \"register\" and take the stake back",
-		Args:  cobra.ExactArgs(1),
+		Long: `Give up a registration before "register" and take the stake back.
+
+An account has one open commitment at a time, and this ends it. If there is an
+application for DID, it has to be the one that the account is committed to.
+Without an application the command works too: the commitment ends, whatever DID
+it was for, and also when no stake was paid for it.`,
+		Args: cobra.ExactArgs(1),
 	}
 	w.addFlags(c)
 	c.Flags().StringVar(&application, "application", "", "file that commit wrote")
 	c.RunE = func(c *cobra.Command, args []string) error {
-		r, d, err := w.open(args[0])
+		ctx := c.Context()
+		r, d, err := w.open(ctx, args[0])
 		if err != nil {
 			return err
 		}
-		path, err := applicationPath(application, d)
-		if err != nil {
+		a, path, err := loadApplication(application, d)
+		lost := errors.Is(err, fs.ErrNotExist)
+		if err != nil && !lost {
+			return fmt.Errorf("nothing was sent: %w\nThe stake comes back without an application too: name the right file, or move this one away", err)
+		}
+		if !lost {
+			p, err := r.Progress(ctx, a)
+			if err != nil {
+				return fmt.Errorf("nothing was sent: %w", err)
+			}
+			if p.Stage == ethereum.NotCommitted {
+				return fmt.Errorf("nothing was sent: the account is not committed to the application in %s. To end the commitment that it has, whatever DID that is for, move this file away and repeat the command", path)
+			}
+		}
+		h, err := r.Withdraw(ctx)
+		if err := w.follow(ctx, r, h, err); err != nil {
 			return err
 		}
-		h, err := r.Withdraw(c.Context())
-		if err := w.follow(c.Context(), r, h, err); err != nil {
+		if lost {
+			_, err = fmt.Fprintf(t.out, "withdrawn: the commitment of the account %s ended\nThere is no application in %s, so the tool cannot tell whether it was for %s.\n", r.Account(), path, d)
 			return err
 		}
 		// The application is worth nothing without the commitment.
-		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		if err := drop(path, a); err != nil {
 			return err
 		}
 		_, err = fmt.Fprintln(t.out, "withdrawn")
@@ -117,7 +147,7 @@ func (t *tool) close() *cobra.Command {
 	var c *cobra.Command
 	c, w = t.change("close DID", "End an agent for good and take its stake back", "closed",
 		func(ctx context.Context, r *ethereum.Registrar, d did.DID) (ethereum.TxHash, error) {
-			if err := w.confirm(fmt.Sprintf("End %s for good? Nobody can register this DID or its signing keys again.", d)); err != nil {
+			if err := w.confirm(ctx, fmt.Sprintf("End %s for good? Nobody can register this DID or its signing keys again.", d)); err != nil {
 				return ethereum.TxHash{}, err
 			}
 			return r.Close(ctx, d)
@@ -125,7 +155,8 @@ func (t *tool) close() *cobra.Command {
 	c.Long = c.Short + `.
 
 The agent has to be inactive (see "deactivate") and registered for 30 days.
-Nobody can register its DID or its signing keys again.`
-	w.addYesFlag(c)
+Nobody can register its DID or its signing keys again, and the registry refuses
+every later change, also of the keys and the endpoint.`
+	w.addYesFlag(c, "do not ask for a confirmation")
 	return c
 }

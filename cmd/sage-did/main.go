@@ -36,6 +36,7 @@ import (
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
+	context.AfterFunc(ctx, stop) // a second Ctrl-C ends the program at once
 	if err := newCommand(os.Stdin, os.Stdout, os.Stderr).ExecuteContext(ctx); err != nil {
 		_, _ = fmt.Fprintln(os.Stderr, "Error:", err)
 		os.Exit(1) //nolint:gocritic // stop only ends the wait for a signal
@@ -78,7 +79,7 @@ To register an agent:
   sage-crypto generate DID --role kem       the key that others encrypt to
   sage-crypto generate DID --role account   pays, and owns the agent
   sage-did commit DID --name ... --endpoint ...
-  sage-did register DID                     one minute to one hour later
+  sage-did register DID                     1 to 55 minutes later
   sage-did activate DID                     after the activation delay`,
 		Version:       version.String(),
 		SilenceUsage:  true,
@@ -93,4 +94,12 @@ To register an agent:
 	root.AddCommand(t.resolve(), t.commit(), t.status(), t.register(), t.activate(), t.withdraw(),
 		t.update(), t.key(), t.card(), t.deactivate(), t.close())
 	return root
+}
+
+// group makes c a command that only has subcommands. Without this cobra prints
+// the help and reports success when the name of the subcommand is wrong.
+func group(c *cobra.Command) *cobra.Command {
+	c.Args = cobra.NoArgs
+	c.RunE = func(c *cobra.Command, _ []string) error { return c.Help() }
+	return c
 }

@@ -19,6 +19,7 @@
 package main
 
 import (
+	"context"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -30,12 +31,13 @@ import (
 )
 
 // agentView is what resolve prints. The record is what the registry says; only
-// accepted and signingKey are the judgement of a verifier.
+// accepted, signingKey and kemKey are the judgement of a verifier.
 type agentView struct {
 	DID          string          `json:"did"`
 	Accepted     bool            `json:"accepted"`
 	Refusal      string          `json:"refusal,omitempty"`
 	SigningKey   string          `json:"signingKey,omitempty"`
+	KEMKey       string          `json:"kemKey,omitempty"`
 	Active       bool            `json:"active"`
 	Owner        string          `json:"owner"`
 	Name         string          `json:"name"`
@@ -43,7 +45,6 @@ type agentView struct {
 	Endpoint     string          `json:"endpoint"`
 	Capabilities json.RawMessage `json:"capabilities,omitempty"`
 	Keys         []keyView       `json:"keys"`
-	KEMKey       string          `json:"kemKey,omitempty"`
 	CreatedAt    time.Time       `json:"createdAt"`
 	UpdatedAt    time.Time       `json:"updatedAt"`
 	Source       string          `json:"source"`
@@ -77,14 +78,7 @@ accept the agent.`,
 			if err != nil {
 				return err
 			}
-			view := newView(rec, seen)
-			agent, refusal := did.Evaluate(c.Context(), d, rec, seen, v.policy)
-			if refusal == nil {
-				view.Accepted = true
-				view.SigningKey = hex.EncodeToString(agent.SigningKey().PublicKey().Bytes())
-			} else {
-				view.Refusal = reason(refusal)
-			}
+			view, refusal := judge(c.Context(), d, rec, seen, v.policy)
 			if err := t.print(view); err != nil {
 				return err
 			}
@@ -96,11 +90,27 @@ accept the agent.`,
 	}
 }
 
+// judge returns the view of rec, and why a verifier does not accept it.
+func judge(ctx context.Context, d did.DID, rec did.Record, seen did.Observation, p did.Policy) (agentView, error) {
+	view := newView(rec, seen)
+	agent, err := did.Evaluate(ctx, d, rec, seen, p)
+	if err != nil {
+		view.Refusal = reason(err)
+		return view, err
+	}
+	view.Accepted = true
+	view.SigningKey = hex.EncodeToString(agent.SigningKey().PublicKey().Bytes())
+	if k, ok := agent.KEMKey(); ok {
+		view.KEMKey = hex.EncodeToString(k.Bytes())
+	}
+	return view, nil
+}
+
 func newView(rec did.Record, seen did.Observation) agentView {
 	v := agentView{
 		DID: rec.DID.String(), Active: rec.IsActive, Owner: rec.Owner,
 		Name: rec.Name, Description: rec.Description, Endpoint: rec.Endpoint, Capabilities: rec.Capabilities,
-		KEMKey: hex.EncodeToString(rec.PublicKEMKey), CreatedAt: rec.CreatedAt.UTC(), UpdatedAt: rec.UpdatedAt.UTC(),
+		CreatedAt: rec.CreatedAt.UTC(), UpdatedAt: rec.UpdatedAt.UTC(),
 		Source: seen.Source, Block: seen.Block, ObservedAt: seen.At.UTC(),
 	}
 	names := map[did.KeyType]string{did.KeyTypeECDSA: "secp256k1", did.KeyTypeEd25519: "ed25519", did.KeyTypeX25519: "x25519"}

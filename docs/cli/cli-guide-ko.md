@@ -37,6 +37,8 @@ sage-did --version
 
 `make install`은 도구를 Go의 `bin` 디렉터리에 설치한다.
 
+`make build`는 `build/bin`에 이미 있는 도구를 다시 만들지 않는다. 소스를 갱신했으면 `build/bin`을 지우거나 `make clean`을 먼저 실행한다.
+
 ## 파일이 있는 곳
 
 | 경로 | 들어 있는 것 | 바꾸는 플래그 |
@@ -44,8 +46,9 @@ sage-did --version
 | `~/.sage/keys/` | 키마다 암호화된 파일이 하나씩 있다 | `--keys` |
 | `~/.sage/network.json` | 네트워크, 레지스트리, 노드를 적는다 | `--network` |
 | `~/.sage/applications/` | `commit`과 `register` 사이의 등록 신청을 보관한다 | `--application` |
+| `~/.sage/registered/` | 어느 레지스트리에 어떤 DID를 등록했는지 적어 둔다 | |
 
-도구는 `~/.sage`를 현재 사용자만 읽을 수 있게 만든다. Linux와 macOS에서는 다른 사용자가 읽을 수 있는 디렉터리나 키 파일을 키 저장소가 거부한다. Windows에서는 이것을 검사하지 않으므로, 본인만 접근할 수 있는 곳에 디렉터리를 둔다.
+도구는 `~/.sage`를 현재 사용자만 읽을 수 있게 만든다. 이미 있는 디렉터리이면 권한을 바꾸지 않는다. 다른 사용자가 읽지 못하게 하려면 `chmod 700 ~/.sage`를 실행한다. Linux와 macOS에서는 다른 사용자가 읽을 수 있는 디렉터리나 키 파일을 키 저장소가 거부한다. Windows에서는 이것을 검사하지 않으므로, 본인만 접근할 수 있는 곳에 디렉터리를 둔다.
 
 DID에는 네트워크 이름이 들어 있지 않다. 같은 DID를 두 네트워크에서 쓰려면 네트워크마다 `--keys` 디렉터리, `--network` 파일, `--application` 파일을 따로 둔다.
 
@@ -141,9 +144,11 @@ RPC URL에는 접근 키가 들어 있는 경우가 많다. 이 파일에도 `ch
 
 ## 에이전트 등록하기
 
-등록은 트랜잭션 세 개로 하고, 그 사이에 두 번 기다린다. 레지스트리에는 처음에 해시만 보이므로, 다른 사람이 DID를 먼저 가로챌 수 없다.
+등록은 트랜잭션 세 개로 하고, 그 사이에 두 번 기다린다. 레지스트리에는 처음에 해시만 보이므로, 짐작할 수 없는 DID이면 다른 사람이 먼저 가로챌 수 없다.
 
-**1. DID를 정한다.** `did:sage:ethereum:` 뒤에 식별자를 붙인다. 식별자에는 영문자, 숫자, `-`, `.`, `_`, `~`를 쓴다. 예제에서는 `did:sage:ethereum:my-agent`를 쓴다.
+**1. DID를 정한다.** `did:sage:ethereum:` 뒤에 식별자를 붙인다. 식별자에는 영문자, 숫자, `-`, `.`, `_`, `~`를 쓰고, 콜론으로 여러 부분으로 나눌 수 있다. 예제에서는 `did:sage:ethereum:my-agent`를 쓴다.
+
+관례로는 소문자로 적은 계정 주소를 식별자로 쓰고, 그 뒤에 `:`와 숫자를 붙이기도 한다. 이 주소는 `commit` 트랜잭션에서 누구나 볼 수 있다. 그래서 기다리는 동안 다른 사람이 주소로 DID를 짐작해 먼저 등록할 수 있다. 그러면 스테이크는 돌려받지만 그 DID는 쓸 수 없다. `commit`의 해시는 아무도 짐작할 수 없는 부분이 있는 DID만 지켜 준다. 주소 뒤에 긴 난수를 붙이면 관례를 지키면서도 짐작할 수 없는 DID가 된다.
 
 **2. 키를 만든다.**
 
@@ -153,30 +158,32 @@ sage-crypto generate did:sage:ethereum:my-agent --role kem
 sage-crypto generate did:sage:ethereum:my-agent --role account
 ```
 
-**3. 마지막 명령이 출력한 주소로 이더를 보낸다.** 레지스트리에 맡기는 스테이크와 트랜잭션 세 개의 수수료를 낼 만큼 필요하다. 주소는 다음 명령으로 다시 볼 수 있다.
+**3. 마지막 명령이 출력한 주소로 이더를 보낸다.** 레지스트리에 맡기는 스테이크와 트랜잭션 세 개의 수수료를 낼 만큼 필요하다. 도구는 계정이 가장 비싼 경우의 수수료까지 낼 수 있어야 진행한다. 실제로 드는 수수료는 그보다 적다. 주소는 다음 명령으로 다시 볼 수 있다.
 
 ```bash
 sage-crypto show did:sage:ethereum:my-agent --role account
 ```
 
-**4. commit을 실행한다.** 스테이크가 얼마인지 보여 주고, `yes`를 입력하면 진행한다. 스크립트에서는 `--yes`를 붙인다.
+**4. commit을 실행한다.** 스테이크가 얼마인지 보여 주고, `yes`를 입력하면 진행한다. 스크립트에서는 `--yes`를 붙인다. 그러면 레지스트리가 요구하는 스테이크를 얼마든 그대로 낸다. `--max-fee`는 수수료만 제한한다.
 
 ```bash
 sage-did commit did:sage:ethereum:my-agent --name "My agent" --endpoint https://agent.example
 ```
 
-`--description`으로 설명을 붙일 수 있고, `--capabilities FILE`로 JSON 객체 하나가 든 기능 목록 파일을 지정할 수 있다. `--max-fee`는 트랜잭션에 낼 수 있는 최대 금액이며 기본값은 0.02 이더다. 서명 키를 여러 개 올리려면 `--key`를 여러 번 쓴다. `""`는 이름이 없는 키를 가리킨다.
+`--description`으로 설명을 붙일 수 있고, `--capabilities FILE`로 JSON 객체 하나가 든 기능 목록 파일을 지정할 수 있다. `--max-fee`는 트랜잭션에 낼 수 있는 최대 수수료이며 기본값은 0.02 이더다. 서명 키를 여러 개 올리려면 `--key`를 여러 번 쓴다. `""`는 이름이 없는 키를 가리킨다.
 
 ```bash
 sage-did commit did:sage:ethereum:my-agent --name "My agent" --endpoint https://agent.example \
   --key "" --key backup --capabilities capabilities.json
 ```
 
+엔드포인트는 `https://agent.example`처럼 `https`와 소문자로 쓴 호스트만 적고, 포트는 443이 아닐 때만 붙인다. `https://agent.example/`나 `https://agent.example/messages` 같은 주소도 `commit`과 `update`가 받지만 경고를 보여 준다. SAGE의 HTTP 전송을 쓰는 에이전트는 그런 주소에 연결하지 못하기 때문이다.
+
 검증자는 목록에서 첫 번째 `secp256k1` 키를 쓴다. 그런 키가 없으면 첫 번째 `ed25519` 키를 쓴다.
 
 `--no-kem`을 붙이면 kem 키 없이 등록한다. 그러면 다른 에이전트가 이 에이전트에게 암호화해서 보낼 수 없다.
 
-DID가 이미 등록되어 있는지는 다음 단계에서야 레지스트리가 확인하는데, 그때는 스테이크를 이미 낸 뒤다. 노드가 DID를 미리 알아도 괜찮으면 `sage-did resolve`를 먼저 실행한다. 아직 등록되지 않은 DID이면 `agent not registered`로 끝난다.
+이 컴퓨터에서 전에 등록한 DID이면 `commit`이 거부한다. 다른 사람이 이미 등록한 DID인지는 다음 단계에서야 레지스트리가 알려 주는데, 그때는 스테이크를 이미 낸 뒤다. 노드가 DID를 미리 알아도 괜찮으면 `sage-did resolve`를 먼저 실행한다. 아직 등록되지 않은 DID이면 `agent not registered`로 끝난다.
 
 **5. 1분 뒤부터 1시간 안에 register를 실행한다.**
 
@@ -184,21 +191,27 @@ DID가 이미 등록되어 있는지는 다음 단계에서야 레지스트리�
 sage-did register did:sage:ethereum:my-agent
 ```
 
-`register`는 `commit`이 `~/.sage/applications/`에 써 둔 파일을 읽고, 등록이 끝나면 그 파일을 지운다. 55분 안에 실행한다. 트랜잭션이 처리될 시간도 필요하므로, 1시간이 끝나기 5분 전부터는 도구가 보내지 않는다.
+`register`는 `commit`이 `~/.sage/applications/`에 써 둔 파일을 읽는다. 등록이 끝나면 그 파일을 지우고 `~/.sage/registered/`에 기록을 남긴다. 레지스트리는 같은 DID를 한 번만 받고 `close`를 한 뒤에도 다시 받지 않으므로, 그때부터 `commit`은 이 DID를 돈을 내기 전에 거부한다. `register`는 55분 안에 실행한다. 트랜잭션이 처리될 시간도 필요하므로, 1시간이 끝나기 5분 전부터는 도구가 보내지 않는다.
 
-이 단계부터는 누구나 DID와 공개키를 볼 수 있다. 트랜잭션이 체인에서 실패하면 다른 사람이 먼저 등록할 수 있으므로, 스테이크를 돌려받고 새 DID와 새 키로 다시 시작한다.
+`register`는 몇 분이 걸릴 수 있다. 노드가 DID를 한 번 본 뒤에는, 노드 하나가 트랜잭션을 거부하거나 답하지 않아도 등록이 끝날 때까지 다시 시도한다. Ctrl-C를 누른 뒤에도 1분쯤 더 걸릴 수 있고, 한 번 더 누르면 바로 끝난다. 같은 계정으로 앞서 실행한 명령이 `may still succeed`로 끝났으면 그 트랜잭션부터 찾아본다. 노드가 그 트랜잭션을 붙잡아 두었다가 지금 내보내서 `register`를 방해할 수 있다.
 
-등록이 어디까지 되었고 다음에 무엇을 할지는 언제든 `status`로 확인한다.
+이 단계부터는 누구나 DID와 공개키를 볼 수 있다. 모든 노드가 트랜잭션을 거부하거나, 트랜잭션이 블록에서 실패하면 다른 사람이 먼저 등록할 수 있다. 블록에서 실패한 트랜잭션도 수수료는 든다. 그럴 때는 `sage-did withdraw`로 스테이크를 돌려받고 새 DID와 새 키로 다시 시작한다.
+
+`commit`을 한 뒤에는 등록이 어디까지 되었고 다음에 무엇을 할지 `status`로 확인한다.
 
 ```bash
 sage-did status did:sage:ethereum:my-agent
 ```
+
+등록이 끝나기 전에는 `status`도 `commit`이 쓴 파일을 읽는다. 그 파일을 잃어버리면 등록을 끝낼 수 없지만, 스테이크는 `sage-did withdraw`로 돌려받을 수 있다.
 
 1시간을 넘겼으면 같은 `commit`을 다시 실행한다. 스테이크는 레지스트리에 남아 있으므로 두 번 내지 않는다. `register`를 하기 전에 등록을 그만두려면 스테이크를 돌려받는다.
 
 ```bash
 sage-did withdraw did:sage:ethereum:my-agent
 ```
+
+계정 하나에는 진행 중인 commit이 하나만 있고, `withdraw`는 그것을 끝낸다. 이 DID에 `commit`이 쓴 파일이 있으면 계정이 바로 그 파일로 commit한 상태여야 한다. 그렇지 않으면 아무것도 보내지 않는다. 파일이 없으면 어떤 DID로 한 commit이든 계정의 commit을 끝낸다.
 
 **6. 활성화 대기 시간이 지나면 activate를 실행한다.** 대기 시간은 레지스트리가 정한다. 컨트랙트 소유자가 바꾸지 않았다면 1시간이다.
 
@@ -212,7 +225,7 @@ sage-did activate did:sage:ethereum:my-agent
 sage-did resolve did:sage:ethereum:my-agent
 ```
 
-등록된 내용을 JSON으로 출력한다. `"accepted": true`이면 검증자가 이 에이전트를 받아들인다. `signingKey`는 검증자가 쓰는 키다. 검증자가 받아들이지 않는 에이전트이면 명령이 실패한다.
+등록된 내용을 JSON으로 출력한다. `"accepted": true`이면 검증자가 이 에이전트를 받아들인다. 그때 `signingKey`와 `kemKey`는 검증자가 쓰는 키다. 검증자가 받아들이지 않는 에이전트이면 명령이 실패한다.
 
 ## 엔드포인트와 기능 목록 바꾸기
 
@@ -287,7 +300,7 @@ sage-did activate did:sage:ethereum:my-agent
 
 ## 에이전트를 끝내고 스테이크 돌려받기
 
-`close`는 비활성 에이전트를 완전히 끝내고, 에이전트를 등록한 account 키로 스테이크를 돌려준다. 등록하고 30일이 지나야 할 수 있다.
+`close`는 비활성 에이전트를 완전히 끝내고, 에이전트를 등록한 account 키로 스테이크를 돌려준다. 등록하고 30일이 지나야 할 수 있다. `close`를 한 뒤에는 레지스트리가 키와 엔드포인트를 포함해 에이전트의 모든 변경을 거부한다.
 
 ```bash
 sage-did deactivate did:sage:ethereum:my-agent
@@ -305,7 +318,7 @@ sage-did card generate did:sage:ethereum:my-agent > card.json
 sage-did card verify did:sage:ethereum:my-agent card.json
 ```
 
-`generate`는 레지스트리에 올라 있는 서명 키로 서명한다. 이름이 있는 키는 `--key NAME`으로 고른다. `commit`이나 `update`에 준 기능 목록 파일에서 `capabilities`에 적은 문자열 목록이 카드의 기능이 된다. `endpoints`에 `type`과 `uri`가 있는 객체의 목록을 적으면 카드의 다른 서비스가 된다. `update`를 했거나 서명 키를 바꿨으면 카드를 새로 만든다. 옛 카드는 거부된다.
+`generate`는 레지스트리에 올라 있는 서명 키로 서명한다. 이름이 있는 키는 `--key NAME`으로 고른다. `commit`이나 `update`에 준 기능 목록 파일에서 `capabilities`에 적은 문자열 목록이 카드의 기능이 된다. `endpoints`에 `type`과 `uri`가 있는 객체의 목록을 적으면 카드의 다른 서비스가 된다. `update`를 했거나 서명 키를 바꿨으면 카드를 새로 만든다. 옛 카드는 거부된다. 카드에는 확정된 내용이 들어가므로, `sage-did resolve`에 바뀐 내용이 보일 때까지 기다린 다음 새 카드를 만든다. 이더리움에서는 13분에서 20분이 걸린다.
 
 `verify`는 레지스트리에 물어보고 확인한다. 카드만 받지 않고, 기대하는 DID도 함께 받는다. 다른 에이전트의 카드이면 실패한다. 출력에 나오는 이름, 설명, 기능, 서비스는 그 에이전트가 직접 쓴 말이고 아무도 확인하지 않았다.
 
@@ -326,7 +339,7 @@ sage-crypto import did:sage:ethereum:my-agent --name eth --type secp256k1 --in e
 sage-crypto import did:sage:ethereum:my-agent --role account --in account.hex
 ```
 
-`--in -`를 쓰면 표준 입력에서 읽는다. 역할마다 다른 키를 쓴다. 옛 파일은 그대로 남는다. 공개키나 주소가 같은지 확인하고 키 저장소를 백업한 다음 옛 파일을 지운다.
+`--in -`를 쓰면 표준 입력에서 읽는다. 역할마다 다른 키를 쓴다. 옛 파일은 그대로 남는다. 공개키나 주소가 같은지 확인하고 키 저장소를 백업한 다음 옛 파일을 지운다. 파일에 공개키도 있는데 개인키와 짝이 맞지 않으면 `import`가 거부한다.
 
 ## 옛 명령 대신 쓸 명령
 
@@ -360,7 +373,7 @@ sage-crypto import did:sage:ethereum:my-agent --role account --in account.hex
 
 ## 문제 해결
 
-오류는 표준 오류로 나오고, 종료 코드는 1이다.
+오류는 표준 오류로 나오고, 종료 코드는 1이다. 없는 명령을 입력했을 때와 Ctrl-C로 멈췄을 때도 1이다.
 
 ### 키와 암호
 
@@ -377,20 +390,22 @@ sage-crypto import did:sage:ethereum:my-agent --role account --in account.hex
 | `keystore/file: key type not allowed for the role` | `--role kem`과 `--role account`에는 `--type`을 쓰지 않는다 |
 | `not a private key of this type: want ed25519` | 파일에 다른 종류의 키가 있다. `secp256k1` 서명 키이면 `--type secp256k1`을 붙인다 |
 | `not a private key of this type: a key in hex has 64 digits` | 16진수 파일이 아니면 `--format jwk`나 `--format pem`을 붙인다 |
+| `not a private key of this type: a number in it is shorter than 32 bytes...` | SAGE 1.5.2까지는 `secp256k1` 키의 숫자를 쓸 때 맨 앞의 0 바이트를 뺐다. 키를 잃은 것은 아니다. `d`, `x`, `y`를 디코딩하고 각각 32바이트가 되도록 앞에 0 바이트를 채운 다음 base64url로 다시 인코딩한다 |
+| `not a private key of this type: the public key in the file belongs to another one` | 파일이 바뀌었거나 손상되었다. 저장된 것은 없다. 원본 파일을 쓴다 |
 
 ### 네트워크
 
 | 메시지 | 할 일 |
 |---|---|
 | `network: open ...: no such file or directory` | [네트워크 파일](#네트워크-파일)을 만들거나 `--network`로 지정한다 |
-| `network: ...: json: unknown field "endpoint"` | 파일의 항목 이름이 틀렸다. 철자를 고친다 |
+| `network: ...: a member is not one of chainId, registry, ...` | 파일의 항목 이름이 틀렸다. 철자를 고친다. 접근 키가 든 URL일 수도 있으므로 메시지에는 그 이름이 나오지 않는다 |
 | `ethereum: invalid configuration: at least two independent endpoints are needed` | 노드를 하나 더 적는다. 직접 운영하는 노드이면 `singleTrustedNode`를 쓴다 |
 | `ethereum: invalid configuration: the registry is not an address` | `registry`에 0x와 16진수 40자리를 적는다 |
 | `ethereum: invalid configuration: the registry is the one deployed on 2025-11-03, which 0.9.0 does not trust` | [새로 배포한 레지스트리](#네트워크-파일)를 쓴다 |
 | `ethereum: endpoint 0 failed` | `endpoints`의 첫 번째 URL이 답하지 않거나 요청을 거부한다. 번호는 0부터 센다 |
 | `ethereum: the endpoints disagree` | 한 노드의 데이터가 나머지와 다르다. 다시 시도하고, 계속되면 노드를 바꾼다 |
 | `ethereum: wrong or unready network` | 노드가 `chainId`와 다른 체인에 있다. `no contract code at given address`가 함께 나오면 이 네트워크의 `registry` 주소에 컨트랙트가 없다 |
-| `ethereum: the last readable block is too old` | 노드가 뒤처졌거나 네트워크에 최근에 확정된 블록이 없다. 로컬 노드이면 `confirmations`를 적는다 |
+| `ethereum: the last readable block is too old` | 노드가 뒤처졌거나, 네트워크에 최근에 확정된 블록이 없거나, 컴퓨터의 시계가 빠르다. 로컬 노드이면 `confirmations`를 적는다 |
 | `ethereum: a block is dated after the clock` | 컴퓨터의 시계가 늦다. 시각을 맞춘다 |
 
 ### 등록과 변경
@@ -400,8 +415,14 @@ sage-crypto import did:sage:ethereum:my-agent --role account --in account.hex
 | `ethereum: agent not registered` | 레지스트리에 이 DID가 없거나, 등록이 아직 확정되지 않았다 |
 | `a verifier does not accept this agent` | 출력에서 `active`와 `keys`를 본다. `register` 다음에 `activate`도 해야 한다 |
 | `... exists: "sage-did status ..." says how to go on with that registration` | 이 DID의 등록이 이미 진행 중이다. `sage-did status`를 실행한다 |
-| `ethereum: not the next step of the registration: ...` | `sage-did status`를 실행한다. 언제부터 언제까지 `register`를 할 수 있는지 알려 준다 |
-| `the registry refuses the transaction: "DID already registered"` | 이미 등록된 DID다. `sage-did withdraw`로 스테이크를 돌려받고 다른 DID를 고른다 |
+| `... is registered already, and a registry takes a DID only once, ...` | 다른 DID를 고른다. 테스트 네트워크를 처음부터 다시 시작한 것이면 메시지에 나온 파일을 지운다 |
+| `no application for ...` | 이 DID로 `commit`이 쓴 파일이 없다. `commit`에 `--application`을 썼으면 같은 파일을 지정한다. 파일을 잃어버렸으면 `sage-did withdraw`로 스테이크를 돌려받는다 |
+| `... is not an application for ...` | `--application`에 다른 파일을 지정했다. 도구는 그 파일을 바꾸지 않았다 |
+| `nothing was sent: the account is not committed to the application in ...` | 계정이 다른 DID로 commit했거나 진행 중인 commit이 없다. 그 DID로 `sage-did withdraw`를 실행하거나 메시지에 나온 대로 한다 |
+| `another run of sage-did changed the application` | 두 명령을 동시에 실행했다. `sage-did status`를 실행한다 |
+| `ethereum: invalid application: a member is over its limit` | 이름은 256바이트, 설명은 4 KiB, 엔드포인트는 2 KiB, 기능 목록은 16 KiB까지 쓸 수 있다. `commit`은 돈을 내기 전에 이것을 확인한다 |
+| `ethereum: not the next step of the registration: ...` | `sage-did status`를 실행한다. 언제부터 언제까지 `register`를 할 수 있는지 알려 준다. `commit`에서 이 메시지가 나오면 계정에 진행 중인 commit이 있고, 다른 DID의 것일 수도 있다. 그 등록을 끝내거나 `sage-did withdraw`로 그만둔다. `withdraw`는 파일을 잃어버렸어도 쓸 수 있다 |
+| `the registry refuses the transaction: "DID already registered"` | 다른 사람이 이미 등록한 DID다. `sage-did withdraw`로 스테이크를 돌려받는다. 노드가 지금 쓴 키를 알고 있으므로, 다른 DID를 고르고 키도 새로 만든다 |
 | `the registry refuses the transaction: "Stake still locked"` | `close`는 등록하고 30일이 지나야 할 수 있다 |
 | `the registry refuses the transaction: "Agent is active"` | `close`를 하기 전에 `sage-did deactivate`를 실행한다 |
 | `the registry refuses the transaction: "Agent already closed"` | 이미 완전히 끝낸 에이전트다 |
@@ -415,8 +436,11 @@ sage-crypto import did:sage:ethereum:my-agent --role account --in account.hex
 | `ethereum: the agent does not list this key` | `sage-did resolve`의 `keys`에서 공개키를 확인한다 |
 | `ethereum: invalid application: made for another registry or account` | `commit`할 때 쓴 네트워크 파일과 account 키를 쓴다 |
 | `ethereum: the balance of the account is too low` | account 키의 주소로 이더를 보낸다. 방금 보냈다면 블록이 몇 개 더 생길 때까지 기다린다 |
-| `ethereum: the fee is over the limit` | 지금 가스가 비싸다. 기다리거나 `--max-fee`를 올린다. 수수료가 가장 많이 드는 단계는 `register`이고, 한도가 그 단계에 모자라면 `commit`도 거부한다 |
-| `warning: ...; waiting for the transaction all the same` | 노드 하나가 트랜잭션을 거부하거나 답하지 않았지만 다른 노드가 받았다. 도구는 계속 기다린다 |
-| `ethereum: the account has a pending transaction` | 앞선 트랜잭션이 블록에 들어갈 때까지 기다린다 |
-| `transaction 0x... is not confirmed and may still succeed: context deadline exceeded` | 도구가 `--wait`에 정한 시간(기본값 5분)만큼 기다리고 멈췄다. 명령을 되풀이하기 전에 트랜잭션이 어떻게 되었는지 찾아본다. `commit`이었다면 `sage-did status`로 도착했는지 확인한다 |
+| `ethereum: the fee is over the limit` | 지금 가스가 비싸다. 기다리거나 `--max-fee`를 올린다. 한도는 트랜잭션이 실제로 쓰는 가스보다 넉넉해야 한다. 수수료가 가장 많이 드는 `register`는 `ed25519` 키가 하나인 에이전트이면 180만 가스를 낼 수 있어야 하고, 지금의 Sepolia처럼 Amsterdam 규칙을 쓰는 네트워크에서는 540만 가스를 낼 수 있어야 한다. kem 키나 서명 키를 더 올리거나 설명이 길면 더 필요하고, 가장 큰 에이전트는 그런 네트워크에서 약 1억 가스까지 필요하다. 도구는 기본 수수료(base fee)가 오를 수 있으므로 지금 값의 두 배로 계산한다. 그래서 540만 가스이면 기본값 0.02 이더로는 기본 수수료가 약 1.8 gwei일 때까지 등록할 수 있다. 한도가 `register`에 모자라면 `commit`도 거부한다 |
+| `warning: ...; waiting for the transaction all the same` | 노드 하나가 트랜잭션을 받지 않았지만 다른 노드가 받았다. 도구는 계속 기다린다. 노드가 거부했는데도 계속하는 명령은 `register`뿐이다. 그때는 노드가 이미 DID를 알기 때문이다. 다른 명령은 멈춘다 |
+| `warning: ...; trying again` | 정직한 노드가 `register` 트랜잭션을 받았는지 확실하지 않다. 노드는 이미 DID를 알고, commit은 그 DID를 1분쯤만 더 지켜 준다. 그래서 도구는 등록이 끝나거나, commit의 기한이 지나거나, 사용자가 멈출 때까지 계속 시도한다 |
+| `it is not certain whether the agent is registered: ...` | `--wait`에 정한 시간이 지났거나, Ctrl-C를 눌렀거나, commit의 기한이 지나서 `register`가 트랜잭션이 블록에 들어간 것을 보지 못하고 멈췄다. 트랜잭션은 아직 성공할 수 있고, 다른 사람이 DID를 알 수도 있다. `sage-did status`로 상태를 확인한다. `register`는 다시 실행해도 된다. 두 번 등록되지 않는다. 등록되지 않은 채 commit의 기한이 지났으면 새 DID와 새 키를 쓰는 편이 안전하다 |
+| `ethereum: the chain changed before the transaction was signed` | 수수료가 올랐거나 계정이 다른 트랜잭션을 보냈다. 노드에는 DID를 보여 주지 않았다. `sage-did register`를 다시 실행한다 |
+| `ethereum: the account has a pending transaction` | 앞선 트랜잭션이 블록에 들어갈 때까지 기다린다. 보낸 트랜잭션이 없거나 이 오류가 계속 나오면 노드 하나가 잘못되었을 수 있으므로, 그 노드를 `network.json`에서 뺀다 |
+| `transaction 0x... is not confirmed and may still succeed: context deadline exceeded` | 도구가 `--wait`에 정한 시간(기본값 5분)만큼 기다리고 멈췄다. Ctrl-C를 눌러도 똑같다. 명령을 되풀이하기 전에, 그리고 이 계정으로 `register`를 실행하기 전에 트랜잭션이 어떻게 되었는지 찾아본다. `commit`이었다면 `sage-did status`로 도착했는지 확인한다 |
 | `the endpoint must be an https URL without a user name` | 다른 에이전트는 `https`로만 연결한다. `https` URL을 적는다 |

@@ -243,7 +243,7 @@ func main() {
 	fmt.Println(" Success! Your multi-key agent is now registered on-chain.")
 	fmt.Println()
 	fmt.Println("Next steps:")
-	fmt.Println("  1. Approve the Ed25519 key (see command above)")
+	fmt.Println("  1. Ask the owner of the registry contract to approve the Ed25519 key")
 	fmt.Println("  2. Run example 02 to generate an A2A Agent Card")
 	fmt.Println("  3. Use the agent for secure communication")
 	fmt.Println()

@@ -21,9 +21,11 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 
 	"github.com/spf13/cobra"
 
@@ -32,9 +34,11 @@ import (
 )
 
 func main() {
-	if err := newCommand(os.Stdin, os.Stdout, os.Stderr).Execute(); err != nil {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	if err := newCommand(os.Stdin, os.Stdout, os.Stderr).ExecuteContext(ctx); err != nil {
 		_, _ = fmt.Fprintln(os.Stderr, "Error:", err)
-		os.Exit(1)
+		os.Exit(1) //nolint:gocritic // stop only ends the wait for a signal
 	}
 }
 

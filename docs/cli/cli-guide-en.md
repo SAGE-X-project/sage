@@ -37,6 +37,8 @@ sage-did --version
 
 `make install` puts the tools into the `bin` directory of Go instead.
 
+`make build` keeps the tools that are in `build/bin` already. After an update of the source, delete `build/bin` or run `make clean` first.
+
 ## Files
 
 | Path | Content | Change it with |
@@ -44,8 +46,9 @@ sage-did --version
 | `~/.sage/keys/` | one encrypted file for each key | `--keys` |
 | `~/.sage/network.json` | the network, the registry and the nodes | `--network` |
 | `~/.sage/applications/` | registrations between `commit` and `register` | `--application` |
+| `~/.sage/registered/` | which DIDs you registered in which registry | |
 
-The tools make `~/.sage` for your user only. On Linux and macOS the key store refuses a directory or a key file that other users can read. On Windows it does not check that, so keep the directory where only you have access.
+The tools make `~/.sage` for your user only. If the directory is there already, they leave its mode as it is; `chmod 700 ~/.sage` keeps other users out. On Linux and macOS the key store refuses a directory or a key file that other users can read. On Windows it does not check that, so keep the directory where only you have access.
 
 A DID does not name its network. If you use one DID on two networks, give each network its own `--keys` directory, `--network` file and `--application` file.
 
@@ -141,9 +144,11 @@ RPC URLs often hold an access key, so use `chmod 600` on this file too.
 
 ## Register an agent
 
-A registration has three transactions with two waits. The registry first sees only a hash, so nobody can take the DID before you.
+A registration has three transactions with two waits. The registry first sees only a hash, so nobody can take a DID before you that they cannot guess.
 
-**1. Choose the DID.** It is `did:sage:ethereum:` and an identifier of letters, digits, `-`, `.`, `_` and `~`. The examples use `did:sage:ethereum:my-agent`.
+**1. Choose the DID.** It is `did:sage:ethereum:` and an identifier of letters, digits, `-`, `.`, `_` and `~`. Colons can divide it into parts. The examples use `did:sage:ethereum:my-agent`.
+
+By convention the identifier is the address of the account in lower case, and `:` and a number can follow it. Everybody sees this address in the transaction of `commit`. Somebody can guess such a DID from it and register it while you wait. You then get the stake back, but not the DID. The hash of `commit` only protects a DID with a part that nobody can guess. A long random number after the address is such a part and keeps the convention.
 
 **2. Make the keys.**
 
@@ -153,30 +158,32 @@ sage-crypto generate did:sage:ethereum:my-agent --role kem
 sage-crypto generate did:sage:ethereum:my-agent --role account
 ```
 
-**3. Send ether to the address** that the last command printed. It has to cover the stake of the registry and the fees of three transactions. To see the address again:
+**3. Send ether to the address** that the last command printed. It has to cover the stake of the registry and the fees of three transactions. The tool only goes on if the account can pay the highest possible fee, which is more than the transaction costs in the end. To see the address again:
 
 ```bash
 sage-crypto show did:sage:ethereum:my-agent --role account
 ```
 
-**4. Commit.** The command shows the stake and goes on when you type `yes`. In a script, use `--yes`.
+**4. Commit.** The command shows the stake and goes on when you type `yes`. In a script, use `--yes`. The command then pays whatever stake the registry asks for, because `--max-fee` only limits the fee.
 
 ```bash
 sage-did commit did:sage:ethereum:my-agent --name "My agent" --endpoint https://agent.example
 ```
 
-Optional: `--description`, `--capabilities FILE` with one JSON object, and `--max-fee` for the most that the transaction may cost (default 0.02 ether). To list several signing keys, repeat `--key`; `""` is the key without a name:
+Optional: `--description`, `--capabilities FILE` with one JSON object, and `--max-fee` for the highest fee of the transaction (default 0.02 ether). To list several signing keys, repeat `--key`; `""` is the key without a name:
 
 ```bash
 sage-did commit did:sage:ethereum:my-agent --name "My agent" --endpoint https://agent.example \
   --key "" --key backup --capabilities capabilities.json
 ```
 
+Give only `https`, the host in lower case and, if it is not 443, the port, as in `https://agent.example`. `commit` and `update` also take another address, such as `https://agent.example/` or `https://agent.example/messages`, but warn, because agents that use the HTTP transport of SAGE cannot reach it.
+
 Verifiers use the first `secp256k1` key of the list. If there is none, they use the first `ed25519` key.
 
 `--no-kem` registers an agent without a kem key. Others then cannot encrypt to it.
 
-The registry notices a DID that is already registered only in the next step, when the stake is paid. If the nodes may learn the DID, run `sage-did resolve` first; for a free DID it ends with `agent not registered`.
+`commit` refuses a DID that you registered from this computer before. If somebody else has the DID, the registry says so only in the next step, when the stake is paid. If the nodes may learn the DID, run `sage-did resolve` first; for a free DID it ends with `agent not registered`.
 
 **5. Register, one minute to one hour later.**
 
@@ -184,21 +191,27 @@ The registry notices a DID that is already registered only in the next step, whe
 sage-did register did:sage:ethereum:my-agent
 ```
 
-`register` needs the file that `commit` wrote below `~/.sage/applications/`, and removes it when it is done. Use it within 55 minutes: it stops five minutes before the hour ends, because the transaction also needs time.
+`register` needs the file that `commit` wrote below `~/.sage/applications/`. When the agent is registered, it removes that file and writes a note into `~/.sage/registered/`. From then on `commit` refuses this DID before it pays, because a registry takes a DID only once, also after `close`. Use `register` within 55 minutes: it stops five minutes before the hour ends, because the transaction also needs time.
 
-From this step on everybody can read the DID and the public keys. If the transaction fails on the chain, somebody else can register them first, so take the stake back and start again with a new DID and new keys.
+`register` can take some minutes. Once a node has seen the DID, it tries again until the agent is registered, also when a node refuses the transaction or does not answer. After Ctrl-C it can go on for one more minute. A second Ctrl-C ends it at once. If an earlier command of the same account ended with `may still succeed`, look that transaction up first. A node can hold it back and bring it out now, to get in the way of `register`.
 
-`status` says at any time how far the registration got and what to do next:
+From this step on everybody can read the DID and the public keys. If all nodes refuse the transaction, or if it fails in a block, which costs its fee, somebody else can register them first. Then take the stake back with `sage-did withdraw` and start again with a new DID and new keys.
+
+After `commit`, `status` says how far the registration got and what to do next:
 
 ```bash
 sage-did status did:sage:ethereum:my-agent
 ```
+
+Until the agent is registered, `status` needs the file of `commit` too. If that file is lost, nobody can finish the registration, but `sage-did withdraw` still returns the stake.
 
 If you missed the hour, run the same `commit` again. The registry still has the stake, so you do not pay it twice. To give the registration up before `register`, take the stake back:
 
 ```bash
 sage-did withdraw did:sage:ethereum:my-agent
 ```
+
+An account has one open commitment at a time, and `withdraw` ends it. If there is a file of `commit` for the DID, the account has to be committed to it. Otherwise the command sends nothing. If there is no file, the command ends the commitment of the account, whatever DID it was for.
 
 **6. Activate, after the activation delay.** The registry sets the delay. It is one hour unless the owner of the contract changed it.
 
@@ -212,7 +225,7 @@ sage-did activate did:sage:ethereum:my-agent
 sage-did resolve did:sage:ethereum:my-agent
 ```
 
-It prints the entry as JSON. `"accepted": true` means that a verifier accepts the agent, and `signingKey` is the key that it uses. If a verifier does not accept the agent, the command fails.
+It prints the entry as JSON. `"accepted": true` means that a verifier accepts the agent. `signingKey` and `kemKey` are the keys that it uses then. If a verifier does not accept the agent, the command fails.
 
 ## Change the endpoint and the capabilities
 
@@ -287,7 +300,7 @@ The stake stays in the registry in the meantime.
 
 ## End an agent and get the stake back
 
-`close` ends an inactive agent for good and returns the stake to the account key that registered it. The registry allows it 30 days after the registration.
+`close` ends an inactive agent for good and returns the stake to the account key that registered it. The registry allows it 30 days after the registration. After that it refuses every change of the agent, also of the keys and the endpoint.
 
 ```bash
 sage-did deactivate did:sage:ethereum:my-agent
@@ -305,7 +318,7 @@ sage-did card generate did:sage:ethereum:my-agent > card.json
 sage-did card verify did:sage:ethereum:my-agent card.json
 ```
 
-`generate` signs with a signing key that the registry lists, `--key NAME` for one with a name. The `capabilities` member of the file that you gave to `commit` or `update`, a list of texts, becomes the capabilities of the card. Its `endpoints` member, a list of objects with `type` and `uri`, becomes further services. Make a new card after `update` and after you replaced the signing key, because the old one is refused then.
+`generate` signs with a signing key that the registry lists, `--key NAME` for one with a name. The `capabilities` member of the file that you gave to `commit` or `update`, a list of texts, becomes the capabilities of the card. Its `endpoints` member, a list of objects with `type` and `uri`, becomes further services. Make a new card after `update` and after you replaced the signing key, because the old one is refused then. A card shows the finalized entry. Wait until `sage-did resolve` shows the change before you make the new card, on Ethereum 13 to 20 minutes.
 
 `verify` asks the registry, so it takes the DID that you expect and not only the card. It fails if the card is of another agent. Name, description, capabilities and services in its output are the words of the agent, and nobody checked them.
 
@@ -326,7 +339,7 @@ sage-crypto import did:sage:ethereum:my-agent --name eth --type secp256k1 --in e
 sage-crypto import did:sage:ethereum:my-agent --role account --in account.hex
 ```
 
-`--in -` reads standard input. Use another key for each role. The old file stays as it is: compare the public key or the address, make a backup of the key store, and then delete the file.
+`--in -` reads standard input. Use another key for each role. The old file stays as it is: compare the public key or the address, make a backup of the key store, and then delete the file. If the file also has a public key, `import` refuses it when the two do not belong together.
 
 ## Old command, new command
 
@@ -360,7 +373,7 @@ sage-crypto import did:sage:ethereum:my-agent --role account --in account.hex
 
 ## Troubleshooting
 
-Errors go to standard error, and the exit status is 1.
+Errors go to standard error, and the exit status is 1. It is 1 too for a command that does not exist and after Ctrl-C.
 
 ### Keys and passphrases
 
@@ -377,20 +390,22 @@ Errors go to standard error, and the exit status is 1.
 | `keystore/file: key type not allowed for the role` | Leave `--type` out for `--role kem` and `--role account`. |
 | `not a private key of this type: want ed25519` | The file holds a key of another type. For a `secp256k1` signing key add `--type secp256k1`. |
 | `not a private key of this type: a key in hex has 64 digits` | Add `--format jwk` or `--format pem` if the file is not hex. |
+| `not a private key of this type: a number in it is shorter than 32 bytes...` | SAGE up to version 1.5.2 left out zero bytes at the start of the numbers of a `secp256k1` key. The key is not lost. Decode `d`, `x` and `y`, put zero bytes in front of each up to 32 bytes, and encode them again in base64url. |
+| `not a private key of this type: the public key in the file belongs to another one` | The file was changed or damaged. Nothing was stored. Use the original file. |
 
 ### Network
 
 | Message | What to do |
 |---|---|
 | `network: open ...: no such file or directory` | Write [the network file](#the-network-file), or name it with `--network`. |
-| `network: ...: json: unknown field "endpoint"` | A member of the file is misspelled. |
+| `network: ...: a member is not one of chainId, registry, ...` | A member of the file is misspelled. The message does not show it, because it can be a URL with an access key. |
 | `ethereum: invalid configuration: at least two independent endpoints are needed` | Add another node, or set `singleTrustedNode` for a node that you run yourself. |
 | `ethereum: invalid configuration: the registry is not an address` | Set `registry` to 0x and 40 hex digits. |
 | `ethereum: invalid configuration: the registry is the one deployed on 2025-11-03, which 0.9.0 does not trust` | Use [a new deployment](#the-network-file). |
 | `ethereum: endpoint 0 failed` | The first URL in `endpoints` does not answer or refuses the request. They are counted from 0. |
 | `ethereum: the endpoints disagree` | One of the nodes has other data than the rest. Try again, and replace a node if it stays. |
 | `ethereum: wrong or unready network` | A node is on another chain than `chainId`. With `no contract code at given address`: there is no contract at `registry` on this network. |
-| `ethereum: the last readable block is too old` | The nodes are behind, or the network has no recent finalized block. For a local node set `confirmations`. |
+| `ethereum: the last readable block is too old` | The nodes are behind, the network has no recent finalized block, or the clock of your computer is fast. For a local node set `confirmations`. |
 | `ethereum: a block is dated after the clock` | The clock of your computer is behind. |
 
 ### Registration and changes
@@ -400,8 +415,14 @@ Errors go to standard error, and the exit status is 1.
 | `ethereum: agent not registered` | The registry does not list the DID, or the registration is not final yet. |
 | `a verifier does not accept this agent` | See `active` and `keys` in the output. After `register` the agent still needs `activate`. |
 | `... exists: "sage-did status ..." says how to go on with that registration` | There is a registration of this DID already. Run `sage-did status`. |
-| `ethereum: not the next step of the registration: ...` | Run `sage-did status`. It says from when until when `register` works. |
-| `the registry refuses the transaction: "DID already registered"` | Somebody has this DID. Take the stake back with `sage-did withdraw` and choose another one. |
+| `... is registered already, and a registry takes a DID only once, ...` | Choose another DID. If a test network started again, remove the file that the message names. |
+| `no application for ...` | There is no file of `commit` for this DID. Name it with `--application` if you did so for `commit`. If it is lost, `sage-did withdraw` returns the stake. |
+| `... is not an application for ...` | `--application` names another file. The tool did not change it. |
+| `nothing was sent: the account is not committed to the application in ...` | The commitment of the account is for another DID, or there is none. Run `sage-did withdraw` for that DID, or do what the message says. |
+| `another run of sage-did changed the application` | Two commands ran at the same time. Run `sage-did status`. |
+| `ethereum: invalid application: a member is over its limit` | The name may have 256 bytes, the description 4 KiB, the endpoint 2 KiB and the capabilities 16 KiB. `commit` checks this before it pays. |
+| `ethereum: not the next step of the registration: ...` | Run `sage-did status`. It says from when until when `register` works. If `commit` prints this, the account has an open commitment, maybe for another DID. Finish that registration, or end it with `sage-did withdraw`, which also works when its file is lost. |
+| `the registry refuses the transaction: "DID already registered"` | Somebody has this DID. Take the stake back with `sage-did withdraw`. Then choose another DID and make new keys, because the nodes know these. |
 | `the registry refuses the transaction: "Stake still locked"` | `close` works 30 days after the registration. |
 | `the registry refuses the transaction: "Agent is active"` | Run `sage-did deactivate` before `close`. |
 | `the registry refuses the transaction: "Agent already closed"` | The agent was ended for good. |
@@ -415,8 +436,11 @@ Errors go to standard error, and the exit status is 1.
 | `ethereum: the agent does not list this key` | See `keys` in `sage-did resolve` for the public keys. |
 | `ethereum: invalid application: made for another registry or account` | Use the network file and the account key that `commit` used. |
 | `ethereum: the balance of the account is too low` | Send ether to the address of the account key. If you just did, wait for a few blocks. |
-| `ethereum: the fee is over the limit` | Gas is expensive now. Wait, or raise `--max-fee`. `commit` refuses too if the limit is too low for `register`, which costs by far the most. |
-| `warning: ...; waiting for the transaction all the same` | One node refused the transaction or did not answer, and another one took it. The tool goes on. |
-| `ethereum: the account has a pending transaction` | Wait until the earlier transaction is in a block. |
-| `transaction 0x... is not confirmed and may still succeed: context deadline exceeded` | The tool stopped waiting after `--wait` (default 5 minutes). Look the transaction up before you repeat the command. After `commit`, `sage-did status` shows whether it arrived. |
+| `ethereum: the fee is over the limit` | Gas is expensive now. Wait, or raise `--max-fee`. The limit has to allow more gas than the transaction uses. For `register`, which costs by far the most, that is 1.8 million for an agent with one `ed25519` key, and 5.4 million where the Amsterdam rules are in force, as on Sepolia now. A kem key, more signing keys and long texts add to it, up to about 100 million there. The tool also counts with twice the base fee of the moment, because it can rise. With 5.4 million gas the default of 0.02 ether is enough up to a base fee of about 1.8 gwei. `commit` refuses too if the limit is too low for `register`. |
+| `warning: ...; waiting for the transaction all the same` | One node did not take the transaction, and another one did. The tool goes on. If a node refuses, only `register` goes on, because the nodes know the DID by then. The other commands stop. |
+| `warning: ...; trying again` | It is not certain that an honest node took the transaction of `register`. The nodes know the DID, and the commitment protects it for only about a minute more. So the tool goes on until the agent is registered, the commitment ends or you stop it. |
+| `it is not certain whether the agent is registered: ...` | `register` stopped before it saw its transaction in a block, because of `--wait`, Ctrl-C or the end of the commitment. The transaction may still succeed, and others may know the DID. `sage-did status` shows the state. You can repeat `register`: it does not register twice. If the commitment ended without a registration, a new DID with new keys is safer. |
+| `ethereum: the chain changed before the transaction was signed` | The fee rose, or the account sent another transaction. No node was shown the DID. Run `sage-did register` again. |
+| `ethereum: the account has a pending transaction` | Wait until the earlier transaction is in a block. If you know of none, or if this stays, one node may be wrong: leave it out of `network.json`. |
+| `transaction 0x... is not confirmed and may still succeed: context deadline exceeded` | The tool stopped waiting after `--wait` (default 5 minutes). Ctrl-C has the same effect. Look the transaction up before you repeat the command, and before you run `register` with this account. After `commit`, `sage-did status` shows whether it arrived. |
 | `the endpoint must be an https URL without a user name` | Other agents only connect to `https`. |

@@ -37,6 +37,7 @@ import (
 // writer has the flags of the commands that send a transaction.
 type writer struct {
 	*tool
+	chain   ethereum.Config // the network, once open has read it
 	account string
 	maxFee  string
 	wait    time.Duration
@@ -55,12 +56,12 @@ func (w *writer) addFlags(c *cobra.Command) {
 	c.Flags().DurationVar(&w.wait, "wait", 5*time.Minute, "how long to wait for the transaction")
 }
 
-func (w *writer) addYesFlag(c *cobra.Command) {
-	c.Flags().BoolVar(&w.yes, "yes", false, "do not ask for a confirmation")
+func (w *writer) addYesFlag(c *cobra.Command, usage string) {
+	c.Flags().BoolVar(&w.yes, "yes", false, usage)
 }
 
 // open returns a Registrar with the account key of the DID.
-func (w *writer) open(arg string) (*ethereum.Registrar, did.DID, error) {
+func (w *writer) open(ctx context.Context, arg string) (*ethereum.Registrar, did.DID, error) {
 	d, err := cli.ParseDID(arg)
 	if err != nil {
 		return nil, did.DID{}, err
@@ -69,25 +70,31 @@ func (w *writer) open(arg string) (*ethereum.Registrar, did.DID, error) {
 	if err != nil {
 		return nil, did.DID{}, err
 	}
-	cfg, err := w.config()
+	if w.chain, err = w.config(); err != nil {
+		return nil, did.DID{}, err
+	}
+	account, err := w.keys.Signer(ctx, file.ID{DID: d, Role: file.RoleRegistryTx, Name: w.account})
 	if err != nil {
 		return nil, did.DID{}, err
 	}
-	account, err := w.keys.Signer(file.ID{DID: d, Role: file.RoleRegistryTx, Name: w.account})
-	if err != nil {
-		return nil, did.DID{}, err
-	}
-	r, err := ethereum.NewRegistrar(cfg, account, fee)
+	r, err := ethereum.NewRegistrar(w.chain, account, fee)
 	return r, d, err
 }
 
 // confirm asks a question that only "yes" answers.
-func (w *writer) confirm(question string) error {
+func (w *writer) confirm(ctx context.Context, question string) error {
 	if w.yes {
 		return nil
 	}
 	_, _ = fmt.Fprintf(w.errOut, "%s Type yes to go on: ", question)
-	line, _ := bufio.NewReader(w.in).ReadString('\n')
+	line, err := cli.Read(ctx, func() (string, error) {
+		line, _ := bufio.NewReader(w.in).ReadString('\n')
+		return line, nil
+	})
+	if err != nil {
+		_, _ = fmt.Fprintln(w.errOut)
+		return fmt.Errorf("nothing was sent: %w", err)
+	}
 	if strings.TrimSpace(line) != "yes" {
 		return errors.New("stopped; nothing was sent")
 	}
@@ -110,7 +117,8 @@ func (w *writer) follow(ctx context.Context, r *ethereum.Registrar, h ethereum.T
 		if errors.Is(err, ethereum.ErrRefused) {
 			return err
 		}
-		return fmt.Errorf("transaction %s is not confirmed and may still succeed: %w", h, err)
+		// A node can bring out h later, to get in the way of register.
+		return fmt.Errorf("transaction %s is not confirmed and may still succeed: %w\nLook it up, and run no \"register\" with this account before it is clear", h, err)
 	}
 	return nil
 }

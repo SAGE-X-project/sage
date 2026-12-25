@@ -20,23 +20,18 @@ package main
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"io/fs"
+	"net/http"
 	"net/url"
-	"os"
-	"path/filepath"
+	"strings"
 
 	"github.com/spf13/cobra"
 
 	"github.com/sage-x-project/sage/adapters/keystore/file"
 	"github.com/sage-x-project/sage/adapters/registry/ethereum"
 	"github.com/sage-x-project/sage/core/did"
-	"github.com/sage-x-project/sage/internal/cli"
+	"github.com/sage-x-project/sage/core/httpsig"
 )
 
 func (t *tool) commit() *cobra.Command {
@@ -50,16 +45,20 @@ func (t *tool) commit() *cobra.Command {
 		Short: "Start a registration: pay the stake and commit to the DID and its keys",
 		Long: `Start a registration: pay the stake and commit to the DID and its keys.
 
-The registry sees only a hash, so nobody can register the DID first. The
-command writes the application to a file, by default below
-~/.sage/applications, which "register" needs. It holds no private key.`,
+The registry sees only a hash, so nobody can register the DID first unless they
+can guess it. A DID that is made from the address of the account can be guessed,
+because the transaction shows the address.
+
+The command writes the application to a file, by default below
+~/.sage/applications, which "register" needs. It holds no private key. If the
+file is lost, "sage-did withdraw" returns the stake.`,
 		Example: `  sage-did commit did:sage:ethereum:my-agent --name "My agent" --endpoint https://agent.example
   sage-did commit did:sage:ethereum:my-agent --name "My agent" --endpoint https://agent.example \
     --key "" --key backup --capabilities capabilities.json`,
 		Args: cobra.ExactArgs(1),
 	}
 	w.addFlags(c)
-	w.addYesFlag(c)
+	w.addYesFlag(c, "do not ask; pay whatever stake the registry asks for")
 	c.Flags().StringVar(&name, "name", "", "name of the agent")
 	c.Flags().StringVar(&description, "description", "", "description of the agent")
 	c.Flags().StringVar(&endpoint, "endpoint", "", "https URL of the agent")
@@ -72,14 +71,17 @@ command writes the application to a file, by default below
 	_ = c.MarkFlagRequired("endpoint")
 	c.RunE = func(c *cobra.Command, args []string) error {
 		ctx := c.Context()
-		r, d, err := w.open(args[0])
+		r, d, err := w.open(ctx, args[0])
 		if err != nil {
 			return err
 		}
-		if err := checkEndpoint(endpoint); err != nil {
+		if err := w.checkNew(d); err != nil {
 			return err
 		}
-		path, err := makeRoom(ctx, r, application, d)
+		if err := t.checkEndpoint(endpoint); err != nil {
+			return err
+		}
+		path, old, err := expired(ctx, r, d, application)
 		if err != nil {
 			return err
 		}
@@ -90,14 +92,14 @@ command writes the application to a file, by default below
 			}
 		}
 		for _, n := range keys {
-			s, err := t.keys.Signer(file.ID{DID: d, Role: file.RoleSigning, Name: n})
+			s, err := t.keys.Signer(ctx, file.ID{DID: d, Role: file.RoleSigning, Name: n})
 			if err != nil {
 				return err
 			}
 			reg.Keys = append(reg.Keys, s)
 		}
 		if !noKEM {
-			if reg.KEMKey, err = t.keys.KEMPublicKey(file.ID{DID: d, Role: file.RoleKEM, Name: kem}); err != nil {
+			if reg.KEMKey, err = t.keys.KEMPublicKey(ctx, file.ID{DID: d, Role: file.RoleKEM, Name: kem}); err != nil {
 				return err
 			}
 		}
@@ -109,24 +111,24 @@ command writes the application to a file, by default below
 		if err != nil {
 			return err
 		}
-		if err := w.confirm(fmt.Sprintf("Pay a stake of %s ether, less what an earlier commitment left, and at most %s ether for the transaction from %s?", formatEther(stake), w.maxFee, r.Account())); err != nil {
+		if err := w.confirm(ctx, fmt.Sprintf("Pay a stake of %s ether, less what an earlier commitment left, and at most %s ether for the transaction from %s?", formatEther(stake), w.maxFee, r.Account())); err != nil {
 			return err
 		}
-		if err := writeApplication(path, a); err != nil {
-			return err
+		if err := w.save(d, path, old, a); err != nil {
+			return fmt.Errorf("nothing was sent: %w", err)
 		}
 		h, err := r.Commit(ctx, a, stake)
-		if h == (ethereum.TxHash{}) {
-			// Nothing was sent, so the application is worth nothing.
-			return errors.Join(err, os.Remove(path))
-		}
 		if err := w.follow(ctx, r, h, err); err != nil {
-			if errors.Is(err, ethereum.ErrRefused) {
-				return errors.Join(err, os.Remove(path))
+			if errors.Is(err, ethereum.ErrStep) {
+				err = fmt.Errorf("%w\nGo on with that registration, or give it up with \"%s\", which returns the stake. After 55 minutes \"commit\" works again and uses that stake", err, step("withdraw", d, application))
+			}
+			if h == (ethereum.TxHash{}) || errors.Is(err, ethereum.ErrRefused) {
+				// The registry does not know a, so a is worth nothing.
+				return errors.Join(err, undo(path, old, a))
 			}
 			return err
 		}
-		_, err = fmt.Fprintf(t.out, "committed; the application is in %s\nNext, one minute to one hour from now: sage-did register %s\n", path, d)
+		_, err = fmt.Fprintf(t.out, "committed; the application is in %s\nNext, 1 to 55 minutes from now: %s\n", path, step("register", d, application))
 		return err
 	}
 	return c
@@ -138,35 +140,65 @@ func (t *tool) register() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "register DID",
 		Short: "Continue a registration: list the agent, one minute to one hour after commit",
-		Args:  cobra.ExactArgs(1),
+		Long: `Continue a registration: list the agent, one minute to one hour after commit.
+
+It stops five minutes before the hour ends, because the transaction needs time.
+From here on everybody can read the DID and the public keys.
+
+The registry gives a DID to the first one that registers it. Somebody who can
+guess the DID can come first, for example when it is made from the address of
+the account.
+
+If an earlier command of the same account ended without knowing what became of
+its transaction, look that one up first. A node can hold it back and bring it out
+now, to get in the way of this one.`,
+		Args: cobra.ExactArgs(1),
 	}
 	w.addFlags(c)
 	c.Flags().StringVar(&application, "application", "", "file that commit wrote")
 	c.RunE = func(c *cobra.Command, args []string) error {
-		r, d, err := w.open(args[0])
+		r, d, err := w.open(c.Context(), args[0])
 		if err != nil {
 			return err
 		}
-		a, path, err := loadApplication(application, d)
+		note, err := w.registered(d)
 		if err != nil {
 			return err
 		}
-		h, err := r.Register(c.Context(), a)
-		if errors.Is(err, ethereum.ErrStep) {
-			// Registered already if an earlier run ended before it saw that.
-			if p, unknown := r.Progress(c.Context(), a); unknown != nil || p.Stage != ethereum.Registered {
-				return fmt.Errorf("%w; \"sage-did status %s\" says what to do next", err, d)
+		if note == "" {
+			if err := w.finish(c.Context(), r, d, application); err != nil {
+				return err
 			}
-		} else if err := w.follow(c.Context(), r, h, err); err != nil {
-			if h != (ethereum.TxHash{}) && errors.Is(err, ethereum.ErrRefused) {
-				return fmt.Errorf("%w\nEverybody can read the application now and may use it first. Take the stake back with \"sage-did withdraw\", then start again with a new DID and new keys", err)
-			}
-			return err
 		}
 		_, err = fmt.Fprintf(t.out, "registered\nNext, after the activation delay: sage-did activate %s\n", d)
-		return errors.Join(err, os.Remove(path))
+		return err
 	}
 	return c
+}
+
+// finish registers the application for d and replaces it by the note that this
+// is done.
+func (w *writer) finish(ctx context.Context, r *ethereum.Registrar, d did.DID, application string) error {
+	a, path, err := loadApplication(application, d)
+	if err != nil {
+		return missing(err, d)
+	}
+	_, _ = fmt.Fprintln(w.errOut, "registering; this can take some minutes. After Ctrl-C it can go on for one more minute. A second Ctrl-C ends it at once.")
+	switch err := w.enroll(ctx, r, a); {
+	case err == nil:
+	case errors.Is(err, errUnclear):
+		return fmt.Errorf("%w\nA transaction may still succeed, and others may know the DID by now. \"%s\" shows the state of the registration, and you can repeat \"register\" as long as the commitment is open", err, step("status", d, application))
+	case errors.Is(err, ethereum.ErrRefused):
+		return fmt.Errorf("%w\nThis application is spent: the nodes know the DID and the keys now, so somebody else can register them first. Take the stake back with \"%s\", then start again with a new DID and new keys", err, step("withdraw", d, application))
+	case errors.Is(err, ethereum.ErrStep):
+		return fmt.Errorf("%w; \"%s\" says what to do next", err, step("status", d, application))
+	default:
+		return fmt.Errorf("%w\nThis run sent nothing and showed no node the DID, so you can repeat \"%s\"", err, step("register", d, application))
+	}
+	if err := w.remember(d); err != nil {
+		return fmt.Errorf("the agent is registered, but \"commit\" would not know that; run \"register\" again: %w", err)
+	}
+	return drop(path, a)
 }
 
 func (t *tool) activate() *cobra.Command {
@@ -189,7 +221,7 @@ func (t *tool) update() *cobra.Command {
 	var endpoint, capabilities string
 	c, _ := t.change("update DID", "Replace the endpoint and the capabilities of an agent", "updated",
 		func(ctx context.Context, r *ethereum.Registrar, d did.DID) (ethereum.TxHash, error) {
-			if err := checkEndpoint(endpoint); err != nil {
+			if err := t.checkEndpoint(endpoint); err != nil {
 				return ethereum.TxHash{}, err
 			}
 			var object []byte
@@ -209,116 +241,25 @@ func (t *tool) update() *cobra.Command {
 }
 
 // checkEndpoint refuses a URL that other agents would not connect to. The
-// registry takes any text.
-func checkEndpoint(s string) error {
+// registry takes any text. It warns of one that core/httpwire does not send to,
+// which an agent with a transport of its own may want.
+func (t *tool) checkEndpoint(s string) error {
 	u, err := url.Parse(s)
 	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil {
 		return errors.New("the endpoint must be an https URL without a user name")
 	}
+	if !isOrigin(s) {
+		origin := "https://" + strings.TrimSuffix(strings.ToLower(u.Host), ":443")
+		if !isOrigin(origin) {
+			origin = "https://agent.example"
+		}
+		_, _ = fmt.Fprintf(t.errOut, "warning: agents that use the HTTP transport of SAGE cannot reach the endpoint %q. They need the form %q: the host in lower case, no port 443, and nothing after it, not even a slash\n", s, origin)
+	}
 	return nil
 }
 
-// applicationPath returns path, or the default one for d. The name is a hash,
-// because a DID can hold characters that a file name cannot.
-func applicationPath(path string, d did.DID) (string, error) {
-	if path != "" {
-		return path, nil
-	}
-	home, err := cli.Home()
-	if err != nil {
-		return "", err
-	}
-	name := sha256.Sum256([]byte(d.String()))
-	return filepath.Join(home, "applications", hex.EncodeToString(name[:])+".json"), nil
-}
-
-// loadApplication reads the application for d.
-func loadApplication(path string, d did.DID) (ethereum.Application, string, error) {
-	path, err := applicationPath(path, d)
-	if err != nil {
-		return ethereum.Application{}, "", err
-	}
-	a, err := readApplication(path)
-	if err == nil && a.DID != d.String() {
-		err = fmt.Errorf("%s is an application for %s", path, a.DID)
-	}
-	return a, path, err
-}
-
-// makeRoom returns the path for a new application. It removes one that the
-// registry does not take any more, and no other: with it the stake would be
-// lost to a second registration, or the first one could not go on.
-func makeRoom(ctx context.Context, r *ethereum.Registrar, application string, d did.DID) (string, error) {
-	a, path, err := loadApplication(application, d)
-	if errors.Is(err, fs.ErrNotExist) {
-		return path, nil
-	}
-	if err != nil {
-		return "", fmt.Errorf("the DID has an application that cannot be read: %w", err)
-	}
-	p, err := r.Progress(ctx, a)
-	if err != nil {
-		return "", fmt.Errorf("%s exists, and it is not known how far that registration got: %w", path, err)
-	}
-	if p.Stage != ethereum.Expired {
-		return "", fmt.Errorf("%s exists: \"sage-did status %s\" says how to go on with that registration", path, d)
-	}
-	return path, os.Remove(path)
-}
-
-// writeApplication makes a new file that only this user can read, and returns
-// after it is on the disk: without the salt in it the stake is of no use.
-func writeApplication(path string, a ethereum.Application) error {
-	raw, err := json.MarshalIndent(a, "", "  ")
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) // #nosec G304 -- the operator names the file
-	if err != nil {
-		return err
-	}
-	_, err = f.Write(raw)
-	return errors.Join(err, f.Sync(), f.Close())
-}
-
-const maxApplicationBytes = 256 << 10
-
-func readApplication(path string) (ethereum.Application, error) {
-	raw, err := readFile(path, maxApplicationBytes)
-	if err != nil {
-		return ethereum.Application{}, err
-	}
-	var a ethereum.Application
-	if err := json.Unmarshal(raw, &a); err != nil {
-		return ethereum.Application{}, fmt.Errorf("%s: %w", path, err)
-	}
-	return a, nil
-}
-
-func readCapabilities(path string) ([]byte, error) {
-	raw, err := readFile(path, did.MaxCapabilitiesBytes)
-	if err != nil {
-		return nil, fmt.Errorf("capabilities: %w", err)
-	}
-	return raw, nil
-}
-
-// readFile reads a file of at most limit bytes.
-func readFile(path string, limit int64) ([]byte, error) {
-	f, err := os.Open(path) // #nosec G304 -- the operator names the file
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = f.Close() }()
-	raw, err := io.ReadAll(io.LimitReader(f, limit+1))
-	if err != nil {
-		return nil, err
-	}
-	if int64(len(raw)) > limit {
-		return nil, fmt.Errorf("%s is longer than %d bytes", path, limit)
-	}
-	return raw, nil
+// isOrigin reports whether core/httpwire sends to s. It makes the same check.
+func isOrigin(s string) bool {
+	_, err := httpsig.TargetFrom(s, &http.Request{RequestURI: "/"})
+	return err == nil
 }

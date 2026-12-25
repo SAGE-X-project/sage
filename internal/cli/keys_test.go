@@ -19,25 +19,16 @@
 package cli
 
 import (
-	"bytes"
-	"crypto/ecdh"
-	"crypto/ecdsa"
-	"crypto/ed25519"
-	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/sage-x-project/sage/adapters/keystore/file"
 	"github.com/sage-x-project/sage/core/secret"
-	legacy "github.com/sage-x-project/sage/pkg/agent/crypto"
-	"github.com/sage-x-project/sage/pkg/agent/crypto/formats"
-	"github.com/sage-x-project/sage/pkg/agent/crypto/keys"
-	"github.com/sage-x-project/sage/pkg/agent/crypto/storage"
 )
 
 func testID(t *testing.T, r file.Role) file.ID {
@@ -78,7 +69,7 @@ func TestPassphraseFromFile(t *testing.T) {
 				t.Fatal(err)
 			}
 			k := Keys{PassphraseFile: path}
-			got, err := k.Passphrase(testID(t, file.RoleSigning), true)
+			got, err := k.Passphrase(t.Context(), testID(t, file.RoleSigning), true)
 			if (err == nil) != c.ok {
 				t.Fatalf("got %v", err)
 			}
@@ -88,7 +79,7 @@ func TestPassphraseFromFile(t *testing.T) {
 		})
 	}
 	k := Keys{PassphraseFile: filepath.Join(t.TempDir(), "missing")}
-	if _, err := k.Passphrase(testID(t, file.RoleSigning), false); !errors.Is(err, os.ErrNotExist) {
+	if _, err := k.Passphrase(t.Context(), testID(t, file.RoleSigning), false); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("a missing file: %v", err)
 	}
 }
@@ -110,7 +101,7 @@ func TestPassphraseFromTerminal(t *testing.T) {
 	id := testID(t, file.RoleKEM)
 	id.Name = "next"
 	k := Keys{read: answers("one", "one")}
-	got, err := k.Passphrase(id, true)
+	got, err := k.Passphrase(t.Context(), id, true)
 	if err != nil || len(asked) != 2 {
 		t.Fatalf("a new key: %v after %d questions", err, len(asked))
 	}
@@ -119,178 +110,22 @@ func TestPassphraseFromTerminal(t *testing.T) {
 		t.Errorf("asked %q, want %q", asked[0], want)
 	}
 	k.read = answers("one", "two")
-	if _, err := k.Passphrase(id, true); err == nil {
+	if _, err := k.Passphrase(t.Context(), id, true); err == nil {
 		t.Error("two different passphrases were taken")
 	}
 	k.read = answers("one", "two")
-	if _, err := k.Passphrase(id, false); err != nil || len(asked) != 1 {
+	if _, err := k.Passphrase(t.Context(), id, false); err != nil || len(asked) != 1 {
 		t.Errorf("an old key: %v after %d questions", err, len(asked))
 	}
 	k.read = answers("")
-	if _, err := k.Passphrase(id, false); !errors.Is(err, file.ErrPassphrase) {
+	if _, err := k.Passphrase(t.Context(), id, false); !errors.Is(err, file.ErrPassphrase) {
 		t.Errorf("an empty passphrase: %v", err)
 	}
 	for _, a := range [][]string{nil, {"one"}} {
 		k.read = answers(a...)
-		if _, err := k.Passphrase(id, true); !errors.Is(err, io.ErrUnexpectedEOF) {
+		if _, err := k.Passphrase(t.Context(), id, true); !errors.Is(err, io.ErrUnexpectedEOF) {
 			t.Errorf("a terminal that closed after %d answers: %v", len(a), err)
 		}
-	}
-}
-
-func TestDecodeKey(t *testing.T) {
-	ed, err := keys.GenerateEd25519KeyPair()
-	if err != nil {
-		t.Fatal(err)
-	}
-	k1, err := keys.GenerateSecp256k1KeyPair()
-	if err != nil {
-		t.Fatal(err)
-	}
-	x, err := keys.GenerateX25519KeyPair()
-	if err != nil {
-		t.Fatal(err)
-	}
-	p256, err := keys.GenerateP256KeyPair()
-	if err != nil {
-		t.Fatal(err)
-	}
-	export := func(p legacy.KeyPair, format string) []byte {
-		t.Helper()
-		e, f := formats.NewJWKExporter(), legacy.KeyFormatJWK
-		if format == "pem" {
-			e, f = formats.NewPEMExporter(), legacy.KeyFormatPEM
-		}
-		raw, err := e.Export(p, f)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return raw
-	}
-	// The files of the earlier versions of the tool.
-	wrapped, err := json.Marshal(map[string]any{"private_key": json.RawMessage(export(ed, "jwk")), "key_id": ed.ID()})
-	if err != nil {
-		t.Fatal(err)
-	}
-	dir := t.TempDir()
-	old, err := storage.NewFileKeyStorage(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := old.Store("old", k1); err != nil {
-		t.Fatal(err)
-	}
-	stored, err := os.ReadFile(filepath.Join(dir, "old.key"))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	for name, c := range map[string]struct {
-		data   []byte
-		format string
-		pair   legacy.KeyPair
-		want   file.KeyType
-		role   file.Role
-	}{
-		"ed25519 jwk":       {export(ed, "jwk"), "jwk", ed, file.KeyTypeEd25519, file.RoleSigning},
-		"ed25519 pem":       {export(ed, "pem"), "pem", ed, file.KeyTypeEd25519, file.RoleSigning},
-		"secp256k1 jwk":     {export(k1, "jwk"), "jwk", k1, file.KeyTypeSecp256k1, file.RoleSigning},
-		"secp256k1 pem":     {export(k1, "pem"), "pem", k1, file.KeyTypeSecp256k1, file.RoleSigning},
-		"x25519 jwk":        {export(x, "jwk"), "jwk", x, file.KeyTypeX25519, file.RoleKEM},
-		"generate output":   {wrapped, "jwk", ed, file.KeyTypeEd25519, file.RoleSigning},
-		"generate storage":  {stored, "jwk", k1, file.KeyTypeSecp256k1, file.RoleSigning},
-		"p-256 as ethereum": {export(p256, "jwk"), "jwk", nil, file.KeyTypeSecp256k1, 0},
-		"wrong type":        {export(ed, "jwk"), "jwk", nil, file.KeyTypeX25519, 0},
-		"public only":       {publicJWK(t, ed), "jwk", nil, file.KeyTypeEd25519, 0},
-		"nothing":           {nil, "jwk", nil, file.KeyTypeEd25519, 0},
-		"no pem":            {[]byte("hello"), "pem", nil, file.KeyTypeEd25519, 0},
-	} {
-		t.Run(name, func(t *testing.T) {
-			key, err := DecodeKey(c.data, c.format, c.want)
-			if c.pair == nil {
-				if !errors.Is(err, ErrKeyFile) {
-					t.Fatalf("got %v", err)
-				}
-				return
-			}
-			if err != nil {
-				t.Fatal(err)
-			}
-			if got, want := storedPublicKey(t, key, c.want, c.role), oldPublicKey(t, c.pair); got != want {
-				t.Errorf("public key %s, want %s", got, want)
-			}
-		})
-	}
-}
-
-func publicJWK(t *testing.T, p legacy.KeyPair) []byte {
-	t.Helper()
-	raw, err := formats.NewJWKExporter().ExportPublic(p, legacy.KeyFormatJWK)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return raw
-}
-
-func oldPublicKey(t *testing.T, p legacy.KeyPair) string {
-	t.Helper()
-	switch k := p.PublicKey().(type) {
-	case ed25519.PublicKey:
-		return hex.EncodeToString(k)
-	case *ecdsa.PublicKey:
-		//nolint:staticcheck // PublicKey.Bytes has no secp256k1
-		return "04" + hex.EncodeToString(k.X.FillBytes(make([]byte, 32))) + hex.EncodeToString(k.Y.FillBytes(make([]byte, 32)))
-	case *ecdh.PublicKey:
-		return hex.EncodeToString(k.Bytes())
-	}
-	t.Fatalf("no public key for %T", p.PublicKey())
-	return ""
-}
-
-// storedPublicKey puts key into a new store and returns the public key that
-// the store computes.
-func storedPublicKey(t *testing.T, key secret.Bytes, k file.KeyType, r file.Role) string {
-	t.Helper()
-	s, err := file.Open(filepath.Join(t.TempDir(), "keys"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	id, p := testID(t, r), secret.From([]byte("p"))
-	if err := s.Import(id, k, key, p, file.WriteOptions{}); err != nil {
-		t.Fatal(err)
-	}
-	if r == file.RoleKEM {
-		handle, err := s.KEMKey(id, p)
-		if err != nil {
-			t.Fatal(err)
-		}
-		public := handle.Public()
-		return hex.EncodeToString(public[:])
-	}
-	handle, err := s.Signer(id, p)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return hex.EncodeToString(handle.Public().Bytes())
-}
-
-func TestDecodeHexKey(t *testing.T) {
-	want := bytes.Repeat([]byte{0xab}, 32)
-	digits := hex.EncodeToString(want)
-	for in, ok := range map[string]bool{
-		digits: true, "0x" + digits + "\n": true, strings.ToUpper(digits): true,
-		digits[2:]: false, digits + "00": false, "zz" + digits[2:]: false, "": false,
-	} {
-		key, err := DecodeKey([]byte(in), "hex", file.KeyTypeEd25519)
-		if ok && (err != nil || !key.Equal(secret.From(want))) || !ok && !errors.Is(err, ErrKeyFile) {
-			t.Errorf("%q: %v", in, err)
-		}
-		if err != nil && len(in) > 8 && strings.Contains(err.Error(), in[4:20]) {
-			t.Errorf("the error quotes the key: %v", err)
-		}
-	}
-	if _, err := DecodeKey([]byte(digits), "der", file.KeyTypeEd25519); err == nil {
-		t.Error("an unknown format was taken")
 	}
 }
 
@@ -308,8 +143,8 @@ func TestRoles(t *testing.T) {
 	if RoleName(file.RoleUnknown) != "unknown" {
 		t.Error("the unknown role has a name")
 	}
-	if _, err := ParseDID("did:web:example"); err == nil {
-		t.Error("another DID method was taken")
+	if _, err := ParseDID("did:web:example"); err == nil || !strings.Contains(err.Error(), "not a did:sage DID") {
+		t.Errorf("another DID method: %v", err)
 	}
 }
 
@@ -333,20 +168,22 @@ func TestDefaultStore(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := os.Stat(filepath.Join(home, ".sage", "keys")); err != nil {
+	for _, dir := range []string{".sage", ".sage/keys"} {
+		if info, err := os.Stat(filepath.Join(home, dir)); err != nil || runtime.GOOS != "windows" && info.Mode().Perm() != 0o700 {
+			t.Errorf("%s: %v, %v", dir, info, err)
+		}
+	}
+	if _, err := k.Signer(t.Context(), testID(t, file.RoleSigning)); err != nil {
 		t.Error(err)
 	}
-	if _, err := k.Signer(testID(t, file.RoleSigning)); err != nil {
+	if _, err := k.KEMPublicKey(t.Context(), testID(t, file.RoleKEM)); err != nil {
 		t.Error(err)
 	}
-	if _, err := k.KEMPublicKey(testID(t, file.RoleKEM)); err != nil {
-		t.Error(err)
-	}
-	if _, err := k.Signer(testID(t, file.RoleRegistryTx)); !errors.Is(err, file.ErrNotFound) || !strings.Contains(err.Error(), "account key of did:sage:ethereum:cli-test") {
+	if _, err := k.Signer(t.Context(), testID(t, file.RoleRegistryTx)); !errors.Is(err, file.ErrNotFound) || !strings.Contains(err.Error(), "account key of did:sage:ethereum:cli-test") {
 		t.Errorf("a missing key: %v", err)
 	}
 	k.Dir = passphrase
-	if _, err := k.Signer(testID(t, file.RoleSigning)); err == nil {
+	if _, err := k.Signer(t.Context(), testID(t, file.RoleSigning)); err == nil {
 		t.Error("a file was opened as a key store")
 	}
 }

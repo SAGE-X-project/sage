@@ -116,8 +116,8 @@ Guides:
 
 | Document | Title | Freshness |
 |---|---|---|
-| [`docs/cli/cli-guide-en.md`](cli/cli-guide-en.md) | SAGE command-line tools (sage-crypto / sage-did CLI reference) | MIXED |
-| [`docs/cli/cli-guide-ko.md`](cli/cli-guide-ko.md) | SAGE 명령줄 도구 (sage-crypto / sage-did CLI 가이드) | MIXED |
+| [`docs/cli/cli-guide-en.md`](cli/cli-guide-en.md) | SAGE command-line tools (sage-crypto / sage-did CLI reference) | CURRENT |
+| [`docs/cli/cli-guide-ko.md`](cli/cli-guide-ko.md) | SAGE 명령줄 도구 (sage-crypto / sage-did CLI 가이드) | CURRENT |
 
 ## Smart contracts
 

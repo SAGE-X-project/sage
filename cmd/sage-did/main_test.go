@@ -20,20 +20,27 @@ package main
 
 import (
 	"bytes"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"io/fs"
 	"math/big"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/spf13/cobra"
+
 	"github.com/sage-x-project/sage/adapters/keystore/file"
 	"github.com/sage-x-project/sage/adapters/registry/ethereum"
+	"github.com/sage-x-project/sage/core"
+	"github.com/sage-x-project/sage/core/clock"
+	"github.com/sage-x-project/sage/core/crypto"
 	"github.com/sage-x-project/sage/core/did"
 	"github.com/sage-x-project/sage/core/secret"
 	"github.com/sage-x-project/sage/internal/cli"
@@ -44,37 +51,78 @@ const (
 	registry = "0x5FbDB2315678afecb367f032d93F642f64180aa3"
 )
 
+// TestMain runs the tool itself, or holds its lock, when a test starts this
+// program again.
+func TestMain(m *testing.M) {
+	switch os.Getenv("SAGE_TEST_MAIN") {
+	case "":
+		os.Exit(m.Run())
+	case "lock":
+		_ = locked(func() error {
+			fmt.Println("locked")
+			time.Sleep(time.Minute)
+			return nil
+		})
+	default:
+		main()
+	}
+}
+
 type cmd struct {
 	t    *testing.T
 	home string
+	node *node
 }
 
 // newCmd makes a home directory with the three keys of an agent and a network
-// whose only node fails every request.
+// with one node.
 func newCmd(t *testing.T) *cmd {
 	t.Helper()
-	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		http.Error(w, "down", http.StatusServiceUnavailable)
-	}))
-	t.Cleanup(node.Close)
-	c := &cmd{t: t, home: t.TempDir()}
+	c := &cmd{t: t, home: t.TempDir(), node: newNode(t)}
 	t.Setenv("HOME", c.home)
 	t.Setenv("USERPROFILE", c.home)
 	if _, err := cli.Home(); err != nil {
 		t.Fatal(err)
 	}
 	c.write("passphrase", "p\n")
-	c.write(".sage/network.json", `{"chainId": 31337, "registry": "`+registry+`", "endpoints": ["`+node.URL+`"], "singleTrustedNode": true}`)
+	c.network(".sage/network.json", registry)
 	s, err := (&cli.Keys{}).Store()
 	if err != nil {
 		t.Fatal(err)
+	}
+	for name, content := range agentKeys {
+		c.write(filepath.Join(".sage/keys", name), content)
+	}
+	if agentKeys != nil {
+		return c
 	}
 	for r, k := range map[file.Role]file.KeyType{file.RoleSigning: file.KeyTypeEd25519, file.RoleKEM: file.KeyTypeX25519, file.RoleRegistryTx: file.KeyTypeSecp256k1} {
 		if err := s.Create(file.ID{DID: mustDID(t), Role: r}, k, secret.From([]byte("p")), file.WriteOptions{}); err != nil {
 			t.Fatal(err)
 		}
 	}
+	agentKeys = map[string]string{}
+	for _, path := range c.keyFiles() {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		agentKeys[filepath.Base(path)] = string(raw)
+	}
 	return c
+}
+
+// agentKeys has the key files of the first test. The others use them too,
+// because making a key takes a while.
+var agentKeys map[string]string
+
+func (c *cmd) keyFiles() []string {
+	c.t.Helper()
+	files, err := filepath.Glob(filepath.Join(c.home, ".sage", "keys", "*.sagekey"))
+	if err != nil || len(files) == 0 {
+		c.t.Fatalf("key files %v, %v", files, err)
+	}
+	return files
 }
 
 func mustDID(t *testing.T) did.DID {
@@ -95,15 +143,27 @@ func (c *cmd) write(name, content string) string {
 	return path
 }
 
+func (c *cmd) network(name, registry string) string {
+	c.t.Helper()
+	return c.write(name, `{"chainId": 31337, "registry": "`+registry+`", "endpoints": ["`+c.node.url+`"], "singleTrustedNode": true}`)
+}
+
 func (c *cmd) run(args ...string) error {
+	_, _, err := c.exec("", args...)
+	return err
+}
+
+func (c *cmd) exec(stdin string, args ...string) (stdout, stderr string, err error) {
 	var out, errOut bytes.Buffer
-	root := newCommand(strings.NewReader(""), &out, &errOut)
+	root := newCommand(strings.NewReader(stdin), &out, &errOut)
 	root.SetArgs(append(args, "--passphrase-file", filepath.Join(c.home, "passphrase")))
-	return root.ExecuteContext(c.t.Context())
+	err = root.ExecuteContext(c.t.Context())
+	return out.String(), errOut.String(), err
 }
 
 func TestCommandsReachTheNode(t *testing.T) {
 	c := newCmd(t)
+	c.node.edit(func(n *node) { n.down = true })
 	for _, args := range [][]string{
 		{"resolve", testDID},
 		{"commit", testDID, "--name", "a", "--endpoint", "https://a.example", "--yes"},
@@ -137,7 +197,8 @@ func TestArguments(t *testing.T) {
 		args []string
 		want string
 	}{
-		"another method":      {[]string{"resolve", "did:web:a"}, "did:web:a"},
+		"another method":      {[]string{"resolve", "did:web:a"}, `DID "did:web:a": not a did:sage DID`},
+		"malformed DID":       {[]string{"resolve", "did:sage:ethereum:a/b"}, "did identifier malformed"},
 		"no name":             {[]string{"commit", testDID, "--endpoint", "https://a.example"}, "name"},
 		"http endpoint":       {[]string{"update", testDID, "--endpoint", "http://a.example"}, "https"},
 		"commit over http":    {[]string{"commit", testDID, "--name", "a", "--endpoint", "http://a.example"}, "https"},
@@ -147,7 +208,7 @@ func TestArguments(t *testing.T) {
 		"unknown account":     {commit("--account", "other"), "account key \"other\""},
 		"capabilities":        {commit("--capabilities", filepath.Join(c.home, "missing")), "missing"},
 		"long capabilities":   {commit("--capabilities", big), "capabilities"},
-		"nothing to register": {[]string{"register", testDID}, "no such file"},
+		"nothing to register": {[]string{"register", testDID}, "sage-did withdraw " + testDID},
 		"key that is not hex": {[]string{"key", "revoke", testDID, "--public-key", "xyz"}, "hex"},
 		"private key flag":    {commit("--private-key", "00"), "unknown flag"},
 		"rpc flag":            {commit("--rpc", "https://node.example/key"), "unknown flag"},
@@ -161,27 +222,29 @@ func TestArguments(t *testing.T) {
 
 func TestApplicationFile(t *testing.T) {
 	c := newCmd(t)
-	path, err := applicationPath("", mustDID(t))
+	d, w := mustDID(t), &writer{}
+	path, err := applicationPath("", d)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if filepath.Dir(path) != filepath.Join(c.home, ".sage", "applications") {
 		t.Errorf("path %s", path)
 	}
-	a := ethereum.Application{ChainID: 31337, DID: "did:sage:ethereum:other", Keys: []ethereum.ApplicationKey{{Data: []byte{1}, Proof: []byte{2}}}, Salt: bytes.Repeat([]byte{3}, 32)}
-	if err := writeApplication(path, a); err != nil {
+	a := ethereum.Application{ChainID: 31337, DID: "did:sage:ethereum:other", Owner: "0x1", Keys: []ethereum.ApplicationKey{{Data: []byte{1}, Proof: []byte{2}}}, Salt: bytes.Repeat([]byte{3}, 32)}
+	if err := w.save(d, path, nil, a); err != nil {
 		t.Fatal(err)
 	}
-	if err := writeApplication(path, a); !errors.Is(err, fs.ErrExist) {
+	if err := w.save(d, path, nil, a); !errors.Is(err, errChanged) {
 		t.Errorf("an application was replaced: %v", err)
 	}
 	if got, err := readApplication(path); err != nil || got.DID != a.DID || !bytes.Equal(got.Salt, a.Salt) || !bytes.Equal(got.Keys[0].Proof, a.Keys[0].Proof) {
 		t.Errorf("read %+v, %v", got, err)
 	}
-	if err := c.run("register", testDID); err == nil || !strings.Contains(err.Error(), a.DID) {
+	const other = "is not an application for " + testDID
+	if err := c.run("register", testDID); err == nil || !strings.Contains(err.Error(), other) {
 		t.Errorf("an application of another DID: %v", err)
 	}
-	if err := c.run("commit", testDID, "--name", "a", "--endpoint", "https://a.example", "--yes"); err == nil || !strings.Contains(err.Error(), a.DID) {
+	if err := c.run("commit", testDID, "--name", "a", "--endpoint", "https://a.example", "--yes"); err == nil || !strings.Contains(err.Error(), other) {
 		t.Errorf("a second application: %v", err)
 	}
 	if _, err := os.Stat(path); err != nil {
@@ -218,6 +281,15 @@ func TestNetworkFile(t *testing.T) {
 			}
 		})
 	}
+	// A URL often holds an access key, and it can be in the wrong place.
+	for _, content := range []string{
+		`{"https://node.example/SECRET": true}`, `{"maxBlockAge": "https://node.example/SECRET"}`, `{"chainId": "https://node.example/SECRET"}`,
+		`{"chainId": 1, "registry": "https://node.example/SECRET"}`, `{"chainId": 1, "registry": "` + registry + `", "endpoints": ["ftp://node.example/SECRET"], "singleTrustedNode": true}`,
+	} {
+		if err := c.run("resolve", testDID, "--network", c.write("other.json", content)); err == nil || strings.Contains(err.Error(), "SECRET") {
+			t.Errorf("%s: %v", content, err)
+		}
+	}
 	// One node that nobody called trusted is not enough.
 	path := c.write("other.json", `{"chainId": 1, "registry": "`+registry+`", "endpoints": ["https://a.example"]}`)
 	if err := c.run("resolve", testDID, "--network", path); !errors.Is(err, ethereum.ErrConfig) {
@@ -251,24 +323,73 @@ func TestConfirm(t *testing.T) {
 	for answer, ok := range map[string]bool{"yes\n": true, "yes": true, " yes \r\n": true, "y\n": false, "YES\n": false, "no\n": false, "\nyes\n": false, "": false} {
 		var out bytes.Buffer
 		w := &writer{tool: &tool{in: strings.NewReader(answer), errOut: &out}}
-		if err := w.confirm("Pay?"); (err == nil) != ok || !strings.Contains(out.String(), "Pay?") {
+		if err := w.confirm(t.Context(), "Pay?"); (err == nil) != ok || !strings.Contains(out.String(), "Pay?") {
 			t.Errorf("%q: %v after %q", answer, err, out.String())
 		}
 	}
-	if err := (&writer{yes: true}).confirm("Pay?"); err != nil {
+	if err := (&writer{yes: true}).confirm(t.Context(), "Pay?"); err != nil {
 		t.Error(err)
 	}
 }
 
 func TestEndpoint(t *testing.T) {
-	for in, ok := range map[string]bool{
-		"https://a.example": true, "https://a.example:8443/agent?x=1": true,
-		"": false, "a.example": false, "http://a.example": false, "https://": false, "https://:443": false, "https://user:pass@a.example": false, "https://a b": false,
+	const refused = "refused"
+	for in, want := range map[string]string{ // the form in the warning, or none
+		"https://a.example": "", "https://a.example:8443": "", "https://[2001:db8::443]": "",
+		"https://a.example/": "https://a.example", "https://a.example/messages": "https://a.example",
+		"https://A.example:443": "https://a.example", "https://a.example:8443/agent?x=1": "https://a.example:8443",
+		"https://b\u00fccher.example": "https://agent.example", // no form of it is right as it stands
+		"":                            refused, "a.example": refused, "http://a.example": refused, "https://": refused, "https://:443": refused, "https://user:pass@a.example": refused, "https://a b": refused,
 	} {
-		if err := checkEndpoint(in); (err == nil) != ok {
-			t.Errorf("%q: %v", in, err)
+		var errOut strings.Builder
+		err := (&tool{errOut: &errOut}).checkEndpoint(in)
+		if want == refused {
+			if err == nil || errOut.Len() != 0 {
+				t.Errorf("%q: %v, printed %q", in, err, errOut.String())
+			}
+			continue
+		}
+		if warned := strings.Contains(errOut.String(), "cannot reach"); err != nil || warned != (want != "") || !strings.Contains(errOut.String(), want+`": the host`) && warned {
+			t.Errorf("%q: %v, printed %q", in, err, errOut.String())
 		}
 	}
+}
+
+// The warning is there while it can still change something.
+func TestEndpointWarningComesFirst(t *testing.T) {
+	c := newCmd(t)
+	odd := []string{"--endpoint", "https://a.example/"}
+	_, errOut, err := c.exec("no\n", slices.Concat(commitArgs, odd)...)
+	if before, _, asked := strings.Cut(errOut, "Pay a stake"); err == nil || !asked || !strings.Contains(before, "cannot reach") || len(c.node.calls()) != 0 {
+		t.Errorf("commit: %v, printed %q", err, errOut)
+	}
+	_, errOut, err = c.exec("", slices.Concat([]string{"update", testDID}, odd)...)
+	if before, _, sent := strings.Cut(errOut, "transaction 0x"); err != nil || !sent || !strings.Contains(before, "cannot reach") {
+		t.Errorf("update: %v, printed %q", err, errOut)
+	}
+}
+
+// What no verifier accepts is refused before the account pays for it.
+func TestTooLongForTheRegistry(t *testing.T) {
+	c := newCmd(t)
+	text := func(n int) string { return strings.Repeat("x", n) }
+	for flag, o := range map[string]struct {
+		value string
+		want  string
+	}{
+		"--name":         {text(did.MaxNameBytes + 1), "over its limit"},
+		"--description":  {text(did.MaxDescriptionBytes + 1), "over its limit"},
+		"--endpoint":     {"https://a.example/" + text(did.MaxEndpointBytes), "over its limit"},
+		"--capabilities": {c.write("big.json", `{"a": "`+text(did.MaxCapabilitiesBytes)+`"}`), "big.json"},
+	} {
+		if err := c.run(slices.Concat(commitArgs, []string{"--yes", flag, o.value})...); !has(err, o.want) {
+			t.Errorf("%s: %v", flag, err)
+		}
+		if len(c.node.calls()) != 0 || len(c.applications()) != 0 {
+			t.Errorf("%s: sent %v, left %v", flag, c.node.calls(), c.applications())
+		}
+	}
+	c.ok(slices.Concat(commitArgs, []string{"--yes", "--name", text(did.MaxNameBytes), "--description", text(did.MaxDescriptionBytes)})...)
 }
 
 func TestView(t *testing.T) {
@@ -280,9 +401,84 @@ func TestView(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`"accepted":false`, `"capabilities":{"x":1}`, `"kemKey":"aa"`, `{"type":"ed25519","key":"01"},{"type":"secp256k1","key":"02"}`, `"block":7`, testDID} {
+	for _, want := range []string{`"accepted":false`, `"capabilities":{"x":1}`, `{"type":"ed25519","key":"01"},{"type":"secp256k1","key":"02"}`, `"block":7`, testDID} {
 		if !strings.Contains(string(raw), want) {
 			t.Errorf("no %s in %s", want, raw)
 		}
+	}
+}
+
+// kemKey is the key that others encrypt to, not the field of the record.
+func TestViewOfTheKEMKey(t *testing.T) {
+	d, seed := mustDID(t), secret.From(bytes.Repeat([]byte{7}, 32))
+	signer, err := crypto.NewEd25519Signer(seed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signing := signer.Public().Bytes()
+	proof, err := crypto.SignPoP(t.Context(), signer, d.String(), signing)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kem, err := crypto.NewX25519KEMKey(seed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings, err := core.NewSettings(core.WithSpecVersion(string(core.V0_9_0_Draft1_1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed := kem.Public()
+	for want, field := range map[string][]byte{hex.EncodeToString(listed[:]): listed[:], "": signing} {
+		view, err := judge(t.Context(), d, did.Record{
+			DID: d, IsActive: true, PublicKEMKey: field,
+			Keys: []did.Key{{Type: did.KeyTypeEd25519, KeyData: signing, Signature: proof.Bytes()}, {Type: did.KeyTypeX25519, KeyData: listed[:]}},
+		}, did.Observation{Source: "s", At: time.Now()}, did.Policy{Clock: clock.System(), Settings: settings})
+		if err != nil || !view.Accepted || view.SigningKey != hex.EncodeToString(signing) || view.KEMKey != want {
+			t.Errorf("%+v, %v, want the kem key %q", view, err, want)
+		}
+	}
+}
+
+// Texts of an agent cannot change the terminal or the order of the output.
+func TestOutputIsEscaped(t *testing.T) {
+	var out bytes.Buffer
+	if err := (&tool{out: &out}).print(agentView{Name: "a\x1b[2J\u009b\u202e\u2066\u200b\U000e0041b", Description: "é 한 <&>"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"a\u001b[2J\u009b\u202e\u2066\u200b\udb40\udc41b"`, `"é 한 <&>"`} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("no %s in %s", want, &out)
+		}
+	}
+}
+
+// The name of a subcommand that does not exist is an error everywhere.
+func TestUnknownSubcommands(t *testing.T) {
+	groups := 0
+	var visit func(c *cobra.Command, path []string)
+	visit = func(c *cobra.Command, path []string) {
+		if !c.HasSubCommands() {
+			return
+		}
+		groups++
+		root := newCommand(strings.NewReader(""), io.Discard, io.Discard)
+		root.SetArgs(append(slices.Clone(path), "validate", "x"))
+		if err := root.Execute(); err == nil || !strings.Contains(err.Error(), "unknown command") {
+			t.Errorf("%v: %v", path, err)
+		}
+		for _, sub := range c.Commands() {
+			visit(sub, append(slices.Clone(path), sub.Name()))
+		}
+	}
+	visit(newCommand(nil, nil, nil), nil)
+	if groups != 3 {
+		t.Errorf("%d commands with subcommands, want sage-did, key and card", groups)
+	}
+	var out bytes.Buffer
+	root := newCommand(strings.NewReader(""), &out, io.Discard)
+	root.SetArgs([]string{"key"})
+	if err := root.Execute(); err != nil || !strings.Contains(out.String(), "revoke") {
+		t.Errorf("no help for key: %v\n%s", err, &out)
 	}
 }

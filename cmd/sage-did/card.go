@@ -39,7 +39,7 @@ import (
 )
 
 func (t *tool) card() *cobra.Command {
-	c := &cobra.Command{Use: "card", Short: "Make and check signed agent cards"}
+	c := group(&cobra.Command{Use: "card", Short: "Make and check signed agent cards"})
 	c.AddCommand(t.cardGenerate(), t.cardVerify())
 	return c
 }
@@ -54,7 +54,10 @@ func (t *tool) cardGenerate() *cobra.Command {
 The card shows what the registry has: the names in "capabilities" of its JSON
 object, and the entries of "endpoints" there as further services. Make a new
 card when the entry changes; a card that lists another endpoint than the
-registry, or whose key was revoked, is refused.`,
+registry, or whose key was revoked, is refused.
+
+It reads finalized blocks, so after "update" the card has the old endpoint until
+"resolve" shows the new one. Wait for that before you make the new card.`,
 		Example: "  sage-did card generate did:sage:ethereum:my-agent > card.json",
 		Args:    cobra.ExactArgs(1),
 	}
@@ -64,7 +67,7 @@ registry, or whose key was revoked, is refused.`,
 		if err != nil {
 			return err
 		}
-		s, err := t.keys.Signer(file.ID{DID: d, Role: file.RoleSigning, Name: key})
+		s, err := t.keys.Signer(c.Context(), file.ID{DID: d, Role: file.RoleSigning, Name: key})
 		if err != nil {
 			return err
 		}
@@ -117,12 +120,12 @@ capabilities and services are the agent's own words, which nobody checked.`,
 			if err != nil {
 				return err
 			}
-			var data []byte
-			if args[1] == "-" {
-				data, err = io.ReadAll(io.LimitReader(t.in, maxCardBytes))
-			} else {
-				data, err = readFile(args[1], maxCardBytes)
-			}
+			data, err := cli.Read(c.Context(), func() ([]byte, error) {
+				if args[1] == "-" {
+					return io.ReadAll(io.LimitReader(t.in, maxCardBytes))
+				}
+				return readFile(args[1], maxCardBytes)
+			})
 			if err != nil {
 				return err
 			}

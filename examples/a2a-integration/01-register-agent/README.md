@@ -134,14 +134,14 @@ Until approved, the Ed25519 key will be marked as 'unverified'.
  Success! Your multi-key agent is now registered on-chain.
 
 Next steps:
-  1. Approve the Ed25519 key (see command above)
+  1. Ask the owner of the registry contract to approve the Ed25519 key
   2. Run example 02 to generate an A2A Agent Card
   3. Use the agent for secure communication
 
 Agent DID: did:sage:ethereum:example-agent-20250119123456
 ```
 
-In step 6 the program still prints a `sage-did key approve` command, which no longer exists. The current registry contract needs no approval: it checks the proof of an Ed25519 key when the key is registered. The [CLI guide](../../../docs/cli/cli-guide-en.md) shows how to register an agent with the tools.
+Step 6 is about the earlier registry contracts. `sage-did` has no command for the approval. The registry of SAGE 0.9.0-draft.1.1 needs none, because it checks the proof of an Ed25519 key when the key is registered. The [CLI guide](../../../docs/cli/cli-guide-en.md) shows how to register an agent with the tools.
 
 ## Code Walkthrough
 
