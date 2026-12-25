@@ -73,9 +73,17 @@ func TestDecodeKey(t *testing.T) {
 		return raw
 	}
 	// The files of the earlier versions of the tool.
-	wrapped, err := json.Marshal(map[string]any{"private_key": json.RawMessage(export(ed, "jwk")), "key_id": ed.ID()})
+	wrapped, err := json.Marshal(map[string]any{"private_key": json.RawMessage(export(ed, "jwk")), "public_key": json.RawMessage(publicJWK(t, ed)), "key_id": ed.ID(), "key_type": ed.Type()})
 	if err != nil {
 		t.Fatal(err)
+	}
+	both := func(p legacy.KeyPair) []byte {
+		t.Helper()
+		public, err := formats.NewPEMExporter().ExportPublic(p, legacy.KeyFormatPEM)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return slices.Concat([]byte("# Key ID: "+p.ID()+"\n# Key Type: "+string(p.Type())+"\n"), export(p, "pem"), public)
 	}
 	dir := t.TempDir()
 	old, err := storage.NewFileKeyStorage(dir)
@@ -103,6 +111,8 @@ func TestDecodeKey(t *testing.T) {
 		"secp256k1 pem":     {export(k1, "pem"), "pem", k1, file.KeyTypeSecp256k1, file.RoleSigning},
 		"x25519 jwk":        {export(x, "jwk"), "jwk", x, file.KeyTypeX25519, file.RoleKEM},
 		"generate output":   {wrapped, "jwk", ed, file.KeyTypeEd25519, file.RoleSigning},
+		"generate pem":      {both(ed), "pem", ed, file.KeyTypeEd25519, file.RoleSigning},
+		"generate pem, k1":  {both(k1), "pem", k1, file.KeyTypeSecp256k1, file.RoleSigning},
 		"generate storage":  {stored, "jwk", k1, file.KeyTypeSecp256k1, file.RoleSigning},
 		"p-256 as ethereum": {export(p256, "jwk"), "jwk", nil, file.KeyTypeSecp256k1, 0},
 		"wrong type":        {export(ed, "jwk"), "jwk", nil, file.KeyTypeX25519, 0},
@@ -219,11 +229,11 @@ func TestAnotherKeyIsNotTaken(t *testing.T) {
 	file32 := func(n *big.Int) []byte { return n.FillBytes(make([]byte, 32)) }
 	d := repeat(7, 32)
 	public := func(k file.KeyType) (x, y string) {
-		px, py, err := publicKey(k, secret.From(d))
+		p, err := publicKeyOf(k, secret.From(d))
 		if err != nil {
 			t.Fatal(err)
 		}
-		return encode(px), encode(py)
+		return encode(p.x), encode(p.y)
 	}
 	edX, _ := public(file.KeyTypeEd25519)
 	agreeX, _ := public(file.KeyTypeX25519)
@@ -242,39 +252,89 @@ func TestAnotherKeyIsNotTaken(t *testing.T) {
 		return string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
 	}
 
+	pemPublic := func(headers map[string]string, b []byte) string {
+		return string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Headers: headers, Bytes: b}))
+	}
+	pemPublicEd := func(public string) string {
+		x, _ := base64.RawURLEncoding.DecodeString(public)
+		return pemPublic(nil, slices.Concat([]byte{0x30, 42, 0x30, 5, 6, 3, 0x2b, 0x65, 0x70, 3, 33, 0}, x))
+	}
+	pemPublicPoint := func(x, y string) string {
+		first, _ := base64.RawURLEncoding.DecodeString(x)
+		second, _ := base64.RawURLEncoding.DecodeString(y)
+		return pemPublic(map[string]string{"Curve": "secp256k1"}, slices.Concat(first, second))
+	}
+	retype := func(s, from, to string) string { return strings.ReplaceAll(s, from, to) }
+	other := encode(repeat(9, 32))
+	otherX := func() string {
+		p, err := publicKeyOf(file.KeyTypeEd25519, secret.From(repeat(9, 32)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return encode(p.x)
+	}()
+	wrapped := func(private, more string) string { return `{"private_key":` + private + more + `,"key_id":"a"}` }
+
 	for name, c := range map[string]struct {
 		data, format string
 		want         file.KeyType
 		why          string // it is refused; "" if it is taken
 	}{
-		"ed25519":                       {jwk(ed, d, `,"x":"`+edX+`"`), "jwk", file.KeyTypeEd25519, ""},
-		"ed25519, no public key":        {jwk(ed, d, ``), "jwk", file.KeyTypeEd25519, ""},
-		"ed25519, another public key":   {jwk(ed, d, `,"x":"`+agreeX+`"`), "jwk", file.KeyTypeEd25519, "belongs to another one"},
-		"ed25519, 64 bytes":             {jwk(ed, repeat(7, 64), ``), "jwk", file.KeyTypeEd25519, "64 bytes instead of 32"},
-		"ed25519, 31 bytes":             {jwk(ed, repeat(7, 31), ``), "jwk", file.KeyTypeEd25519, "31 bytes instead of 32"},
-		"ed25519, with a y":             {jwk(ed, d, `,"y":"`+edX+`"`), "jwk", file.KeyTypeEd25519, "belongs to another one"},
-		"x25519":                        {jwk(agree, d, `,"x":"`+agreeX+`"`), "jwk", file.KeyTypeX25519, ""},
-		"x25519, another public key":    {jwk(agree, d, `,"x":"`+edX+`"`), "jwk", file.KeyTypeX25519, "belongs to another one"},
-		"x25519, 33 bytes":              {jwk(agree, repeat(7, 33), ``), "jwk", file.KeyTypeX25519, "33 bytes instead of 32"},
-		"secp256k1":                     {jwk(point, d, `,"x":"`+pointX+`","y":"`+pointY+`"`), "jwk", file.KeyTypeSecp256k1, ""},
-		"secp256k1, another x":          {jwk(point, d, `,"x":"`+pointY+`","y":"`+pointY+`"`), "jwk", file.KeyTypeSecp256k1, "belongs to another one"},
-		"secp256k1, another y":          {jwk(point, d, `,"x":"`+pointX+`","y":"`+pointX+`"`), "jwk", file.KeyTypeSecp256k1, "belongs to another one"},
-		"secp256k1, only another y":     {jwk(point, d, `,"y":"`+pointX+`"`), "jwk", file.KeyTypeSecp256k1, "belongs to another one"},
-		"secp256k1, 31 bytes":           {jwk(point, repeat(7, 31), ``), "jwk", file.KeyTypeSecp256k1, "put them back"},
-		"secp256k1, 33 bytes":           {jwk(point, append([]byte{0}, d...), ``), "jwk", file.KeyTypeSecp256k1, "33 bytes instead of 32"},
-		"secp256k1, short x":            {jwk(point, d, `,"x":"`+encode(d[1:])+`","y":"`+pointY+`"`), "jwk", file.KeyTypeSecp256k1, "put them back"},
-		"secp256k1, zero":               {jwk(point, repeat(0, 32), ``), "jwk", file.KeyTypeSecp256k1, "out of range"},
-		"secp256k1, the order":          {jwk(point, file32(order), ``), "jwk", file.KeyTypeSecp256k1, "out of range"},
-		"secp256k1, below the order":    {jwk(point, file32(new(big.Int).Sub(order, big.NewInt(1))), ``), "jwk", file.KeyTypeSecp256k1, ""},
-		"secp256k1, not base64url":      {`{` + point + `,"d":"+/+/"}`, "jwk", file.KeyTypeSecp256k1, "base64url"},
-		"secp256k1, spare bits":         {`{` + point + `,"d":"` + strings.TrimSuffix(encode(d), "c") + `d"}`, "jwk", file.KeyTypeSecp256k1, "base64url"},
-		"a JWK in a JWK":                {jwk(point, d, `,"data":"{}"`), "jwk", file.KeyTypeSecp256k1, ""},
-		"pem, secp256k1":                {pemPoint(d), "pem", file.KeyTypeSecp256k1, ""},
-		"pem, secp256k1 over the order": {pemPoint(file32(new(big.Int).Add(order, big.NewInt(7)))), "pem", file.KeyTypeSecp256k1, "out of range"},
-		"pem, secp256k1 of 31 bytes":    {pemPoint(d[1:]), "pem", file.KeyTypeSecp256k1, "put them back"},
-		"pem, ed25519":                  {pemEd(edX), "pem", file.KeyTypeEd25519, ""},
-		"pem, another public key":       {pemEd(agreeX), "pem", file.KeyTypeEd25519, "belongs to another one"},
-		"hex over the order":            {hex.EncodeToString(file32(order)), "hex", file.KeyTypeSecp256k1, "out of range"},
+		"d twice":                        {jwk(ed, d, `,"d":"`+other+`"`), "jwk", file.KeyTypeEd25519, "a member twice"},
+		"d and D":                        {jwk(ed, d, `,"D":"`+other+`"`), "jwk", file.KeyTypeEd25519, "a member twice"},
+		"d and D, each with its x":       {jwk(ed, d, `,"x":"`+edX+`","D":"`+other+`","X":"`+otherX+`"`), "jwk", file.KeyTypeEd25519, "a member twice"},
+		"only D":                         {retype(jwk(ed, d, ``), `"d"`, `"D"`), "jwk", file.KeyTypeEd25519, "no private key"},
+		"x is a number":                  {jwk(ed, d, `,"x":7`), "jwk", file.KeyTypeEd25519, "not a text"},
+		"a number of another tool":       {jwk(ed, d, `,"iat":7`), "jwk", file.KeyTypeEd25519, ""},
+		"another type, no public key":    {jwk(ed, d, ``), "jwk", file.KeyTypeX25519, "want x25519"},
+		"private_key twice":              {wrapped(jwk(ed, d, ``), `,"private_key":`+jwk(ed, repeat(9, 32), ``)), "jwk", file.KeyTypeEd25519, "a member twice"},
+		"private_key and data":           {wrapped(jwk(ed, d, ``), `,"data":"{}"`), "jwk", file.KeyTypeEd25519, ""},
+		"public_key":                     {wrapped(jwk(ed, d, ``), `,"public_key":{`+ed+`,"x":"`+edX+`"}`), "jwk", file.KeyTypeEd25519, ""},
+		"public_key of another":          {wrapped(jwk(ed, d, `,"x":"`+edX+`"`), `,"public_key":{`+ed+`,"x":"`+otherX+`"}`), "jwk", file.KeyTypeEd25519, "belongs to another one"},
+		"public_key of another type":     {wrapped(jwk(ed, d, ``), `,"public_key":{`+agree+`,"x":"`+edX+`"}`), "jwk", file.KeyTypeEd25519, "belongs to another one"},
+		"public_key, another y":          {wrapped(jwk(point, d, ``), `,"public_key":{`+point+`,"x":"`+pointX+`","y":"`+pointX+`"}`), "jwk", file.KeyTypeSecp256k1, "belongs to another one"},
+		"public_key is a text":           {wrapped(jwk(ed, d, ``), `,"public_key":"`+edX+`"`), "jwk", file.KeyTypeEd25519, "belongs to another one"},
+		"pem and its public key":         {"# Key ID: a\n" + pemEd(edX) + pemPublicEd(edX), "pem", file.KeyTypeEd25519, ""},
+		"pem and another public key":     {pemEd(edX) + pemPublicEd(otherX), "pem", file.KeyTypeEd25519, "belongs to another one"},
+		"pem after another public key":   {pemPublicEd(otherX) + pemEd(edX), "pem", file.KeyTypeEd25519, "belongs to another one"},
+		"pem and a public secp256k1 key": {pemEd(edX) + pemPublicPoint(pointX, pointY), "pem", file.KeyTypeEd25519, "belongs to another one"},
+		"pem point and its public key":   {pemPoint(d) + pemPublicPoint(pointX, pointY), "pem", file.KeyTypeSecp256k1, ""},
+		"pem point, another public key":  {pemPoint(d) + pemPublicPoint(pointX, pointX), "pem", file.KeyTypeSecp256k1, "belongs to another one"},
+		"pem, two private keys":          {pemEd(edX) + pemEd(edX), "pem", file.KeyTypeEd25519, "more than one private key"},
+		"pem, the first one is damaged":  {strings.Replace(pemEd(edX), "\nMFE", "\n!!!", 1) + pemEd(edX), "pem", file.KeyTypeEd25519, "damaged"},
+		"pem, only a public key":         {pemPublicEd(edX), "pem", file.KeyTypeEd25519, "no private key"},
+		"pem, a damaged public key":      {pemEd(edX) + pemPublic(nil, d), "pem", file.KeyTypeEd25519, "of another type"},
+		"pem, a certificate":             {pemEd(edX) + retype(pemPublicEd(edX), "PUBLIC KEY", "CERTIFICATE"), "pem", file.KeyTypeEd25519, "another kind of content"},
+		"pem, another block type":        {retype(pemEd(edX), "PRIVATE KEY", "ENCRYPTED PRIVATE KEY"), "pem", file.KeyTypeEd25519, "another kind of content"},
+		"pem, another curve":             {retype(pemPoint(d), "secp256k1", "secp256r1"), "pem", file.KeyTypeSecp256k1, "another kind of content"},
+		"ed25519":                        {jwk(ed, d, `,"x":"`+edX+`"`), "jwk", file.KeyTypeEd25519, ""},
+		"ed25519, no public key":         {jwk(ed, d, ``), "jwk", file.KeyTypeEd25519, ""},
+		"ed25519, another public key":    {jwk(ed, d, `,"x":"`+agreeX+`"`), "jwk", file.KeyTypeEd25519, "belongs to another one"},
+		"ed25519, 64 bytes":              {jwk(ed, repeat(7, 64), ``), "jwk", file.KeyTypeEd25519, "64 bytes instead of 32"},
+		"ed25519, 31 bytes":              {jwk(ed, repeat(7, 31), ``), "jwk", file.KeyTypeEd25519, "31 bytes instead of 32"},
+		"ed25519, with a y":              {jwk(ed, d, `,"y":"`+edX+`"`), "jwk", file.KeyTypeEd25519, "belongs to another one"},
+		"x25519":                         {jwk(agree, d, `,"x":"`+agreeX+`"`), "jwk", file.KeyTypeX25519, ""},
+		"x25519, another public key":     {jwk(agree, d, `,"x":"`+edX+`"`), "jwk", file.KeyTypeX25519, "belongs to another one"},
+		"x25519, 33 bytes":               {jwk(agree, repeat(7, 33), ``), "jwk", file.KeyTypeX25519, "33 bytes instead of 32"},
+		"secp256k1":                      {jwk(point, d, `,"x":"`+pointX+`","y":"`+pointY+`"`), "jwk", file.KeyTypeSecp256k1, ""},
+		"secp256k1, another x":           {jwk(point, d, `,"x":"`+pointY+`","y":"`+pointY+`"`), "jwk", file.KeyTypeSecp256k1, "belongs to another one"},
+		"secp256k1, another y":           {jwk(point, d, `,"x":"`+pointX+`","y":"`+pointX+`"`), "jwk", file.KeyTypeSecp256k1, "belongs to another one"},
+		"secp256k1, only another y":      {jwk(point, d, `,"y":"`+pointX+`"`), "jwk", file.KeyTypeSecp256k1, "belongs to another one"},
+		"secp256k1, 31 bytes":            {jwk(point, repeat(7, 31), ``), "jwk", file.KeyTypeSecp256k1, "put them back"},
+		"secp256k1, 33 bytes":            {jwk(point, append([]byte{0}, d...), ``), "jwk", file.KeyTypeSecp256k1, "33 bytes instead of 32"},
+		"secp256k1, short x":             {jwk(point, d, `,"x":"`+encode(d[1:])+`","y":"`+pointY+`"`), "jwk", file.KeyTypeSecp256k1, "put them back"},
+		"secp256k1, zero":                {jwk(point, repeat(0, 32), ``), "jwk", file.KeyTypeSecp256k1, "out of range"},
+		"secp256k1, the order":           {jwk(point, file32(order), ``), "jwk", file.KeyTypeSecp256k1, "out of range"},
+		"secp256k1, below the order":     {jwk(point, file32(new(big.Int).Sub(order, big.NewInt(1))), ``), "jwk", file.KeyTypeSecp256k1, ""},
+		"secp256k1, not base64url":       {`{` + point + `,"d":"+/+/"}`, "jwk", file.KeyTypeSecp256k1, "base64url"},
+		"secp256k1, spare bits":          {`{` + point + `,"d":"` + strings.TrimSuffix(encode(d), "c") + `d"}`, "jwk", file.KeyTypeSecp256k1, "base64url"},
+		"a JWK in a JWK":                 {jwk(point, d, `,"data":"{}"`), "jwk", file.KeyTypeSecp256k1, ""},
+		"pem, secp256k1":                 {pemPoint(d), "pem", file.KeyTypeSecp256k1, ""},
+		"pem, secp256k1 over the order":  {pemPoint(file32(new(big.Int).Add(order, big.NewInt(7)))), "pem", file.KeyTypeSecp256k1, "out of range"},
+		"pem, secp256k1 of 31 bytes":     {pemPoint(d[1:]), "pem", file.KeyTypeSecp256k1, "put them back"},
+		"pem, ed25519":                   {pemEd(edX), "pem", file.KeyTypeEd25519, ""},
+		"pem, another public key":        {pemEd(agreeX), "pem", file.KeyTypeEd25519, "belongs to another one"},
+		"hex over the order":             {hex.EncodeToString(file32(order)), "hex", file.KeyTypeSecp256k1, "out of range"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			key, err := DecodeKey([]byte(c.data), c.format, c.want)
@@ -319,7 +379,7 @@ func FuzzDecodeKey(f *testing.F) {
 					}
 					continue
 				}
-				if _, _, err := publicKey(k, key); err != nil {
+				if _, err := publicKeyOf(k, key); err != nil {
 					t.Errorf("%s, %s: %v", format, k, err)
 				}
 			}

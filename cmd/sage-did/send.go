@@ -42,6 +42,8 @@ type writer struct {
 	maxFee  string
 	wait    time.Duration
 	yes     bool
+
+	application string // the file, if the user named one
 }
 
 const defaultMaxFee = "0.02"
@@ -54,6 +56,10 @@ func (w *writer) addFlags(c *cobra.Command) {
 	w.addAccountFlag(c)
 	c.Flags().StringVar(&w.maxFee, "max-fee", defaultMaxFee, "the most that the transaction may cost, in ether")
 	c.Flags().DurationVar(&w.wait, "wait", 5*time.Minute, "how long to wait for the transaction")
+}
+
+func (w *writer) addApplicationFlag(c *cobra.Command, usage string) {
+	c.Flags().StringVar(&w.application, "application", "", usage)
 }
 
 func (w *writer) addYesFlag(c *cobra.Command, usage string) {

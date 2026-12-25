@@ -38,6 +38,9 @@ type registrar interface {
 // retryPause is the time between two calls of Register.
 const retryPause = 5 * time.Second
 
+// commitmentTime is how long a commitment is open.
+const commitmentTime = time.Hour
+
 // errUnclear is returned when a transaction of Register may be on its way.
 var errUnclear = errors.New("it is not certain whether the agent is registered")
 
@@ -46,7 +49,8 @@ var errUnclear = errors.New("it is not certain whether the agent is registered")
 // commitment protects it for only about a minute more. So enroll calls Register
 // again until the agent is registered, a transaction fails in a block, the
 // commitment ends or the user stops it. An error in between can come from a
-// single node and decides nothing, not even ErrPending.
+// single node and decides nothing, not even ErrPending. If the nodes do not say
+// that the commitment ended, enroll stops after commitmentTime.
 //
 // Register ends by itself. A time limit would not stop it once the DID is shown.
 func (w *writer) enroll(ctx context.Context, r registrar, a ethereum.Application) error {
@@ -56,6 +60,7 @@ func (w *writer) enroll(ctx context.Context, r registrar, a ethereum.Application
 	var sent []ethereum.TxHash
 	var refusal error // what a node said against a transaction that was sent all the same
 	said := ""
+	start := time.Now()
 	for {
 		h, err := r.Register(ctx, a)
 		if h != (ethereum.TxHash{}) && !slices.Contains(sent, h) {
@@ -115,6 +120,9 @@ func (w *writer) enroll(ctx context.Context, r registrar, a ethereum.Application
 		case <-time.After(pause):
 			if err == nil {
 				return fmt.Errorf("%w: no transaction is confirmed after %s", errUnclear, pause)
+			}
+			if time.Since(start) >= commitmentTime {
+				return fmt.Errorf("%w: the commitment is over: %w", errUnclear, err)
 			}
 		}
 	}

@@ -170,7 +170,7 @@ func TestFullDisk(t *testing.T) {
 	if len(c.node.calls()) != 0 || len(c.applications()) != 0 {
 		t.Errorf("sent %v, left %v", c.node.calls(), c.applications())
 	}
-	c.committed(time.Hour)
+	c.committed(time.Hour + time.Minute)
 	expired, _ := os.ReadFile(c.applications()[0])
 	if out := full(append(commitArgs, "--yes")...); !strings.Contains(out, "file too large") {
 		t.Errorf("commit again: %s", out)

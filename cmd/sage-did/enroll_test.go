@@ -127,6 +127,10 @@ func TestEnroll(t *testing.T) {
 		"then all refuse, but it is in": {script{answers: []answer{{one, busy}, {none, refused}}, stages: []ethereum.Stage{registered}}, 2, retryPause, nil, ""},
 		"the second one fails":          {script{answers: []answer{{one, busy}, {two, nil}}, ends: ends{two: {0, ethereum.ErrRefused}}, stages: []ethereum.Stage{registered}}, 2, retryPause, nil, ""},
 		"then the commitment ends":      {script{answers: []answer{{one, busy}, pending, wrongStep}, stages: []ethereum.Stage{ethereum.Expired}}, 3, 2 * retryPause, errUnclear, "next step"},
+		"then the commitment closes":    {script{answers: []answer{{one, busy}, wrongStep}, stages: []ethereum.Stage{ethereum.Closing}}, 2, retryPause, errUnclear, "next step"},
+		"then the nodes say nothing":    {script{answers: []answer{{one, busy}, {none, ethereum.ErrStale}}, stages: []ethereum.Stage{unread}}, 720, time.Hour, errUnclear, "the commitment is over"},
+		"all refuse, step unknown":      {script{answers: []answer{{one, busy}, {none, refused}}, stages: []ethereum.Stage{unread}}, 2, retryPause, ethereum.ErrRefused, ""},
+		"it fails, step unknown":        {script{answers: []answer{{one, nil}}, ends: ends{one: {time.Second, ethereum.ErrRefused}}, stages: []ethereum.Stage{unread}}, 1, time.Second, ethereum.ErrRefused, "in a block and failed"},
 		"then another commitment":       {script{answers: []answer{{one, busy}, wrongStep}, stages: []ethereum.Stage{ethereum.NotCommitted}}, 2, retryPause, errUnclear, ""},
 		"then the step is not clear":    {script{answers: []answer{{one, busy}, wrongStep}, stages: []ethereum.Stage{unread, committed, registered}}, 4, 3 * retryPause, nil, ""},
 	} {

@@ -48,9 +48,9 @@ sage-did --version
 | `~/.sage/applications/` | registrations between `commit` and `register` | `--application` |
 | `~/.sage/registered/` | which DIDs you registered in which registry | |
 
-The tools make `~/.sage` for your user only. If the directory is there already, they leave its mode as it is; `chmod 700 ~/.sage` keeps other users out. On Linux and macOS the key store refuses a directory or a key file that other users can read. On Windows it does not check that, so keep the directory where only you have access.
+The tools make `~/.sage` for your user only. If the directory is there already, they leave its mode as it is; `chmod 700 ~/.sage` keeps other users out. On Linux and macOS the key store refuses a directory or a key file that other users can read. On Windows it does not check that, so keep the directory where only you have access. There `sage-did` cannot lock its files either: do not run two `commit` commands for one DID at the same time.
 
-A DID does not name its network. If you use one DID on two networks, give each network its own `--keys` directory, `--network` file and `--application` file.
+A DID does not name its network. If you use one DID on two networks, give each network its own `--keys` directory, `--network` file and `--application` file. Give every command of a registration the same flags. The commands that the tool prints have them already.
 
 ## Keys
 
@@ -205,7 +205,7 @@ sage-did status did:sage:ethereum:my-agent
 
 Until the agent is registered, `status` needs the file of `commit` too. If that file is lost, nobody can finish the registration, but `sage-did withdraw` still returns the stake.
 
-If you missed the hour, run the same `commit` again. The registry still has the stake, so you do not pay it twice. To give the registration up before `register`, take the stake back:
+If you missed the hour, run the same `commit` again. The registry still has the stake, so you do not pay it twice. In the last five minutes of the hour `status` prints `closing`: `register` does not start any more, but a transaction that it sent earlier can still arrive. `commit` works again when the hour is over. To give the registration up before `register`, take the stake back:
 
 ```bash
 sage-did withdraw did:sage:ethereum:my-agent
@@ -392,6 +392,8 @@ Errors go to standard error, and the exit status is 1. It is 1 too for a command
 | `not a private key of this type: a key in hex has 64 digits` | Add `--format jwk` or `--format pem` if the file is not hex. |
 | `not a private key of this type: a number in it is shorter than 32 bytes...` | SAGE up to version 1.5.2 left out zero bytes at the start of the numbers of a `secp256k1` key. The key is not lost. Decode `d`, `x` and `y`, put zero bytes in front of each up to 32 bytes, and encode them again in base64url. |
 | `not a private key of this type: the public key in the file belongs to another one` | The file was changed or damaged. Nothing was stored. Use the original file. |
+| `not a private key of this type: it is not a JWK, or it names a member twice` | The file has another format, or a name such as `d` is there twice, maybe once as `D`. The tool does not choose one of the two. |
+| `not a private key of this type: the PEM file has more than one private key` | Put each key into a file of its own. |
 
 ### Network
 
@@ -437,8 +439,8 @@ Errors go to standard error, and the exit status is 1. It is 1 too for a command
 | `ethereum: invalid application: made for another registry or account` | Use the network file and the account key that `commit` used. |
 | `ethereum: the balance of the account is too low` | Send ether to the address of the account key. If you just did, wait for a few blocks. |
 | `ethereum: the fee is over the limit` | Gas is expensive now. Wait, or raise `--max-fee`. The limit has to allow more gas than the transaction uses. For `register`, which costs by far the most, that is 1.8 million for an agent with one `ed25519` key, and 5.4 million where the Amsterdam rules are in force, as on Sepolia now. A kem key, more signing keys and long texts add to it, up to about 100 million there. The tool also counts with twice the base fee of the moment, because it can rise. With 5.4 million gas the default of 0.02 ether is enough up to a base fee of about 1.8 gwei. `commit` refuses too if the limit is too low for `register`. |
-| `warning: ...; waiting for the transaction all the same` | One node did not take the transaction, and another one did. The tool goes on. If a node refuses, only `register` goes on, because the nodes know the DID by then. The other commands stop. |
-| `warning: ...; trying again` | It is not certain that an honest node took the transaction of `register`. The nodes know the DID, and the commitment protects it for only about a minute more. So the tool goes on until the agent is registered, the commitment ends or you stop it. |
+| `warning: ...; waiting for the transaction all the same` | At least one node did not take the transaction. Another one may have it, so the tool waits for it until `--wait` is over. If a node refuses, only `register` goes on, because the nodes know the DID by then. The other commands stop. |
+| `warning: ...; trying again` | It is not certain that an honest node took the transaction of `register`. The nodes know the DID, and the commitment protects it for only about a minute more. So the tool goes on until the agent is registered, the commitment ends or you stop it. That takes an hour at most, also if the nodes do not answer any more. |
 | `it is not certain whether the agent is registered: ...` | `register` stopped before it saw its transaction in a block, because of `--wait`, Ctrl-C or the end of the commitment. The transaction may still succeed, and others may know the DID. `sage-did status` shows the state. You can repeat `register`: it does not register twice. If the commitment ended without a registration, a new DID with new keys is safer. |
 | `ethereum: the chain changed before the transaction was signed` | The fee rose, or the account sent another transaction. No node was shown the DID. Run `sage-did register` again. |
 | `ethereum: the account has a pending transaction` | Wait until the earlier transaction is in a block. If you know of none, or if this stays, one node may be wrong: leave it out of `network.json`. |

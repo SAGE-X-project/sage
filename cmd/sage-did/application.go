@@ -39,15 +39,33 @@ import (
 	"github.com/sage-x-project/sage/internal/cli"
 )
 
-// step returns the command that goes on with the registration of d. It names
-// the file of the application if the user did, as the next command would not
-// find it otherwise.
-func step(verb string, d did.DID, application string) string {
+// step returns the command that goes on with the registration of d. It has the
+// flags that this run got: without them the next command would not find the
+// application, or would act on another network or account.
+func (w *writer) step(verb string, d did.DID) string {
+	flags := [][2]string{{"network", w.network}}
+	if verb != "resolve" {
+		flags = append(flags, [2]string{"keys", w.keys.Dir}, [2]string{"account", w.account})
+	}
+	if verb != "resolve" && verb != "activate" {
+		flags = append(flags, [2]string{"application", w.application})
+	}
 	s := fmt.Sprintf("sage-did %s %s", verb, d)
-	if application != "" {
-		s += " --application '" + strings.ReplaceAll(application, "'", `'\''`) + "'"
+	for _, f := range flags {
+		if f[1] != "" {
+			s += " --" + f[0] + " '" + strings.ReplaceAll(f[1], "'", `'\''`) + "'"
+		}
 	}
 	return s
+}
+
+// sameFlags adds to err what to do if the application is for another registry
+// or account.
+func sameFlags(err error) error {
+	if !errors.Is(err, ethereum.ErrApplication) {
+		return err
+	}
+	return fmt.Errorf("%w\nIf \"commit\" had --network, --keys or --account, name the same ones here", err)
 }
 
 // applicationPath returns path, or the default one for d. The name is a hash,
@@ -83,18 +101,29 @@ func loadApplication(path string, d did.DID) (ethereum.Application, string, erro
 }
 
 // missing says what to do if err is that there is no application for d.
-func missing(err error, d did.DID) error {
+func (w *writer) missing(err error, d did.DID) error {
 	if !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	return fmt.Errorf("no application for %s: %w\nIf \"commit\" wrote it to another file, name that with --application. If the file is lost, take the stake back with \"%s\"", d, err, step("withdraw", d, ""))
+	return fmt.Errorf("no application for %s: %w\nIf \"commit\" wrote it to another file, name that with --application. If the file is lost, take the stake back with \"%s\"", d, err, w.step("withdraw", d))
 }
 
 // expired returns the path for a new application, and the one that is there if
 // the registry does not take it any more. It refuses any other: with a new one
 // in its place the first registration could not go on.
-func expired(ctx context.Context, r *ethereum.Registrar, d did.DID, application string) (string, *ethereum.Application, error) {
-	a, path, err := loadApplication(application, d)
+//
+// If the user names a file, the default one must not hold a registration for
+// the same registry that goes on: the stake would be paid for one of the two
+// in vain.
+func (w *writer) expired(ctx context.Context, r *ethereum.Registrar, d did.DID) (string, *ethereum.Application, error) {
+	if w.application != "" {
+		other := *w
+		other.application = ""
+		if _, _, err := other.expired(ctx, r, d); err != nil && !errors.Is(err, ethereum.ErrApplication) {
+			return "", nil, err
+		}
+	}
+	a, path, err := loadApplication(w.application, d)
 	if errors.Is(err, fs.ErrNotExist) {
 		return path, nil, nil
 	}
@@ -103,10 +132,10 @@ func expired(ctx context.Context, r *ethereum.Registrar, d did.DID, application 
 	}
 	p, err := r.Progress(ctx, a)
 	if err != nil {
-		return "", nil, fmt.Errorf("%s exists, and it is not known how far that registration got: %w", path, err)
+		return "", nil, fmt.Errorf("%s exists, and it is not known how far that registration got: %w", path, sameFlags(err))
 	}
 	if p.Stage != ethereum.Expired {
-		return "", nil, fmt.Errorf("%s exists: \"%s\" says how to go on with that registration", path, step("status", d, application))
+		return "", nil, fmt.Errorf("%s exists: \"%s\" says how to go on with that registration", path, w.step("status", d))
 	}
 	return path, &a, nil
 }

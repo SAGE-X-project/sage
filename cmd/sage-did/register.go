@@ -36,7 +36,7 @@ import (
 
 func (t *tool) commit() *cobra.Command {
 	w := &writer{tool: t}
-	var name, description, endpoint, capabilities, application string
+	var name, description, endpoint, capabilities string
 	var keys []string
 	var kem string
 	var noKEM bool
@@ -66,7 +66,7 @@ file is lost, "sage-did withdraw" returns the stake.`,
 	c.Flags().StringArrayVar(&keys, "key", []string{""}, "name of a signing key in the store; repeat it for several")
 	c.Flags().StringVar(&kem, "kem-key", "", "name of the kem key in the store")
 	c.Flags().BoolVar(&noKEM, "no-kem", false, "register without a kem key; the agent then cannot receive encrypted messages")
-	c.Flags().StringVar(&application, "application", "", "file for the application")
+	w.addApplicationFlag(c, "file for the application; name it in the next commands too")
 	_ = c.MarkFlagRequired("name")
 	_ = c.MarkFlagRequired("endpoint")
 	c.RunE = func(c *cobra.Command, args []string) error {
@@ -81,7 +81,7 @@ file is lost, "sage-did withdraw" returns the stake.`,
 		if err := t.checkEndpoint(endpoint); err != nil {
 			return err
 		}
-		path, old, err := expired(ctx, r, d, application)
+		path, old, err := w.expired(ctx, r, d)
 		if err != nil {
 			return err
 		}
@@ -120,7 +120,7 @@ file is lost, "sage-did withdraw" returns the stake.`,
 		h, err := r.Commit(ctx, a, stake)
 		if err := w.follow(ctx, r, h, err); err != nil {
 			if errors.Is(err, ethereum.ErrStep) {
-				err = fmt.Errorf("%w\nGo on with that registration, or give it up with \"%s\", which returns the stake. After 55 minutes \"commit\" works again and uses that stake", err, step("withdraw", d, application))
+				err = fmt.Errorf("%w\nGo on with that registration, or give it up with \"%s\", which returns the stake. An hour after that commitment \"commit\" works again and uses the stake", err, w.step("withdraw", d))
 			}
 			if h == (ethereum.TxHash{}) || errors.Is(err, ethereum.ErrRefused) {
 				// The registry does not know a, so a is worth nothing.
@@ -128,7 +128,7 @@ file is lost, "sage-did withdraw" returns the stake.`,
 			}
 			return err
 		}
-		_, err = fmt.Fprintf(t.out, "committed; the application is in %s\nNext, 1 to 55 minutes from now: %s\n", path, step("register", d, application))
+		_, err = fmt.Fprintf(t.out, "committed; the application is in %s\nNext, 1 to 55 minutes from now: %s\n", path, w.step("register", d))
 		return err
 	}
 	return c
@@ -136,7 +136,6 @@ file is lost, "sage-did withdraw" returns the stake.`,
 
 func (t *tool) register() *cobra.Command {
 	w := &writer{tool: t}
-	var application string
 	c := &cobra.Command{
 		Use:   "register DID",
 		Short: "Continue a registration: list the agent, one minute to one hour after commit",
@@ -155,7 +154,7 @@ now, to get in the way of this one.`,
 		Args: cobra.ExactArgs(1),
 	}
 	w.addFlags(c)
-	c.Flags().StringVar(&application, "application", "", "file that commit wrote")
+	w.addApplicationFlag(c, "file that commit wrote")
 	c.RunE = func(c *cobra.Command, args []string) error {
 		r, d, err := w.open(c.Context(), args[0])
 		if err != nil {
@@ -166,11 +165,11 @@ now, to get in the way of this one.`,
 			return err
 		}
 		if note == "" {
-			if err := w.finish(c.Context(), r, d, application); err != nil {
+			if err := w.finish(c.Context(), r, d); err != nil {
 				return err
 			}
 		}
-		_, err = fmt.Fprintf(t.out, "registered\nNext, after the activation delay: sage-did activate %s\n", d)
+		_, err = fmt.Fprintf(t.out, "registered\nNext, after the activation delay: %s\n", w.step("activate", d))
 		return err
 	}
 	return c
@@ -178,27 +177,33 @@ now, to get in the way of this one.`,
 
 // finish registers the application for d and replaces it by the note that this
 // is done.
-func (w *writer) finish(ctx context.Context, r *ethereum.Registrar, d did.DID, application string) error {
-	a, path, err := loadApplication(application, d)
+func (w *writer) finish(ctx context.Context, r *ethereum.Registrar, d did.DID) error {
+	a, path, err := loadApplication(w.application, d)
 	if err != nil {
-		return missing(err, d)
+		return w.missing(err, d)
 	}
 	_, _ = fmt.Fprintln(w.errOut, "registering; this can take some minutes. After Ctrl-C it can go on for one more minute. A second Ctrl-C ends it at once.")
 	switch err := w.enroll(ctx, r, a); {
 	case err == nil:
 	case errors.Is(err, errUnclear):
-		return fmt.Errorf("%w\nA transaction may still succeed, and others may know the DID by now. \"%s\" shows the state of the registration, and you can repeat \"register\" as long as the commitment is open", err, step("status", d, application))
+		return fmt.Errorf("%w\nA transaction may still succeed, and others may know the DID by now. \"%s\" shows the state of the registration, and you can repeat \"register\" as long as the commitment is open", err, w.step("status", d))
 	case errors.Is(err, ethereum.ErrRefused):
-		return fmt.Errorf("%w\nThis application is spent: the nodes know the DID and the keys now, so somebody else can register them first. Take the stake back with \"%s\", then start again with a new DID and new keys", err, step("withdraw", d, application))
+		return fmt.Errorf("%w\nThis application is spent: the nodes know the DID and the keys now, so somebody else can register them first. Take the stake back with \"%s\", then start again with a new DID and new keys", err, w.step("withdraw", d))
 	case errors.Is(err, ethereum.ErrStep):
-		return fmt.Errorf("%w; \"%s\" says what to do next", err, step("status", d, application))
+		return fmt.Errorf("%w; \"%s\" says what to do next", err, w.step("status", d))
+	case errors.Is(err, ethereum.ErrApplication):
+		return fmt.Errorf("nothing was sent: %w", sameFlags(err))
 	default:
-		return fmt.Errorf("%w\nThis run sent nothing and showed no node the DID, so you can repeat \"%s\"", err, step("register", d, application))
+		return fmt.Errorf("%w\nThis run sent nothing and showed no node the DID, so you can repeat \"%s\"", err, w.step("register", d))
 	}
 	if err := w.remember(d); err != nil {
 		return fmt.Errorf("the agent is registered, but \"commit\" would not know that; run \"register\" again: %w", err)
 	}
-	return drop(path, a)
+	if err := drop(path, a); err != nil {
+		// The note is there, so no command needs the application any more.
+		_, _ = fmt.Fprintf(w.errOut, "warning: the agent is registered, but its application is still there: %v\n", err)
+	}
+	return nil
 }
 
 func (t *tool) activate() *cobra.Command {

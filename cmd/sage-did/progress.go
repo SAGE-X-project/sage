@@ -33,7 +33,6 @@ import (
 
 func (t *tool) status() *cobra.Command {
 	w := &writer{tool: t, maxFee: defaultMaxFee}
-	var application string
 	c := &cobra.Command{
 		Use:   "status DID",
 		Short: "Say how far a registration got and what to do next",
@@ -44,7 +43,7 @@ nothing. For an agent that is registered, see "resolve".`,
 		Args: cobra.ExactArgs(1),
 	}
 	w.addAccountFlag(c)
-	c.Flags().StringVar(&application, "application", "", "file that commit wrote")
+	w.addApplicationFlag(c, "file that commit wrote")
 	c.RunE = func(c *cobra.Command, args []string) error {
 		r, d, err := w.open(c.Context(), args[0])
 		if err != nil {
@@ -57,40 +56,40 @@ nothing. For an agent that is registered, see "resolve".`,
 		p, path := ethereum.Progress{Stage: ethereum.Registered}, ""
 		if note == "" {
 			var a ethereum.Application
-			if a, path, err = loadApplication(application, d); err != nil {
-				return missing(err, d)
+			if a, path, err = loadApplication(w.application, d); err != nil {
+				return w.missing(err, d)
 			}
 			if p, err = r.Progress(c.Context(), a); err != nil {
-				return err
+				return sameFlags(err)
 			}
 		}
-		_, err = fmt.Fprintln(t.out, describe(p, d, application, path))
+		_, err = fmt.Fprintln(t.out, w.describe(p, d, path))
 		return err
 	}
 	return c
 }
 
-// describe says what p means for the application for d in the file path, which
-// the user named with --application or not.
-func describe(p ethereum.Progress, d did.DID, application, path string) string {
+// describe says what p means for the application for d in the file path.
+func (w *writer) describe(p ethereum.Progress, d did.DID, path string) string {
 	at := func(t time.Time) string { return t.Local().Format(time.RFC3339) }
 	switch p.Stage {
 	case ethereum.Committed:
-		return fmt.Sprintf("committed\nNext, from %s to %s: %s", at(p.From), at(p.Until), step("register", d, application))
+		return fmt.Sprintf("committed\nNext, from %s to %s: %s", at(p.From), at(p.Until), w.step("register", d))
+	case ethereum.Closing:
+		return fmt.Sprintf("closing: it is too late to start \"register\", but until %s the registry takes a transaction that an earlier one sent\nNext, after that: %s\nTo give the registration up now: %s", at(p.End), w.step("status", d), w.step("withdraw", d))
 	case ethereum.Expired:
-		return fmt.Sprintf("expired at %s; the registry still has the stake\nNext: the same \"sage-did commit\" again, which does not pay the stake twice, or %s", at(p.Until), step("withdraw", d, application))
+		return fmt.Sprintf("expired at %s; the registry still has the stake\nNext: the same \"sage-did commit\" again, which does not pay the stake twice, or %s", at(p.End), w.step("withdraw", d))
 	case ethereum.Registered:
-		return fmt.Sprintf("registered\nNext, after the activation delay: sage-did activate %s\nOnce the block is final, \"sage-did resolve %s\" shows what the registry has.", d, d)
+		return fmt.Sprintf("registered\nNext, after the activation delay: %s\nOnce the block is final, \"%s\" shows what the registry has.", w.step("activate", d), w.step("resolve", d))
 	default:
 		return fmt.Sprintf(`not committed: the account has no commitment to this application
-If you ran "register" for it, "sage-did resolve %s" shows whether the agent is registered.
-If the transaction of "commit" can still arrive, wait for it. Otherwise remove %s and commit again.`, d, path)
+If you ran "register" for it, "%s" shows whether the agent is registered.
+If the transaction of "commit" can still arrive, wait for it. Otherwise remove %s and commit again.`, w.step("resolve", d), path)
 	}
 }
 
 func (t *tool) withdraw() *cobra.Command {
 	w := &writer{tool: t}
-	var application string
 	c := &cobra.Command{
 		Use:   "withdraw DID",
 		Short: "Give up a registration before \"register\" and take the stake back",
@@ -103,14 +102,14 @@ it was for, and also when no stake was paid for it.`,
 		Args: cobra.ExactArgs(1),
 	}
 	w.addFlags(c)
-	c.Flags().StringVar(&application, "application", "", "file that commit wrote")
+	w.addApplicationFlag(c, "file that commit wrote")
 	c.RunE = func(c *cobra.Command, args []string) error {
 		ctx := c.Context()
 		r, d, err := w.open(ctx, args[0])
 		if err != nil {
 			return err
 		}
-		a, path, err := loadApplication(application, d)
+		a, path, err := loadApplication(w.application, d)
 		lost := errors.Is(err, fs.ErrNotExist)
 		if err != nil && !lost {
 			return fmt.Errorf("nothing was sent: %w\nThe stake comes back without an application too: name the right file, or move this one away", err)
@@ -118,7 +117,7 @@ it was for, and also when no stake was paid for it.`,
 		if !lost {
 			p, err := r.Progress(ctx, a)
 			if err != nil {
-				return fmt.Errorf("nothing was sent: %w", err)
+				return fmt.Errorf("nothing was sent: %w", sameFlags(err))
 			}
 			if p.Stage == ethereum.NotCommitted {
 				return fmt.Errorf("nothing was sent: the account is not committed to the application in %s. To end the commitment that it has, whatever DID that is for, move this file away and repeat the command", path)
@@ -134,7 +133,7 @@ it was for, and also when no stake was paid for it.`,
 		}
 		// The application is worth nothing without the commitment.
 		if err := drop(path, a); err != nil {
-			return err
+			return fmt.Errorf("the commitment ended, but its application is still there; remove it: %w", err)
 		}
 		_, err = fmt.Fprintln(t.out, "withdrawn")
 		return err

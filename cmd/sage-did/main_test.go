@@ -177,6 +177,7 @@ func TestCommandsReachTheNode(t *testing.T) {
 		{"key", "add", testDID},
 		{"key", "set-kem", testDID},
 		{"key", "revoke", testDID, "--public-key", strings.Repeat("ab", 32)},
+		{"key", "revoke", testDID, "--public-key", "0x" + strings.Repeat("ab", 32)},
 	} {
 		if err := c.run(args...); err == nil || !strings.Contains(err.Error(), "endpoint 0") {
 			t.Errorf("%v: %v, want the error of the node", args, err)
