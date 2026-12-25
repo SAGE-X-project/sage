@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- `core`, a module of its own: the protocol of SAGE 0.9.0-draft.1.1, without code of `pkg/`. It has signed messages (`wire`, `httpwire`), RFC 9421 signatures for plain HTTP (`httpsig`), DIDs and resolution rules (`did`), agent cards (`card`), the HPKE handshake (`hpke`), sessions (`session`) and connections that refuse private addresses (`fetch`). Its wire format is not that of the releases up to 1.5.2.
+- `core`, a module of its own: the protocol of SAGE 0.9.0-draft.1.1, without code of `pkg/`. It has signed messages (`wire`, `httpwire`), RFC 9421 signatures for other HTTP requests (`httpsig`), DIDs and resolution rules (`did`), agent cards (`card`), the HPKE handshake (`hpke`), sessions (`session`) and connections that can refuse private addresses (`fetch`). Its wire format is not that of the releases up to 1.5.2.
 - `adapters/websocket`, a module of its own: carries the messages of `core` over WebSocket.
 - Complete eip155 record observations and `didsource010.EIP155Source` for fresh DID projections, with proof checks, consistent finalized blocks and durable version continuity. The reader remains an explicit deployment boundary; no RPC, ABI or existing contract is certified.
 - `sage-vectors` command (`gen`, `check`, `list`) and `pkg/vectors`: deterministic and verify-only protocol test vectors for crypto, JCS, RFC 9421, HPKE derivations, session key schedule and `did:sage`, published in the sage-spec repository; `make vectors` / `make vectors-check`.

@@ -34,8 +34,9 @@ The releases of this repository up to `v1.5.2` are earlier code with another wir
 
 - **Readers of the content.** A signature hides nothing. Whoever terminates TLS can read a message, such as a proxy in front of the agent. Clients and servers refuse to talk without TLS. You can allow it for a loopback address and, for a server, behind a proxy that terminates TLS.
 - **A sender that lies.** A valid signature proves who sent a message, not that it is true, harmless or allowed. The name, the description and the metadata of an agent are its own words.
-- **A stolen key, until it is revoked.** A revocation counts when its block is final, on Ethereum after 13 to 20 minutes. A verifier may use an earlier answer of the registry for up to 5 minutes more.
+- **A stolen key, until it is revoked.** A revocation counts when its block is final, on Ethereum usually after 13 to 20 minutes. The adapter accepts a block that is up to 30 minutes old (`MaxBlockAge`), so a single node that lies can hide a revocation for that long. A verifier may use the answer for up to 5 minutes more, or 1 minute with the settings below.
 - **A mix-up of networks.** A DID does not name its network. Give each program one network and one registry for a chain.
+- **A repeated action.** After an error the peer may have handled the message all the same. A second `Send` is a new message, so make your actions safe to repeat, or compare the message ID in your handler.
 - **Overload.** The size of each input is bounded, but the number of requests is not. A message from an unknown DID costs a read of the registry, so limit the rate of senders you do not know.
 
 The chapters of the specification list what else is open, under "Known residual risks".
@@ -64,13 +65,15 @@ go get github.com/sage-x-project/sage/adapters/registry/ethereum@COMMIT
 go get github.com/sage-x-project/sage/adapters/websocket@COMMIT         # only for WebSocket
 ```
 
-`go get` does not take the name of this branch. For the root module, `@latest` is the earlier code.
+The default module proxy does not take the name of this branch. For the root module, `@latest` is the earlier code.
 
 The examples leave out the imports: `file`, `ethereum` and `websocket` are the adapters, the other SAGE packages are in `core/`. CI compiles and runs them ([internal/readme](internal/readme/example_test.go)).
 
 ### Open an agent
 
-The agent needs a signing key and an entry in the registry. The [tools](#tools) make both. There is no public registry yet, so deploy the contract yourself, for example [on a local node](docs/cli/cli-guide-en.md#the-network-file). `keyDir` is the directory of `sage-crypto`, usually `~/.sage/keys`.
+The agent needs a signing key and an entry in the registry. The [tools](#tools) make both. There is no public registry yet, so deploy the contract yourself, for example [on a local node](docs/cli/cli-guide-en.md#the-network-file). `keyDir` is the directory of `sage-crypto`, usually `~/.sage/keys`. `did.Parse` makes the DID from its text, and `secret.From` the passphrase from bytes.
+
+Register the address of the agent as scheme and host only, such as `https://agent.example`: in lower case, without a path, a slash at the end or the port 443. The messages go to `/messages` of this address, and `newServer` below needs the same text as `origin`.
 
 ```go
 // network names the chain, the registry contract and two nodes that different
@@ -105,7 +108,8 @@ func openAgent(self did.DID, keyDir string, passphrase secret.Bytes, network eth
 	if err != nil {
 		return none, err
 	}
-	// The nonces of received messages, so that none is accepted twice.
+	// The nonces of received messages, so that none is accepted twice. Here one
+	// sender can send 1000 messages in 6 minutes.
 	nonces, err := replay.NewMemStore(network.Clock, replay.Capacity{PerOwner: 1000, PerScope: 50_000, Total: 100_000})
 	if err != nil {
 		return none, err
@@ -116,12 +120,14 @@ func openAgent(self did.DID, keyDir string, passphrase secret.Bytes, network eth
 ```
 
 - The resolver asks every node for the same finalized block and fails if they differ. The cache keeps a result for at most one minute.
-- `MemStore` forgets everything when the process ends. So that nobody can repeat an old message, a new process refuses all messages for the first minute.
-- If several processes serve one agent, they need one common store. Write a `replay.Store` for your database.
+- `MemStore` forgets everything when the process ends. So that nobody can repeat an old message, a new process refuses messages that are dated earlier than one minute after its start.
+- If several processes serve one agent, they need one common store: a `replay.Store` that you write for your database. It must check and reserve a nonce in one atomic step, keep it for 15 minutes, never drop one earlier to make room, and refuse old messages after a loss of data. `go doc github.com/sage-x-project/sage/core/replay.Store` has the exact rules.
+- Keep the clock of the machine synchronized. When it is more than a minute ahead, peers refuse the messages of the agent.
+- For one local node, set `SingleTrustedNode = true` and `Confirmations = 1` in the `ethereum.Config`. To reach an agent on the same machine, set `DevelopmentLoopback: true` and the `RootCAs` of its certificate in the `fetch.RegistryOptions` of `newConnections`. Use these settings for development only.
 
 ### Answer messages
 
-`core/httpwire` carries signed messages over HTTP. The handler gets a message only after every check has passed. Every refused message gets the same answer, and the reason goes to your log.
+`core/httpwire` carries signed messages over HTTP. The handler gets a message only after every check has passed. Every refused message gets the same answer, and the reason goes to your log. When the registry cannot be read, the log says only that the resolver failed; `Resolve` of the resolver returns the cause.
 
 ```go
 // answer is the application.
@@ -149,7 +155,7 @@ func newServer(agent httpwire.Config, origin string, handler wire.Handler) (*htt
 }
 ```
 
-Serve it with `ServeTLS`. The server refuses every message that arrives without TLS. Behind a proxy that terminates TLS, set `Plaintext: httpwire.PlaintextBehindProxy` in the `ServerOptions`; then nothing but the proxy may reach the server.
+Serve it with `ServeTLS`. The server refuses every message that arrives without TLS. Behind a proxy that terminates TLS, set `Plaintext: httpwire.PlaintextBehindProxy` in the `ServerOptions`. Then the proxy must refuse requests without TLS, nothing but the proxy may reach the server, and the network between them can read every message.
 
 ### Send a message
 
@@ -206,7 +212,9 @@ func dial(ctx context.Context, agent httpwire.Config, connections *fetch.Client,
 }
 ```
 
-`Send` of the connection returns only a signed answer, as over HTTP. The specification names no path for WebSocket, so tell your peers which one you use. `http.Server.Shutdown` does not end these connections; call `Close` of the `websocket.Server`.
+`Send` of the connection returns only a signed answer, as over HTTP. The server ends a connection after 60 seconds without a message, and a refused message or a failed `Send` ends it too; then `dial` again.
+
+Serve a `websocket.Server` like `newServer`, with `ServeTLS` and `ReadHeaderTimeout`. The specification names no path for WebSocket, so tell your peers which one you use. `http.Server.Shutdown` does not end these connections; call `Close` of the `websocket.Server`.
 
 ### Check an agent card
 
@@ -226,15 +234,17 @@ func checkCard(ctx context.Context, agent httpwire.Config, want did.DID, data []
 
 ### HTTP endpoints without messages
 
-An MCP server has an HTTP format of its own and cannot use `/messages`. An `Endpoint` verifies plain HTTP requests and signs the responses (RFC 9421), with the same keys, resolver and replay store.
+An MCP server has an HTTP format of its own and cannot use `/messages`. An `Endpoint` verifies the HTTP requests themselves and signs the responses (RFC 9421), with the same keys, resolver and replay store.
 
 ```go
-// newEndpoint protects tool, a plain HTTP handler such as that of an MCP
+// newEndpoint protects tool, an HTTP handler such as that of an MCP
 // server without streaming.
 func newEndpoint(agent httpwire.Config, origin string, tool http.Handler, allowed func(did.DID) bool) (*httpwire.Endpoint, error) {
 	return httpwire.NewEndpoint(agent, httpwire.EndpointOptions{
 		Origin:    origin,
 		Challenge: `Signature realm="my-agent"`,
+		// Headers that tool gets although the signature does not cover them.
+		UnsignedHeaders: []string{"Accept", "Mcp-Protocol-Version"},
 		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			request, ok := httpwire.RequestFrom(r.Context())
 			if !ok || !allowed(request.Provenance().Signer()) {
@@ -256,13 +266,13 @@ func newHTTPClient(agent httpwire.Config, connections *fetch.Client, peer did.DI
 }
 ```
 
-`connections` comes from `newConnections`. An `Endpoint` holds the whole request and the whole response in memory, and cannot stream.
+`connections` comes from `newConnections`. An `Endpoint` cannot stream. It holds the request and the response in memory, up to 16 MiB each, and the request before its signature is checked, so bound the number of connections. Serve it like `newServer`, with timeouts and `ServeTLS`.
 
-The client signs the method, the address, the body with its content type, the date and its DID, but no other header, such as `Mcp-Session-Id` of MCP. The handler gets only signed headers, unless you name others in `UnsignedHeaders`. Anyone on the way can change those.
+The client signs the method, the address, the body with its content type, the date and its DID, but no other header, such as `Mcp-Session-Id` of MCP. The handler gets only signed headers and those that you name in `UnsignedHeaders`. In the same way the client removes unsigned response headers, unless you name them in `TransportOptions.UnsignedHeaders`. A server that keeps MCP sessions needs `Mcp-Session-Id` in both. Whoever terminates TLS can change such a header, so never decide by it who the caller is.
 
 ### Session keys
 
-`core/hpke` is the handshake in which two agents agree on a session, and `core/session` seals and opens its records. 0.9.0-draft.1.1 defines no message that carries such a record, so do not expect another implementation to understand one. See `go doc github.com/sage-x-project/sage/core/hpke`.
+`core/hpke` is the handshake in which two agents agree on a session, and `core/session` seals and opens its records. 0.9.0-draft.1.1 defines no message that carries such a record, so do not expect another implementation to understand one. A session does not notice that a key was revoked: call `Recheck` at least every 5 minutes while you use it. There is no forward secrecy within a session. See `go doc github.com/sage-x-project/sage/core/hpke`.
 
 ## Tools
 
@@ -288,7 +298,7 @@ The new code does not accept records in the earlier deployments, because they do
 
 Do not use these parts for new work:
 
-- **`pkg/`** is the library of the releases up to `v1.5.2`, together with packages for later drafts of the specification (`...010`, `...011`). Much of it is marked as deprecated. It does not implement 0.9.0-draft.1.1 and will be deleted.
+- **`pkg/`** is the library of the releases up to `v1.5.2`, together with packages for later drafts of the specification (`...010`, `...011`). Much of it is marked as deprecated. It does not implement 0.9.0-draft.1.1. The library of `v1.5.2` in it will be deleted.
 - **`examples/`** and **`api/`** belong to that earlier library.
 - **`cmd/sage-verify`** is a health check of the earlier version and not a tool of 0.9.0. Its command `deployment` prints the contract address of its configuration, but a verifier of 0.9.0 does not trust the earlier registries. Do not share its output: it shows the RPC URL as it is, and such a URL often holds an access key.
 - **`sdk/`** has clients in Python, TypeScript, Rust and Java. They are experimental and do not work with the Go code: they do not implement the HTTP signatures or the handshake of SAGE. Do not rely on them for security.

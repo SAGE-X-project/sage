@@ -76,9 +76,12 @@ func TestReadme(t *testing.T) {
 		t.Fatal(err)
 	}
 	blocks, want := goBlocks(string(markdown)), regions(string(source))
-	// Any other fence with Go, such as an indented one, would not be compared.
-	if fences := regexp.MustCompile("(?mi)^[ \t>]*(```|~~~)[ \t]*go").FindAllString(string(markdown), -1); len(fences) != len(blocks) {
-		t.Errorf("README.md has %d fences with Go, and %d of them have the form that is compared", len(fences), len(blocks))
+	// A fence in any other form would not be compared, and one without a
+	// language could hide Go.
+	for i, fence := range regexp.MustCompile("(?m)^.*(```|~~~).*$").FindAllString(string(markdown), -1) {
+		if i%2 == 0 && fence != "```go" && fence != "```bash" || i%2 == 1 && fence != "```" {
+			t.Errorf("README.md has the fence %q; use only ```go, ```bash and ```, without anything before or after", fence)
+		}
 	}
 	if marks := strings.Count(string(source), "// README: "); len(want) == 0 || len(want) != marks {
 		t.Fatalf("example_test.go has %d regions and %d marks", len(want), marks)
@@ -126,7 +129,7 @@ func (r registry) add(t *testing.T, a httpwire.Config, endpoint string) {
 
 // open runs openAgent for a new agent with a new key. Its registry is a node
 // on a loopback address that fails.
-func open(t *testing.T, name string, c clock.Clock) httpwire.Config {
+func open(t *testing.T, name string, c clock.Clock, log io.Writer) httpwire.Config {
 	t.Helper()
 	self, err := did.Parse("did:sage:ethereum:" + name)
 	if err != nil {
@@ -148,12 +151,15 @@ func open(t *testing.T, name string, c clock.Clock) httpwire.Config {
 	if _, err := openAgent(self, dir, secret.From([]byte("wrong")), config, slog.New(slog.DiscardHandler)); !errors.Is(err, file.ErrDecrypt) {
 		t.Errorf("a wrong passphrase: %v", err)
 	}
-	agent, err := openAgent(self, dir, passphrase, config, slog.New(slog.NewTextHandler(t.Output(), nil)))
+	agent, err := openAgent(self, dir, passphrase, config, slog.New(slog.NewTextHandler(log, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := agent.Resolver.Resolve(t.Context(), self); err == nil {
 		t.Error("a node that fails gave a record")
+	}
+	if _, ok := agent.Resolver.(*did.CachingResolver); !ok {
+		t.Errorf("the resolver is a %T, without a cache", agent.Resolver)
 	}
 	return agent
 }
@@ -178,10 +184,42 @@ func serve(t *testing.T, server func(origin string) *http.Server) (string, *fetc
 	return origin, connections, options.RootCAs
 }
 
+// TestPlaintext: README.md says that every server refuses what arrives without
+// TLS, and that the reason is in the log.
+func TestPlaintext(t *testing.T) {
+	var log strings.Builder
+	bob := open(t, "bob", clock.NewFixed(time.Unix(1788609600, 0)), &log)
+	const origin = "https://bob.example" // behind a proxy, for example
+	all := func(did.DID) bool { return true }
+	messages, err := newServer(bob, origin, answer(all))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if messages.ReadHeaderTimeout <= 0 || messages.ReadTimeout <= 0 {
+		t.Error("the server waits without a limit")
+	}
+	endpoint, err := newEndpoint(bob, origin, http.NotFoundHandler(), all)
+	if err != nil {
+		t.Fatal(err)
+	}
+	socket, err := newSocket(bob, answer(all))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(socket.Close)
+	for name, h := range map[string]http.Handler{"messages": messages.Handler, "endpoint": endpoint, "socket": socket} {
+		log.Reset()
+		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(t.Context(), http.MethodPost, "http://bob.example"+httpwire.Path, strings.NewReader("{}")))
+		if !strings.Contains(log.String(), "reason=plaintext") {
+			t.Errorf("%s: the log has %q", name, log.String())
+		}
+	}
+}
+
 // TestEndpoint runs the example of an HTTP endpoint without messages.
 func TestEndpoint(t *testing.T) {
 	now := clock.NewFixed(time.Unix(1788609600, 0))
-	alice, bob, carol := open(t, "alice", now), open(t, "bob", now), open(t, "carol", now)
+	alice, bob, carol := open(t, "alice", now, t.Output()), open(t, "bob", now, t.Output()), open(t, "carol", now, t.Output())
 	agents := registry{clock: now, records: map[string]did.Record{}}
 	alice.Resolver, bob.Resolver, carol.Resolver = agents, agents, agents
 	for _, a := range []httpwire.Config{alice, bob, carol} {
@@ -189,7 +227,16 @@ func TestEndpoint(t *testing.T) {
 	}
 	now.Advance(core.RecommendedClockSkew + time.Second)
 
-	tool := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("result")) })
+	tool := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Accept") == "" || r.Header.Get("Mcp-Protocol-Version") == "" || r.Header.Get("Content-Type") == "" {
+			t.Errorf("the tool does not get what an MCP server needs: %v", r.Header)
+		}
+		if r.Header.Get("Mcp-Session-Id") != "" {
+			t.Error("the tool gets a header that is neither signed nor named")
+		}
+		w.Header().Set("Mcp-Session-Id", "s")
+		_, _ = w.Write([]byte("result"))
+	})
 	origin, loopback, _ := serve(t, func(origin string) *http.Server {
 		endpoint, err := newEndpoint(bob, origin, tool, func(d did.DID) bool { return d.Equal(alice.Self) })
 		if err != nil {
@@ -210,7 +257,14 @@ func TestEndpoint(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		r, err := client.Post(origin+"/tool", "application/json", strings.NewReader("{}"))
+		request, err := http.NewRequestWithContext(t.Context(), http.MethodPost, origin+"/tool", strings.NewReader("{}"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, h := range []string{"Accept", "Content-Type", "Mcp-Protocol-Version", "Mcp-Session-Id"} {
+			request.Header.Set(h, "application/json")
+		}
+		r, err := client.Do(request)
 		if c.status == 0 {
 			if err == nil {
 				_ = r.Body.Close()
@@ -221,6 +275,9 @@ func TestEndpoint(t *testing.T) {
 		if err != nil {
 			t.Errorf("%s: %v", c.name, err)
 			continue
+		}
+		if r.Header.Get("Mcp-Session-Id") != "" {
+			t.Errorf("%s: the caller gets an unsigned header", c.name)
 		}
 		body, err := io.ReadAll(r.Body)
 		_ = r.Body.Close()
@@ -250,7 +307,7 @@ func TestExamples(t *testing.T) {
 	if _, err := ethereum.NewResolver(network()); err != nil {
 		t.Error(err)
 	}
-	alice, bob, carol := open(t, "alice", now), open(t, "bob", now), open(t, "carol", now)
+	alice, bob, carol := open(t, "alice", now, t.Output()), open(t, "bob", now, t.Output()), open(t, "carol", now, t.Output())
 	agents := registry{clock: now, records: map[string]did.Record{}}
 	alice.Resolver, bob.Resolver, carol.Resolver = agents, agents, agents
 

@@ -78,7 +78,8 @@ func openAgent(self did.DID, keyDir string, passphrase secret.Bytes, network eth
 	if err != nil {
 		return none, err
 	}
-	// The nonces of received messages, so that none is accepted twice.
+	// The nonces of received messages, so that none is accepted twice. Here one
+	// sender can send 1000 messages in 6 minutes.
 	nonces, err := replay.NewMemStore(network.Clock, replay.Capacity{PerOwner: 1000, PerScope: 50_000, Total: 100_000})
 	if err != nil {
 		return none, err
@@ -184,12 +185,14 @@ func checkCard(ctx context.Context, agent httpwire.Config, want did.DID, data []
 
 // README: protect an HTTP endpoint
 
-// newEndpoint protects tool, a plain HTTP handler such as that of an MCP
+// newEndpoint protects tool, an HTTP handler such as that of an MCP
 // server without streaming.
 func newEndpoint(agent httpwire.Config, origin string, tool http.Handler, allowed func(did.DID) bool) (*httpwire.Endpoint, error) {
 	return httpwire.NewEndpoint(agent, httpwire.EndpointOptions{
 		Origin:    origin,
 		Challenge: `Signature realm="my-agent"`,
+		// Headers that tool gets although the signature does not cover them.
+		UnsignedHeaders: []string{"Accept", "Mcp-Protocol-Version"},
 		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			request, ok := httpwire.RequestFrom(r.Context())
 			if !ok || !allowed(request.Provenance().Signer()) {

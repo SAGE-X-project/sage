@@ -116,6 +116,23 @@ type Reservation struct {
 }
 
 // Store reserves nonces. Implementations are safe for concurrent use.
+//
+// MemStore is one for a single process. A store of a host, for example in a
+// database that several processes share, must do what MemStore does:
+//
+//   - Look up and record (Scope, ID, Nonce) in one atomic step, so that of two
+//     calls at the same time only one succeeds.
+//   - Keep a reservation until Created + MaxAge + Skew for ScopeHTTPRequest,
+//     until Created + TransportWindow + Skew for ScopeWireEnvelope, and for
+//     HPKEInitRetention from now for ScopeHPKEInit. Fifteen minutes from now is
+//     enough for all of them.
+//   - Never drop a reservation earlier. Return ErrFull when there is no room,
+//     and bound what one Owner can use, so that it does not lock out others.
+//   - Set RestoredAt to the present when reservations may have been lost, such
+//     as after a restart without them or from a backup, and return ErrRestored
+//     when Created is before RestoredAt + Skew, or RestoredAt + HPKEInitWindow
+//     for ScopeHPKEInit.
+//   - Return any other error when it cannot tell. The input is then refused.
 type Store interface {
 	// Reserve records r. It returns ErrSeen, ErrFull or ErrRestored for
 	// input that must be rejected, ErrWindows when r's windows differ from

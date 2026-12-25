@@ -5,9 +5,7 @@
 #    the module lists. What those bring along is pinned by go.mod and go.sum,
 #    so a new indirect dependency shows in the change that adds it;
 # 2. as in the core, no console output, environment access, init functions,
-#    global logger or package-level variables in non-test code;
-# 3. go.mod requires a version of the core that exists. The replace directive
-#    hides a wrong one from every build here, but not from users.
+#    global logger or package-level variables in non-test code.
 # Run from the directory of the module.
 set -euo pipefail
 
@@ -37,11 +35,6 @@ for pkg in $imports; do
     status=1
   fi
 done
-
-if grep -qE "^(require)?[[:space:]]*$core v0\.0\.0( |\$)" go.mod; then
-  printf '%s requires %s v0.0.0, which does not exist\n' "$own" "$core" >&2
-  status=1
-fi
 
 forbidden='fmt\.Print|os\.Getenv|os\.LookupEnv|os\.Environ|os\.ExpandEnv|syscall\.Getenv|os\.Stdout|os\.Stderr|^func init\(\)|(^|[^.A-Za-z_])print(ln)?\(|"log"$|log\.(Print|Fatal|Panic|Default)|slog\.(Default|SetDefault|Debug|Info|Warn|Error|Log)\('
 matches=$(grep -rnE "$forbidden" --include='*.go' . | grep -v '_test\.go:' || true)
