@@ -21,6 +21,7 @@ package did
 import (
 	"context"
 	"errors"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -194,17 +195,24 @@ func TestResolverShape(t *testing.T) {
 	}
 }
 
+// grammar is the DID of 06 §1 and E06-02 as a regular expression, a second
+// reading of the rules that Parse implements by hand.
+const grammar = `did:sage:([eE][tT][hH]([eE][rR][eE][uU][mM])?|[sS][oO][lL]([aA][nN][aA])?)(:[A-Za-z0-9._~-]+)+`
+
 func FuzzParse(f *testing.F) {
+	didGrammar := regexp.MustCompile(`^` + grammar + `$`)
+	keyRefGrammar := regexp.MustCompile(`^(` + grammar + `)(#key-(0|[1-9][0-9]*))?$`) // E03-14
 	for _, s := range []string{"did:sage:eth:0xabc", "did:sage:ethereum:a:b", "did:sage:x:y", "did:sage:ethereum:a#key-1",
+		"did:sage:SOL:a#key-0", "did:sage:solana:a#key-01", "did:sage:\u017fol:a", "did:sage:eth:a::b",
 		"did:sage:eth:" + strings.Repeat("0", MaxDIDBytes-len("did:sage:eth:"))} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, s string) {
 		d, err := Parse(s)
+		if want := len(s) <= MaxDIDBytes && didGrammar.MatchString(s); (err == nil) != want {
+			t.Fatalf("Parse(%q): %v, but the grammar says %v", s, err, want)
+		}
 		if err == nil {
-			if len(s) > MaxDIDBytes {
-				t.Fatalf("accepted %d bytes", len(s))
-			}
 			// The 256-byte limit applies to the DID as sent (E06-03); an
 			// alias can make the canonical form longer, and only a
 			// canonical form within the limit is itself a valid DID.
@@ -215,8 +223,10 @@ func FuzzParse(f *testing.F) {
 				}
 			}
 		}
-		if r, err := ParseKeyRef(s); err == nil && len(r.AsSent()) > MaxKeyRefBytes {
-			t.Fatal("keyid over the limit accepted")
+		m := keyRefGrammar.FindStringSubmatch(s)
+		want := m != nil && len(m[1]) <= MaxDIDBytes && len(s) <= MaxKeyRefBytes
+		if r, err := ParseKeyRef(s); (err == nil) != want || err == nil && r.DID().AsSent() != m[1] {
+			t.Fatalf("ParseKeyRef(%q): %v, but the grammar says %v", s, err, want)
 		}
 	})
 }

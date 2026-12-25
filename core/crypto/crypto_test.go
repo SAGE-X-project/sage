@@ -19,6 +19,7 @@
 package crypto
 
 import (
+	"bytes"
 	"context"
 	"crypto/elliptic"
 	"crypto/sha256"
@@ -27,6 +28,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"slices"
 	"strings"
 	"testing"
 
@@ -542,7 +544,16 @@ func secp256k1N() *big.Int {
 func FuzzParseSignature(f *testing.F) {
 	f.Add(uint8(AlgES256K), []byte{})
 	f.Add(uint8(AlgEd25519), make([]byte, 64))
-	f.Add(uint8(AlgP256), derEncode(new(big.Int).Lsh(big.NewInt(1), 300), big.NewInt(1)))
+	f.Add(uint8(AlgEd25519), unhex(f, vecEd25519Sig))
+	f.Add(uint8(AlgES256K), unhex(f, vecK1Sig))
+	f.Add(uint8(AlgP256), unhex(f, vecP256Sig))
+	// The H3 inputs: an r or s wider than the curve made the legacy verifier
+	// panic, on both curves.
+	one, wide := big.NewInt(1), new(big.Int).Lsh(big.NewInt(1), 300)
+	for _, alg := range []Alg{AlgES256K, AlgP256} {
+		f.Add(uint8(alg), derEncode(wide, one))
+		f.Add(uint8(alg), derEncode(one, wide))
+	}
 	f.Fuzz(func(t *testing.T, alg uint8, b []byte) {
 		s, err := ParseSignature(Alg(alg), b)
 		if err != nil {
@@ -555,12 +566,54 @@ func FuzzParseSignature(f *testing.F) {
 		if string(s.Bytes()) != string(b) {
 			t.Fatal("accepted signature changed its bytes")
 		}
+		for name, other := range otherEncodings(s) {
+			if _, err := ParseSignature(s.Alg(), other); err == nil {
+				t.Fatalf("a second encoding of %x parses: %s", b, name)
+			}
+		}
 	})
+}
+
+// otherEncodings returns the forms of an accepted signature that a lenient
+// parser takes for the same (r, s): DER for ECDSA, an extra byte, another
+// range of v, and the second value of s, which is n - s for ECDSA and S + L
+// for Ed25519.
+func otherEncodings(sig Signature) map[string][]byte {
+	b := sig.Bytes()
+	r, s := new(big.Int).SetBytes(b[:32]), new(big.Int).SetBytes(b[32:64])
+	withS := func(s *big.Int) []byte {
+		return slices.Concat(b[:32], s.FillBytes(make([]byte, 32)), b[64:])
+	}
+	out := map[string][]byte{"extra byte": append(bytes.Clone(b), 0)}
+	// The DER of a small r and s can have the length of the raw form. It is
+	// then the raw form of another (r, s), and may parse as that.
+	if der := derEncode(r, s); sig.Alg() != AlgEd25519 && len(der) != len(b) {
+		out["der"] = der
+	}
+	switch sig.Alg() {
+	case AlgEd25519: // S is little-endian
+		l, _ := new(big.Int).SetString("7237005577332262213973186563042994240857116359379907606001950938285454250989", 10)
+		slices.Reverse(b[32:])
+		sum := withS(l.Add(l, new(big.Int).SetBytes(b[32:])))
+		slices.Reverse(sum[32:])
+		out["S + L"] = sum
+	case AlgES256K:
+		out["high s"] = withS(new(big.Int).Sub(secp256k1N(), s))
+		out["no v"] = b[:64]
+		out["v + 27"] = append(bytes.Clone(b[:64]), b[64]+27)
+	case AlgP256:
+		out["high s"] = withS(new(big.Int).Sub(elliptic.P256().Params().N, s))
+	}
+	return out
 }
 
 func FuzzParsePublicKey(f *testing.F) {
 	f.Add(uint8(AlgES256K), []byte{0x02})
 	f.Add(uint8(AlgEd25519), make([]byte, 32))
+	f.Add(uint8(AlgEd25519), unhex(f, vecEd25519Pub))
+	f.Add(uint8(AlgES256K), unhex(f, vecK1Pub))
+	f.Add(uint8(AlgES256K), unhex(f, vecK1PubC))
+	f.Add(uint8(AlgP256), unhex(f, vecP256Pub))
 	f.Fuzz(func(t *testing.T, alg uint8, b []byte) {
 		k, err := ParsePublicKey(Alg(alg), b)
 		if err != nil {
