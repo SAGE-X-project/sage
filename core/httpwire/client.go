@@ -21,7 +21,6 @@ package httpwire
 import (
 	"bytes"
 	"context"
-	"errors"
 	"net/http"
 
 	"github.com/sage-x-project/sage/core"
@@ -127,30 +126,19 @@ func (c *Client) exchange(ctx context.Context, req httpsig.Request, from did.DID
 	hr.Header = req.Header.Clone()
 	resp, err := c.http.RoundTrip(hr)
 	if err != nil {
-		return nil, c.refuse(ctx, err)
+		return nil, c.agent.refuse(ctx, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		return nil, c.refuse(ctx, reject(obs.ReasonMalformed, "the status of the response is not 200"))
+		return nil, c.agent.refuse(ctx, reject(obs.ReasonMalformed, "the status of the response is not 200"))
 	}
 	body, err := readAll(resp.Body, resp.ContentLength, c.agent.settings.Limits().MaxBodyBytes)
 	if err != nil {
-		return nil, c.refuse(ctx, err)
+		return nil, c.agent.refuse(ctx, err)
 	}
 	if _, err := c.agent.verifier.VerifyResponse(ctx, httpsig.Response{Status: resp.StatusCode, Header: resp.Header, Body: body}, req,
 		httpsig.Expect{DID: from}); err != nil {
 		return nil, err
 	}
 	return body, nil
-}
-
-// refuse reports an answer that this package refuses, and returns the error for
-// it. An answer over the limit of c.http is one too. An error of the connection
-// is returned as it is.
-func (c *Client) refuse(ctx context.Context, err error) error {
-	if errors.Is(err, fetch.ErrTooLarge) {
-		err = reject(obs.ReasonTooLarge, "the body exceeds its limit")
-	}
-	c.agent.trace(ctx, wire.Parsed{}, err)
-	return err
 }
