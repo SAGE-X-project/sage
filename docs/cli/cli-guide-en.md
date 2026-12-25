@@ -50,7 +50,7 @@ sage-did --version
 
 The tools make `~/.sage` for your user only. If the directory is there already, they leave its mode as it is; `chmod 700 ~/.sage` keeps other users out. On Linux and macOS the key store refuses a directory or a key file that other users can read. On Windows it does not check that, so keep the directory where only you have access. There `sage-did` cannot lock its files either: do not run two `commit` commands for one DID at the same time.
 
-A DID does not name its network. If you use one DID on two networks, give each network its own `--keys` directory and `--network` file. Every command of a registration needs the same `--network`, `--keys` and `--account`. The commands that the tool prints repeat the flags that you gave.
+A DID does not name its network. If you use one DID on two networks, give each network its own `--keys` directory and `--network` file. Every command of a registration needs the same `--network`, `--keys` and `--account`. The commands that a command prints repeat the flags that you gave to it.
 
 ## Keys
 
@@ -418,7 +418,7 @@ Errors go to standard error, and the exit status is 1. It is 1 too for a command
 | `ethereum: agent not registered` | The registry does not list the DID, or the registration is not final yet. |
 | `a verifier does not accept this agent` | See `active` and `keys` in the output. After `register` the agent still needs `activate`. |
 | `... exists: "sage-did status ..." says how to go on with that registration` | There is a registration of this DID already. Run `sage-did status`. |
-| `... is registered already, and a registry takes a DID only once, ...` | Choose another DID. If a test network started again, remove the file that the message names. |
+| `... is registered already, and a registry takes a DID only once, ...` | Choose another DID. If `sage-did resolve` does not find the agent, because a test network started again or a block was replaced, remove the file that the message names. |
 | `no application for ...` | There is no file of `commit` for this DID in the registry of the network. If `commit` had `--network`, name the same one. If the file is lost, `sage-did withdraw` returns the stake. |
 | `... is not an application for ...` | Somebody changed or replaced the file that the message names. The tool leaves it as it is. |
 | `nothing was sent: the account is not committed to the application in ...` | The commitment of the account is for another DID, or there is none. Run `sage-did withdraw` for that DID, or do what the message says. |

@@ -50,7 +50,7 @@ sage-did --version
 
 도구는 `~/.sage`를 현재 사용자만 읽을 수 있게 만든다. 이미 있는 디렉터리이면 권한을 바꾸지 않는다. 다른 사용자가 읽지 못하게 하려면 `chmod 700 ~/.sage`를 실행한다. Linux와 macOS에서는 다른 사용자가 읽을 수 있는 디렉터리나 키 파일을 키 저장소가 거부한다. Windows에서는 이것을 검사하지 않으므로, 본인만 접근할 수 있는 곳에 디렉터리를 둔다. Windows에서는 `sage-did`가 자기 파일을 잠그지도 못하므로, 같은 DID로 `commit`을 동시에 두 번 실행하지 않는다.
 
-DID에는 네트워크 이름이 들어 있지 않다. 같은 DID를 두 네트워크에서 쓰려면 네트워크마다 `--keys` 디렉터리와 `--network` 파일을 따로 둔다. 등록 하나를 진행하는 명령에는 모두 같은 `--network`, `--keys`, `--account`를 붙인다. 도구가 다음 명령으로 출력하는 줄에는 사용자가 붙인 옵션이 그대로 들어 있다.
+DID에는 네트워크 이름이 들어 있지 않다. 같은 DID를 두 네트워크에서 쓰려면 네트워크마다 `--keys` 디렉터리와 `--network` 파일을 따로 둔다. 등록 하나를 진행하는 명령에는 모두 같은 `--network`, `--keys`, `--account`를 붙인다. 명령이 다음 할 일로 출력하는 줄에는 그 명령에 붙인 옵션이 그대로 들어 있다.
 
 ## 키
 
@@ -418,7 +418,7 @@ sage-crypto import did:sage:ethereum:my-agent --role account --in account.hex
 | `ethereum: agent not registered` | 레지스트리에 이 DID가 없거나, 등록이 아직 확정되지 않았다 |
 | `a verifier does not accept this agent` | 출력에서 `active`와 `keys`를 본다. `register` 다음에 `activate`도 해야 한다 |
 | `... exists: "sage-did status ..." says how to go on with that registration` | 이 DID의 등록이 이미 진행 중이다. `sage-did status`를 실행한다 |
-| `... is registered already, and a registry takes a DID only once, ...` | 다른 DID를 고른다. 테스트 네트워크를 처음부터 다시 시작한 것이면 메시지에 나온 파일을 지운다 |
+| `... is registered already, and a registry takes a DID only once, ...` | 다른 DID를 고른다. 테스트 네트워크를 처음부터 다시 시작했거나 블록이 바뀌어서 `sage-did resolve`가 에이전트를 찾지 못하면, 메시지에 나온 파일을 지운다 |
 | `no application for ...` | 이 네트워크의 레지스트리에 이 DID로 `commit`이 쓴 파일이 없다. `commit`에 `--network`를 썼으면 같은 파일을 지정한다. 파일을 잃어버렸으면 `sage-did withdraw`로 스테이크를 돌려받는다 |
 | `... is not an application for ...` | 메시지에 나온 파일을 누군가 바꾸었다. 도구는 그 파일을 그대로 둔다 |
 | `nothing was sent: the account is not committed to the application in ...` | 계정이 다른 DID로 commit했거나 진행 중인 commit이 없다. 그 DID로 `sage-did withdraw`를 실행하거나 메시지에 나온 대로 한다 |

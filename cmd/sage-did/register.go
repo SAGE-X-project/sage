@@ -201,6 +201,8 @@ func (w *writer) explain(err error, d did.DID) error {
 		return fmt.Errorf("%w; \"%s\" says what to do next", err, w.step("status", d))
 	case errors.Is(err, ethereum.ErrApplication):
 		return fmt.Errorf("nothing was sent: %w", sameFlags(err))
+	case errors.Is(err, ethereum.ErrFee):
+		return fmt.Errorf("%w\nThis run sent nothing and showed no node the DID, so you can repeat \"%s\" with a higher --max-fee, or when gas is cheaper", err, w.step("register", d))
 	default:
 		return fmt.Errorf("%w\nThis run sent nothing and showed no node the DID, so you can repeat \"%s\"", err, w.step("register", d))
 	}

@@ -208,7 +208,7 @@ func (w *writer) checkNew(d did.DID) error {
 	if err != nil || note == "" {
 		return err
 	}
-	return fmt.Errorf("%s is registered already, and a registry takes a DID only once, also after \"close\"; nothing was sent. If this is a test network that started again, remove %s", d, note)
+	return fmt.Errorf("%s is registered already, and a registry takes a DID only once, also after \"close\"; nothing was sent. If \"%s\" does not find it, because a test network started again or a block was replaced, remove %s", d, w.step("resolve", d), note)
 }
 
 // remember notes that d is registered.

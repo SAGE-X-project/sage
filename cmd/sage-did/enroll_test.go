@@ -189,7 +189,8 @@ func TestExplain(t *testing.T) {
 		{ethereum.ErrRefused, withdraw, "sent nothing"},
 		{ethereum.ErrStep, status, "spent"},
 		{ethereum.ErrApplication, "--keys or --account", again},
-		{ethereum.ErrStale, again, "spent"},
+		{ethereum.ErrStale, again, "--max-fee"},
+		{ethereum.ErrFee, "--max-fee", "spent"},
 	} {
 		if err := w.explain(o.err, mustDID(t)); !errors.Is(err, o.err) && !has(err, o.err.Error()) || !has(err, o.says) || has(err, o.not) {
 			t.Errorf("got %v, want %q and not %q", err, o.says, o.not)

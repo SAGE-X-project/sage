@@ -84,12 +84,12 @@ func (w *writer) describe(p ethereum.Progress, d did.DID, path string) string {
 	case ethereum.Closing:
 		return fmt.Sprintf("closing: it is too late to start \"register\", but until %s the registry takes a transaction that an earlier one sent\nNext, after that: %s\nTo give the registration up now: %s", at(p.End), w.step("status", d), w.step("withdraw", d))
 	case ethereum.Expired:
-		return fmt.Sprintf("expired at %s; the registry still has the stake\nNext: the same \"sage-did commit\" again, which does not pay the stake twice, or %s", at(p.End), w.step("withdraw", d))
+		return fmt.Sprintf("expired at %s; the registry still has the stake\nNext: the same \"sage-did commit\" again, which does not pay the stake twice, or %s\nIf \"register\" ran for it, the nodes know the DID and the keys. New ones are safer then.", at(p.End), w.step("withdraw", d))
 	case ethereum.Registered:
 		return fmt.Sprintf("registered\nNext, after the activation delay: %s\nOnce the block is final, \"%s\" shows what the registry has.", w.step("activate", d), w.step("resolve", d))
 	default:
 		return fmt.Sprintf(`not committed: the account has no commitment to this application
-If you ran "register" for it, "%s" shows whether the agent is registered.
+If you ran "register" for it, "%s" shows whether the agent is registered, but only once the block is final. Wait for that.
 If the transaction of "commit" can still arrive, wait for it. Otherwise remove %s and commit again.`, w.step("resolve", d), path)
 	}
 }
@@ -122,7 +122,10 @@ it was for, and also when no stake was paid for it.`,
 		if !lost {
 			p, err := r.Progress(ctx, a)
 			if err != nil {
-				return fmt.Errorf("nothing was sent: %w", sameFlags(err))
+				if errors.Is(err, ethereum.ErrApplication) {
+					err = fmt.Errorf("%w\nTo end the commitment of %s all the same, move %s away and repeat the command. Put it back if it is for another account", sameFlags(err), r.Account(), path)
+				}
+				return fmt.Errorf("nothing was sent: %w", err)
 			}
 			if p.Stage == ethereum.NotCommitted {
 				return fmt.Errorf("nothing was sent: the account is not committed to the application in %s. To end the commitment that it has, whatever DID that is for, move this file away and repeat the command", path)

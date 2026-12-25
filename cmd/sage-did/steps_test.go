@@ -562,7 +562,7 @@ func TestHintsHaveTheFlags(t *testing.T) {
 	}
 	// Without the flags the tool says which ones are missing, and sends nothing.
 	for _, args := range [][]string{{"register", testDID}, {"status", testDID}, {"withdraw", testDID}} {
-		if err := c.run(append(args, "--network", network)...); !has(err, "another registry or account", "--keys or --account") || has(err, "you can repeat") {
+		if err := c.run(append(args, "--network", network)...); !has(err, "another registry or account", "--keys or --account") || has(err, "you can repeat") || (args[0] == "withdraw") != has(err, "move "+c.applications()[0]+" away") {
 			t.Errorf("%v without the account: %v", args, err)
 		}
 	}
@@ -579,7 +579,7 @@ func TestHintsHaveTheFlags(t *testing.T) {
 		t.Errorf("register: %v", err)
 	}
 	c.node.edit(func(n *node) { n.made = n.made.Add(-time.Hour) })
-	if out := c.ok(append(reads, "status", testDID)...); !strings.HasSuffix(out, withdraw+account+name+"\n") {
+	if out := c.ok(append(reads, "status", testDID)...); !strings.Contains(out, withdraw+account+name+"\n") {
 		t.Errorf("status printed %q", out)
 	}
 	c.node.edit(func(n *node) { n.made, n.does = n.made.Add(time.Hour), mines })
