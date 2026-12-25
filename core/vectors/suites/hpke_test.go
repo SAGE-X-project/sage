@@ -23,6 +23,7 @@ import (
 	"maps"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -34,8 +35,7 @@ import (
 // TestHPKEReproducesPublished: the six published vectors come out unchanged,
 // the randomised one by its check (04 §2 to §5, E04-15).
 func TestHPKEReproducesPublished(t *testing.T) {
-	s := HPKE()
-	s.Cases = hpkePublished()
+	s := vectors.Suite{Name: "hpke", Description: HPKEDescription, Cases: hpkePublished()}
 	data, err := os.ReadFile(published + "/hpke.json")
 	if err != nil {
 		t.Fatal(err)
@@ -137,7 +137,11 @@ func TestHPKEInitPriorMustBeAccepted(t *testing.T) {
 
 func hpkeCase(t *testing.T, name string) vectors.Case {
 	t.Helper()
-	for _, c := range HPKE().Cases {
+	s, err := HPKE()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range s.Cases {
 		if c.Name == name {
 			return c
 		}
@@ -148,7 +152,7 @@ func hpkeCase(t *testing.T, name string) vectors.Case {
 
 // TestHPKEInputsAreStrict: a vector with a missing input is an error.
 func TestHPKEInputsAreStrict(t *testing.T) {
-	for _, c := range hpkePublished() {
+	for _, c := range append(hpkePublished(), hpkeMessages()...) {
 		for name := range c.Input {
 			in := maps.Clone(hpkeCase(t, c.Name).Input)
 			delete(in, name)
@@ -156,5 +160,100 @@ func TestHPKEInputsAreStrict(t *testing.T) {
 				t.Errorf("%s without %s", c.Name, name)
 			}
 		}
+	}
+}
+
+// TestHPKEMessagesMatchTheSuite: the init and the response of the two positive
+// vectors are the bytes that the suite builds without core/hpke and
+// core/internal/handshake (04 §2 to §6).
+func TestHPKEMessagesMatchTheSuite(t *testing.T) {
+	produced := func(name string) map[string]any {
+		t.Helper()
+		c := hpkeCase(t, name)
+		out, err := c.Produce(c.Input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	init := baseInit(hpkeCtx, popDID, respDID)
+	if out := produced("init-object"); out["payload"] != init.payload() || out["envelope"] != init.envelope(wireNonce).signed().canonical() {
+		t.Errorf("init:\n%v\n%s", out, init.envelope(wireNonce).signed().canonical())
+	}
+	reply, err := baseReply()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out := produced("response-envelope"); out["response"] != reply.signed().text() || out["sig_b64"] != reply.signed()["sigB64"] {
+		t.Errorf("response:\n%v\n%s", out, reply.signed().text())
+	}
+}
+
+// TestHPKEResponseRejectsOnlyForTheirRule: the response that the reject vectors
+// start from is accepted by the same check, and every one of them differs from
+// it. A missing input is an error of the vector.
+func TestHPKEResponseRejectsOnlyForTheirRule(t *testing.T) {
+	good, err := baseReply()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases, err := hpkeResponseRejects()
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := map[string]bool{}
+	for _, c := range cases {
+		names[c.Name] = true
+		in := maps.Clone(c.Input)
+		for what, r := range map[string]hpkeReply{"base": good.signed(), "another ts": good.with("ts", initTime(time.Hour)).signed()} {
+			in["response"] = r.text()
+			if err := c.Reject(in); err != nil {
+				t.Errorf("%s: %s: %s", c.Name, what, detail(err))
+			}
+		}
+	}
+	for _, want := range []string{"resp-v2", "resp-task", "resp-did", "resp-enc-echo", "resp-infohash", "resp-acktag-bitflip", "resp-sig-bad"} {
+		if !names[want] {
+			t.Errorf("no case for %s", want)
+		}
+	}
+	for name := range cases[0].Input {
+		in := maps.Clone(cases[0].Input)
+		delete(in, name)
+		if err := cases[0].Reject(in); err == nil || isRejection(err) {
+			t.Errorf("without %s: %v", name, err)
+		}
+	}
+}
+
+// TestHPKEKEMRejectsOnlyForTheirRule: with the KEM key listed, and nothing else
+// changed, the handshake starts.
+func TestHPKEKEMRejectsOnlyForTheirRule(t *testing.T) {
+	cases, err := hpkeKEMRejects()
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := map[string]bool{}
+	for _, c := range cases {
+		names[c.Name] = true
+		r := maps.Clone(c.Input["record"].(map[string]any))
+		entry := map[string]any{"type": 2, "key_data": r["kem_public_key"], "signature": "", "verified": true}
+		r["keys"] = append(slices.Clone(r["keys"].([]any)), entry)
+		if err := c.Reject(map[string]any{"record": r}); err != nil {
+			t.Errorf("%s with the key listed: %s", c.Name, detail(err))
+		}
+		for name := range r {
+			bad := maps.Clone(r)
+			delete(bad, name)
+			if err := c.Reject(map[string]any{"record": bad}); err == nil || isRejection(err) {
+				t.Errorf("without %s: %v", name, err)
+			}
+		}
+		if err := c.Reject(map[string]any{}); err == nil || isRejection(err) {
+			t.Error("no record", err)
+		}
+	}
+	if !names["kem-key-revoked"] || !names["kem-field-not-listed"] {
+		t.Error(names)
 	}
 }

@@ -67,6 +67,15 @@ func ParseInit(data []byte, maxBytes int) (Init, error) {
 	return in, nil
 }
 
+// Format returns the init object in canonical form. The DIDs are written in
+// their canonical form too (06 §2).
+func (in Init) Format() ([]byte, error) {
+	return canonical(map[string]string{
+		"initDid": in.InitDID.String(), "respDid": in.RespDID.String(), "info": in.Info, "exportCtx": in.ExportContext,
+		"nonce": in.Nonce, "ts": in.Timestamp.UTC().Format(timestampLayout), "enc": encodeURL(in.Enc[:]), "ephC": encodeURL(in.EphC[:]),
+	})
+}
+
 // members reads a JSON object that has exactly the members names, each a
 // string (02 §2, E04-06, E04-09).
 func members(data []byte, maxBytes int, names ...string) (map[string]string, error) {

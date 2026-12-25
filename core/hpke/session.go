@@ -109,17 +109,27 @@ func (r *registered) check(ctx context.Context) error {
 }
 
 func (r *registered) checkResponder(ctx context.Context) error {
-	a, err := did.ResolveAgent(ctx, r.resolver, r.respDID, r.policy)
+	key, err := r.responderSigningKey(ctx)
 	if err != nil {
 		return err
 	}
-	if !a.SigningKey().PublicKey().Equal(r.responder) {
+	if !key.Equal(r.responder) {
 		return reject(obs.ReasonKeyNotEligible, "the registry no longer selects the responder's signing key")
 	}
-	if kem, _ := a.KEMKey(); !kem.Equal(r.responderKeyAgreed) {
-		return reject(obs.ReasonKeyNotEligible, "the registry no longer selects the responder's KEM key")
-	}
 	return nil
+}
+
+// responderSigningKey returns the signing key that the registry selects for the
+// responder, when it still selects the KEM key of the handshake too.
+func (r *registered) responderSigningKey(ctx context.Context) (crypto.PublicKey, error) {
+	a, err := did.ResolveAgent(ctx, r.resolver, r.respDID, r.policy)
+	if err != nil {
+		return nil, err
+	}
+	if kem, _ := a.KEMKey(); !kem.Equal(r.responderKeyAgreed) {
+		return nil, reject(obs.ReasonKeyNotEligible, "the registry no longer selects the responder's KEM key")
+	}
+	return a.SigningKey().PublicKey(), nil
 }
 
 // newSession makes the session of 05 §1.1, which has its own copy of seed.

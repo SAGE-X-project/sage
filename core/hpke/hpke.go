@@ -22,7 +22,11 @@
 //
 // The init and the response travel in the envelopes of package wire, which
 // must be verified first. This package therefore takes only a
-// wire.VerifiedMessage, and it knows nothing of the transport.
+// wire.VerifiedMessage or a wire.VerifiedResponse, and it knows nothing of the
+// transport.
+//
+// An Initiator starts a handshake and a Responder answers it. Each side ends
+// with a Session.
 //
 // The private keys and shared secrets of a handshake are erased when the seed
 // exists or the handshake fails (00 §7.3). The copies that crypto/ecdh and

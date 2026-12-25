@@ -23,6 +23,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"slices"
 
 	"github.com/sage-x-project/sage/core/crypto"
 	"github.com/sage-x-project/sage/core/internal/handshake"
@@ -45,9 +46,19 @@ const (
 )
 
 // HPKE returns the hpke suite: the six published vectors, and the errata §11
-// cases for the init of 04 §6 (E04-04 to E04-06, E04-10, E04-14).
-func HPKE() vectors.Suite {
-	return vectors.Suite{Name: "hpke", Description: HPKEDescription, Cases: append(hpkePublished(), hpkeInitRejects()...)}
+// cases for the two messages of 04 §6 (E04-04 to E04-10, E04-14) and for the
+// KEM key of the responder (E04-02).
+func HPKE() (vectors.Suite, error) {
+	replies, err := hpkeResponseRejects()
+	if err != nil {
+		return vectors.Suite{}, err
+	}
+	records, err := hpkeKEMRejects()
+	if err != nil {
+		return vectors.Suite{}, err
+	}
+	return vectors.Suite{Name: "hpke", Description: HPKEDescription,
+		Cases: slices.Concat(hpkePublished(), hpkeMessages(), hpkeInitRejects(), replies, records)}, nil
 }
 
 func hpkePublished() []vectors.Case {

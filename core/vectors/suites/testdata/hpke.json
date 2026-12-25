@@ -112,6 +112,54 @@
       }
     },
     {
+      "name": "init-object",
+      "mode": "deterministic",
+      "description": "E04-04 (SN-1), E04-06: the init object with fixed keys, inside a WireMessage with fixed created and nonce, and the Ed25519 envelope signature over REQUEST_LABEL || JCS(envelope without signature). enc is the X25519 public key of enc_label: every public key is a valid enc. created is given in Unix seconds.",
+      "input": {
+        "context_id": "ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f",
+        "created": 1788609600,
+        "enc_label": "sage-spec/vectors/hpke/enc-private",
+        "eph_c_label": "sage-spec/vectors/x25519/agent-a",
+        "id": "msg-hpke-1",
+        "init_did": "did:sage:ethereum:0x1111111111111111111111111111111111111111",
+        "kem_label": "sage-spec/vectors/x25519/agent-b",
+        "key_label": "sage-spec/vectors/ed25519/agent-a",
+        "nonce": "9c1d2e3f-4a5b-6c7d-8e9f-0a1b2c3d4e5f",
+        "resp_did": "did:sage:ethereum:0x2222222222222222222222222222222222222222",
+        "ts": "2026-09-05T12:00:00.000000000Z",
+        "wire_nonce": "7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f"
+      },
+      "output": {
+        "envelope": "{\"context_id\":\"ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-hpke-1\",\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"eyJlbmMiOiI4XzJrUkhTVGhETUIxbWpjSFRxMl9qQ1NfamVydWFCeWlId3p3YkFFUTBrIiwiZXBoQyI6Illxd3gycm5yYmdPS05mWUNLUUk5QW9VUVdkNzBmTWtNd3FqQWhSTnZIVnMiLCJleHBvcnRDdHgiOiJzYWdlL2hwa2UtZXhwb3J0fHYxfHN1aXRlPWhwa2UtYmFzZSt4MjU1MTkraGtkZi1zaGEyNTZ8Y29tYmluZXI9ZTJlLXgyNTUxOS1oa2RmLXYxfGN0eD1jdHgtN2QyZjBjMWUtNGI4YS00ZjVlLTljM2QtMWEyYjNjNGQ1ZTZmIiwiaW5mbyI6InNhZ2UvaHBrZS1pbmZvfHYxfHN1aXRlPWhwa2UtYmFzZSt4MjU1MTkraGtkZi1zaGEyNTZ8Y29tYmluZXI9ZTJlLXgyNTUxOS1oa2RmLXYxfGN0eD1jdHgtN2QyZjBjMWUtNGI4YS00ZjVlLTljM2QtMWEyYjNjNGQ1ZTZmfGluaXQ9ZGlkOnNhZ2U6ZXRoZXJldW06MHgxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExfHJlc3A9ZGlkOnNhZ2U6ZXRoZXJldW06MHgyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIiwiaW5pdERpZCI6ImRpZDpzYWdlOmV0aGVyZXVtOjB4MTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMSIsIm5vbmNlIjoiOWMxZDJlM2YtNGE1Yi02YzdkLThlOWYtMGExYjJjM2Q0ZTVmIiwicmVzcERpZCI6ImRpZDpzYWdlOmV0aGVyZXVtOjB4MjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMiIsInRzIjoiMjAyNi0wOS0wNVQxMjowMDowMC4wMDAwMDAwMDBaIn0=\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"signature\":\"aDLGntlwhXGQd+3Cqe2ENN7LJZkt/2Q2ME6sNPDHB9HR5eKWMLjP11C6ZXHnNu7UOXQhcCCBDFK0b0jKh/6ACw==\",\"task_id\":\"hpke/complete@v1\"}",
+        "payload": "{\"enc\":\"8_2kRHSThDMB1mjcHTq2_jCS_jeruaByiHwzwbAEQ0k\",\"ephC\":\"Yqwx2rnrbgOKNfYCKQI9AoUQWd70fMkMwqjAhRNvHVs\",\"exportCtx\":\"sage/hpke-export|v1|suite=hpke-base+x25519+hkdf-sha256|combiner=e2e-x25519-hkdf-v1|ctx=ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"info\":\"sage/hpke-info|v1|suite=hpke-base+x25519+hkdf-sha256|combiner=e2e-x25519-hkdf-v1|ctx=ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f|init=did:sage:ethereum:0x1111111111111111111111111111111111111111|resp=did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"initDid\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"nonce\":\"9c1d2e3f-4a5b-6c7d-8e9f-0a1b2c3d4e5f\",\"respDid\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"ts\":\"2026-09-05T12:00:00.000000000Z\"}",
+        "signature": "aDLGntlwhXGQd+3Cqe2ENN7LJZkt/2Q2ME6sNPDHB9HR5eKWMLjP11C6ZXHnNu7UOXQhcCCBDFK0b0jKh/6ACw=="
+      }
+    },
+    {
+      "name": "response-envelope",
+      "mode": "deterministic",
+      "description": "E04-08: the response to init-object, in JCS form, with the ackTag of 04 §5 and sigB64 (Ed25519) by the key of key_label over the other twelve members. The response is the data of a WireResponse.",
+      "input": {
+        "context_id": "ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f",
+        "enc_label": "sage-spec/vectors/hpke/enc-private",
+        "eph_c_label": "sage-spec/vectors/x25519/agent-a",
+        "eph_s_label": "sage-spec/vectors/hpke/ephS-private",
+        "init_did": "did:sage:ethereum:0x1111111111111111111111111111111111111111",
+        "kem_label": "sage-spec/vectors/x25519/agent-b",
+        "key_label": "sage-spec/vectors/ed25519/agent-b",
+        "kid": "kid-3f6a9c12-8b7e-4d21-a5c4-0e1f2a3b4c5d",
+        "nonce": "9c1d2e3f-4a5b-6c7d-8e9f-0a1b2c3d4e5f",
+        "resp_did": "did:sage:ethereum:0x2222222222222222222222222222222222222222",
+        "ts": "2026-09-05T12:00:00.000000000Z"
+      },
+      "output": {
+        "eph_s": "071410762d29764fe6f5f9067159d58e87f1c98a5f1e124913bcd20c7c4b4b42",
+        "response": "{\"ackTagB64\":\"euiLWvVT5uvLf4EPnlhz26aGc2q0MZ8ihkOD0SS2hvU\",\"ctx\":\"ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"did\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"enc\":\"8_2kRHSThDMB1mjcHTq2_jCS_jeruaByiHwzwbAEQ0k\",\"ephC\":\"Yqwx2rnrbgOKNfYCKQI9AoUQWd70fMkMwqjAhRNvHVs\",\"ephS\":\"BxQQdi0pdk_m9fkGcVnVjofxyYpfHhJJE7zSDHxLS0I\",\"exportCtxHash\":\"xy1NP5WH1sJS-vw1yYkQBAd-t9b5KnAtPkr0tv8D43I\",\"infoHash\":\"z3XLm5TmQpJZCQPSkjQAgdFZgYIp6i3b3Y0NrIBZMTA\",\"kid\":\"kid-3f6a9c12-8b7e-4d21-a5c4-0e1f2a3b4c5d\",\"sigB64\":\"099gZbdEDA7I1d8K-VGfY-vL1ge30J2J-QCLxVl7IuGPdcYudw1KMxOvA36_Q0dnoh2bPqWK2xkuIABEP2ogBg\",\"task\":\"hpke/complete@v1\",\"ts\":\"2026-09-05T12:00:00.000000000Z\",\"v\":\"v1\"}",
+        "seed": "b1551a4bd5716493bc97fbfb49018bf39bb3032535e2dc20d85b2a822cff3290",
+        "sig_b64": "099gZbdEDA7I1d8K-VGfY-vL1ge30J2J-QCLxVl7IuGPdcYudw1KMxOvA36_Q0dnoh2bPqWK2xkuIABEP2ogBg"
+      }
+    },
+    {
       "name": "init-payload-only-signature",
       "mode": "reject",
       "description": "E04-04 (SN-1): the draft.1 form, a signature over the payload bytes only. envelope is the WireMessage as the responder recipient, whose KEM key is that of kem_label, receives it at verify_at (Unix seconds).",
@@ -367,6 +415,340 @@
       },
       "output": {
         "code": "signature",
+        "reject": true
+      }
+    },
+    {
+      "name": "resp-v2",
+      "mode": "reject",
+      "description": "E04-09: v is \"v2\"; signed as it is. response is the response envelope as the initiator of response-envelope receives it.",
+      "input": {
+        "context_id": "ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f",
+        "enc_label": "sage-spec/vectors/hpke/enc-private",
+        "eph_c_label": "sage-spec/vectors/x25519/agent-a",
+        "init_did": "did:sage:ethereum:0x1111111111111111111111111111111111111111",
+        "kem_label": "sage-spec/vectors/x25519/agent-b",
+        "key_label": "sage-spec/vectors/ed25519/agent-b",
+        "nonce": "9c1d2e3f-4a5b-6c7d-8e9f-0a1b2c3d4e5f",
+        "resp_did": "did:sage:ethereum:0x2222222222222222222222222222222222222222",
+        "response": "{\"ackTagB64\":\"euiLWvVT5uvLf4EPnlhz26aGc2q0MZ8ihkOD0SS2hvU\",\"ctx\":\"ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"did\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"enc\":\"8_2kRHSThDMB1mjcHTq2_jCS_jeruaByiHwzwbAEQ0k\",\"ephC\":\"Yqwx2rnrbgOKNfYCKQI9AoUQWd70fMkMwqjAhRNvHVs\",\"ephS\":\"BxQQdi0pdk_m9fkGcVnVjofxyYpfHhJJE7zSDHxLS0I\",\"exportCtxHash\":\"xy1NP5WH1sJS-vw1yYkQBAd-t9b5KnAtPkr0tv8D43I\",\"infoHash\":\"z3XLm5TmQpJZCQPSkjQAgdFZgYIp6i3b3Y0NrIBZMTA\",\"kid\":\"kid-3f6a9c12-8b7e-4d21-a5c4-0e1f2a3b4c5d\",\"sigB64\":\"6r0EkuxL0hMw3t3iccBItav8LQGNIONf6sI02TDlhUTa-R4EaUtTRiiKIqnRZtSGMEwwbkLuwirMS6qF4L5YBQ\",\"task\":\"hpke/complete@v1\",\"ts\":\"2026-09-05T12:00:00.000000000Z\",\"v\":\"v2\"}"
+      },
+      "output": {
+        "code": "parameters",
+        "reject": true
+      }
+    },
+    {
+      "name": "resp-task",
+      "mode": "reject",
+      "description": "E04-09: task is another one; signed as it is. response is the response envelope as the initiator of response-envelope receives it.",
+      "input": {
+        "context_id": "ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f",
+        "enc_label": "sage-spec/vectors/hpke/enc-private",
+        "eph_c_label": "sage-spec/vectors/x25519/agent-a",
+        "init_did": "did:sage:ethereum:0x1111111111111111111111111111111111111111",
+        "kem_label": "sage-spec/vectors/x25519/agent-b",
+        "key_label": "sage-spec/vectors/ed25519/agent-b",
+        "nonce": "9c1d2e3f-4a5b-6c7d-8e9f-0a1b2c3d4e5f",
+        "resp_did": "did:sage:ethereum:0x2222222222222222222222222222222222222222",
+        "response": "{\"ackTagB64\":\"euiLWvVT5uvLf4EPnlhz26aGc2q0MZ8ihkOD0SS2hvU\",\"ctx\":\"ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"did\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"enc\":\"8_2kRHSThDMB1mjcHTq2_jCS_jeruaByiHwzwbAEQ0k\",\"ephC\":\"Yqwx2rnrbgOKNfYCKQI9AoUQWd70fMkMwqjAhRNvHVs\",\"ephS\":\"BxQQdi0pdk_m9fkGcVnVjofxyYpfHhJJE7zSDHxLS0I\",\"exportCtxHash\":\"xy1NP5WH1sJS-vw1yYkQBAd-t9b5KnAtPkr0tv8D43I\",\"infoHash\":\"z3XLm5TmQpJZCQPSkjQAgdFZgYIp6i3b3Y0NrIBZMTA\",\"kid\":\"kid-3f6a9c12-8b7e-4d21-a5c4-0e1f2a3b4c5d\",\"sigB64\":\"rXnFxle-RW-dUmyqc044Tk2Y-MHoqZHMXbAWj__5XPXngZCrjHiLK-Xfka6D1M4pcjeCEs7I2DXubG9MNElACg\",\"task\":\"hpke/complete@v2\",\"ts\":\"2026-09-05T12:00:00.000000000Z\",\"v\":\"v1\"}"
+      },
+      "output": {
+        "code": "parameters",
+        "reject": true
+      }
+    },
+    {
+      "name": "resp-ctx",
+      "mode": "reject",
+      "description": "E04-09: ctx is another context; signed as it is. response is the response envelope as the initiator of response-envelope receives it.",
+      "input": {
+        "context_id": "ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f",
+        "enc_label": "sage-spec/vectors/hpke/enc-private",
+        "eph_c_label": "sage-spec/vectors/x25519/agent-a",
+        "init_did": "did:sage:ethereum:0x1111111111111111111111111111111111111111",
+        "kem_label": "sage-spec/vectors/x25519/agent-b",
+        "key_label": "sage-spec/vectors/ed25519/agent-b",
+        "nonce": "9c1d2e3f-4a5b-6c7d-8e9f-0a1b2c3d4e5f",
+        "resp_did": "did:sage:ethereum:0x2222222222222222222222222222222222222222",
+        "response": "{\"ackTagB64\":\"euiLWvVT5uvLf4EPnlhz26aGc2q0MZ8ihkOD0SS2hvU\",\"ctx\":\"ctx-other\",\"did\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"enc\":\"8_2kRHSThDMB1mjcHTq2_jCS_jeruaByiHwzwbAEQ0k\",\"ephC\":\"Yqwx2rnrbgOKNfYCKQI9AoUQWd70fMkMwqjAhRNvHVs\",\"ephS\":\"BxQQdi0pdk_m9fkGcVnVjofxyYpfHhJJE7zSDHxLS0I\",\"exportCtxHash\":\"xy1NP5WH1sJS-vw1yYkQBAd-t9b5KnAtPkr0tv8D43I\",\"infoHash\":\"z3XLm5TmQpJZCQPSkjQAgdFZgYIp6i3b3Y0NrIBZMTA\",\"kid\":\"kid-3f6a9c12-8b7e-4d21-a5c4-0e1f2a3b4c5d\",\"sigB64\":\"dVQsZDeT_fvrVE5uokgRIbBRJfq5IZhXOeMoJWMBgLtU-dze48o47mwd_zyKtFxVcWoLzmevdxQs8rKMnulhDg\",\"task\":\"hpke/complete@v1\",\"ts\":\"2026-09-05T12:00:00.000000000Z\",\"v\":\"v1\"}"
+      },
+      "output": {
+        "code": "parameters",
+        "reject": true
+      }
+    },
+    {
+      "name": "resp-did",
+      "mode": "reject",
+      "description": "E04-09: did is not the responder; signed as it is. response is the response envelope as the initiator of response-envelope receives it.",
+      "input": {
+        "context_id": "ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f",
+        "enc_label": "sage-spec/vectors/hpke/enc-private",
+        "eph_c_label": "sage-spec/vectors/x25519/agent-a",
+        "init_did": "did:sage:ethereum:0x1111111111111111111111111111111111111111",
+        "kem_label": "sage-spec/vectors/x25519/agent-b",
+        "key_label": "sage-spec/vectors/ed25519/agent-b",
+        "nonce": "9c1d2e3f-4a5b-6c7d-8e9f-0a1b2c3d4e5f",
+        "resp_did": "did:sage:ethereum:0x2222222222222222222222222222222222222222",
+        "response": "{\"ackTagB64\":\"euiLWvVT5uvLf4EPnlhz26aGc2q0MZ8ihkOD0SS2hvU\",\"ctx\":\"ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"did\":\"did:sage:ethereum:0x3333333333333333333333333333333333333333\",\"enc\":\"8_2kRHSThDMB1mjcHTq2_jCS_jeruaByiHwzwbAEQ0k\",\"ephC\":\"Yqwx2rnrbgOKNfYCKQI9AoUQWd70fMkMwqjAhRNvHVs\",\"ephS\":\"BxQQdi0pdk_m9fkGcVnVjofxyYpfHhJJE7zSDHxLS0I\",\"exportCtxHash\":\"xy1NP5WH1sJS-vw1yYkQBAd-t9b5KnAtPkr0tv8D43I\",\"infoHash\":\"z3XLm5TmQpJZCQPSkjQAgdFZgYIp6i3b3Y0NrIBZMTA\",\"kid\":\"kid-3f6a9c12-8b7e-4d21-a5c4-0e1f2a3b4c5d\",\"sigB64\":\"tCpzA18YDEnZo_EDy5Enl9ApOWGX7K_1JeBMiPqwn34RTaa3xgkZEcmjBKpazJCpj_bzSTrX60WoQH42WvqwAQ\",\"task\":\"hpke/complete@v1\",\"ts\":\"2026-09-05T12:00:00.000000000Z\",\"v\":\"v1\"}"
+      },
+      "output": {
+        "code": "peer_mismatch",
+        "reject": true
+      }
+    },
+    {
+      "name": "resp-enc-echo",
+      "mode": "reject",
+      "description": "E04-09: enc is not that of the init; signed as it is. response is the response envelope as the initiator of response-envelope receives it.",
+      "input": {
+        "context_id": "ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f",
+        "enc_label": "sage-spec/vectors/hpke/enc-private",
+        "eph_c_label": "sage-spec/vectors/x25519/agent-a",
+        "init_did": "did:sage:ethereum:0x1111111111111111111111111111111111111111",
+        "kem_label": "sage-spec/vectors/x25519/agent-b",
+        "key_label": "sage-spec/vectors/ed25519/agent-b",
+        "nonce": "9c1d2e3f-4a5b-6c7d-8e9f-0a1b2c3d4e5f",
+        "resp_did": "did:sage:ethereum:0x2222222222222222222222222222222222222222",
+        "response": "{\"ackTagB64\":\"euiLWvVT5uvLf4EPnlhz26aGc2q0MZ8ihkOD0SS2hvU\",\"ctx\":\"ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"did\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"enc\":\"8v2kRHSThDMB1mjcHTq2_jCS_jeruaByiHwzwbAEQ0k\",\"ephC\":\"Yqwx2rnrbgOKNfYCKQI9AoUQWd70fMkMwqjAhRNvHVs\",\"ephS\":\"BxQQdi0pdk_m9fkGcVnVjofxyYpfHhJJE7zSDHxLS0I\",\"exportCtxHash\":\"xy1NP5WH1sJS-vw1yYkQBAd-t9b5KnAtPkr0tv8D43I\",\"infoHash\":\"z3XLm5TmQpJZCQPSkjQAgdFZgYIp6i3b3Y0NrIBZMTA\",\"kid\":\"kid-3f6a9c12-8b7e-4d21-a5c4-0e1f2a3b4c5d\",\"sigB64\":\"fuU4vaAqdeWJcG6sZkLUfsRoJ_Bq3uJTC3B-NlJjbLi3acOAXjsPRytKKzzP_grTZHQoSKw73yTkCsNf0dMjCw\",\"task\":\"hpke/complete@v1\",\"ts\":\"2026-09-05T12:00:00.000000000Z\",\"v\":\"v1\"}"
+      },
+      "output": {
+        "code": "parameters",
+        "reject": true
+      }
+    },
+    {
+      "name": "resp-ephc-echo",
+      "mode": "reject",
+      "description": "E04-09: ephC is not that of the init; signed as it is. response is the response envelope as the initiator of response-envelope receives it.",
+      "input": {
+        "context_id": "ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f",
+        "enc_label": "sage-spec/vectors/hpke/enc-private",
+        "eph_c_label": "sage-spec/vectors/x25519/agent-a",
+        "init_did": "did:sage:ethereum:0x1111111111111111111111111111111111111111",
+        "kem_label": "sage-spec/vectors/x25519/agent-b",
+        "key_label": "sage-spec/vectors/ed25519/agent-b",
+        "nonce": "9c1d2e3f-4a5b-6c7d-8e9f-0a1b2c3d4e5f",
+        "resp_did": "did:sage:ethereum:0x2222222222222222222222222222222222222222",
+        "response": "{\"ackTagB64\":\"euiLWvVT5uvLf4EPnlhz26aGc2q0MZ8ihkOD0SS2hvU\",\"ctx\":\"ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"did\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"enc\":\"8_2kRHSThDMB1mjcHTq2_jCS_jeruaByiHwzwbAEQ0k\",\"ephC\":\"Y6wx2rnrbgOKNfYCKQI9AoUQWd70fMkMwqjAhRNvHVs\",\"ephS\":\"BxQQdi0pdk_m9fkGcVnVjofxyYpfHhJJE7zSDHxLS0I\",\"exportCtxHash\":\"xy1NP5WH1sJS-vw1yYkQBAd-t9b5KnAtPkr0tv8D43I\",\"infoHash\":\"z3XLm5TmQpJZCQPSkjQAgdFZgYIp6i3b3Y0NrIBZMTA\",\"kid\":\"kid-3f6a9c12-8b7e-4d21-a5c4-0e1f2a3b4c5d\",\"sigB64\":\"IfTnnC6YTlJANleg1Kv3mu9G15Q40kXRGTkV7Ti2bKgxnhtoToIkZb7iK5KC8PeLHDzObMqU5FFzRm4bC9x8CQ\",\"task\":\"hpke/complete@v1\",\"ts\":\"2026-09-05T12:00:00.000000000Z\",\"v\":\"v1\"}"
+      },
+      "output": {
+        "code": "parameters",
+        "reject": true
+      }
+    },
+    {
+      "name": "resp-infohash",
+      "mode": "reject",
+      "description": "E04-09: infoHash is not that of info; signed as it is. response is the response envelope as the initiator of response-envelope receives it.",
+      "input": {
+        "context_id": "ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f",
+        "enc_label": "sage-spec/vectors/hpke/enc-private",
+        "eph_c_label": "sage-spec/vectors/x25519/agent-a",
+        "init_did": "did:sage:ethereum:0x1111111111111111111111111111111111111111",
+        "kem_label": "sage-spec/vectors/x25519/agent-b",
+        "key_label": "sage-spec/vectors/ed25519/agent-b",
+        "nonce": "9c1d2e3f-4a5b-6c7d-8e9f-0a1b2c3d4e5f",
+        "resp_did": "did:sage:ethereum:0x2222222222222222222222222222222222222222",
+        "response": "{\"ackTagB64\":\"euiLWvVT5uvLf4EPnlhz26aGc2q0MZ8ihkOD0SS2hvU\",\"ctx\":\"ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"did\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"enc\":\"8_2kRHSThDMB1mjcHTq2_jCS_jeruaByiHwzwbAEQ0k\",\"ephC\":\"Yqwx2rnrbgOKNfYCKQI9AoUQWd70fMkMwqjAhRNvHVs\",\"ephS\":\"BxQQdi0pdk_m9fkGcVnVjofxyYpfHhJJE7zSDHxLS0I\",\"exportCtxHash\":\"xy1NP5WH1sJS-vw1yYkQBAd-t9b5KnAtPkr0tv8D43I\",\"infoHash\":\"rpLFSWfKEihXhbirFkPm171q587CzEA-5uUZUC14K48\",\"kid\":\"kid-3f6a9c12-8b7e-4d21-a5c4-0e1f2a3b4c5d\",\"sigB64\":\"j2q0bSvrCUr2uHrrSB9k3SS4K53MtKOcfZNKfTWvx1YJd8pHAWgjHzCtiUkiEaviYYwb17j42tESBviP_AgbDw\",\"task\":\"hpke/complete@v1\",\"ts\":\"2026-09-05T12:00:00.000000000Z\",\"v\":\"v1\"}"
+      },
+      "output": {
+        "code": "parameters",
+        "reject": true
+      }
+    },
+    {
+      "name": "resp-exportctxhash",
+      "mode": "reject",
+      "description": "E04-09: exportCtxHash is not that of exportCtx; signed as it is. response is the response envelope as the initiator of response-envelope receives it.",
+      "input": {
+        "context_id": "ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f",
+        "enc_label": "sage-spec/vectors/hpke/enc-private",
+        "eph_c_label": "sage-spec/vectors/x25519/agent-a",
+        "init_did": "did:sage:ethereum:0x1111111111111111111111111111111111111111",
+        "kem_label": "sage-spec/vectors/x25519/agent-b",
+        "key_label": "sage-spec/vectors/ed25519/agent-b",
+        "nonce": "9c1d2e3f-4a5b-6c7d-8e9f-0a1b2c3d4e5f",
+        "resp_did": "did:sage:ethereum:0x2222222222222222222222222222222222222222",
+        "response": "{\"ackTagB64\":\"euiLWvVT5uvLf4EPnlhz26aGc2q0MZ8ihkOD0SS2hvU\",\"ctx\":\"ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"did\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"enc\":\"8_2kRHSThDMB1mjcHTq2_jCS_jeruaByiHwzwbAEQ0k\",\"ephC\":\"Yqwx2rnrbgOKNfYCKQI9AoUQWd70fMkMwqjAhRNvHVs\",\"ephS\":\"BxQQdi0pdk_m9fkGcVnVjofxyYpfHhJJE7zSDHxLS0I\",\"exportCtxHash\":\"rpLFSWfKEihXhbirFkPm171q587CzEA-5uUZUC14K48\",\"infoHash\":\"z3XLm5TmQpJZCQPSkjQAgdFZgYIp6i3b3Y0NrIBZMTA\",\"kid\":\"kid-3f6a9c12-8b7e-4d21-a5c4-0e1f2a3b4c5d\",\"sigB64\":\"E5uFt3vOxH8CrvzJGyiffsbfkv7W9C-I98OTqiiSSelOyovSSlgyW9A7EHwv0Ft-IWLljPCOPNKGXkOCHQZvCg\",\"task\":\"hpke/complete@v1\",\"ts\":\"2026-09-05T12:00:00.000000000Z\",\"v\":\"v1\"}"
+      },
+      "output": {
+        "code": "parameters",
+        "reject": true
+      }
+    },
+    {
+      "name": "resp-kid-129-characters",
+      "mode": "reject",
+      "description": "E04-09: kid has 129 characters; signed as it is. response is the response envelope as the initiator of response-envelope receives it.",
+      "input": {
+        "context_id": "ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f",
+        "enc_label": "sage-spec/vectors/hpke/enc-private",
+        "eph_c_label": "sage-spec/vectors/x25519/agent-a",
+        "init_did": "did:sage:ethereum:0x1111111111111111111111111111111111111111",
+        "kem_label": "sage-spec/vectors/x25519/agent-b",
+        "key_label": "sage-spec/vectors/ed25519/agent-b",
+        "nonce": "9c1d2e3f-4a5b-6c7d-8e9f-0a1b2c3d4e5f",
+        "resp_did": "did:sage:ethereum:0x2222222222222222222222222222222222222222",
+        "response": "{\"ackTagB64\":\"euiLWvVT5uvLf4EPnlhz26aGc2q0MZ8ihkOD0SS2hvU\",\"ctx\":\"ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"did\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"enc\":\"8_2kRHSThDMB1mjcHTq2_jCS_jeruaByiHwzwbAEQ0k\",\"ephC\":\"Yqwx2rnrbgOKNfYCKQI9AoUQWd70fMkMwqjAhRNvHVs\",\"ephS\":\"BxQQdi0pdk_m9fkGcVnVjofxyYpfHhJJE7zSDHxLS0I\",\"exportCtxHash\":\"xy1NP5WH1sJS-vw1yYkQBAd-t9b5KnAtPkr0tv8D43I\",\"infoHash\":\"z3XLm5TmQpJZCQPSkjQAgdFZgYIp6i3b3Y0NrIBZMTA\",\"kid\":\"kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk\",\"sigB64\":\"984FNRGLBMOunpMet45rguiHOH4YzBbeOfn3jvXjdZH41OXCK0Dx48rOu_yWYCT9R7TYeEPdUQhrDgfeyqyUBA\",\"task\":\"hpke/complete@v1\",\"ts\":\"2026-09-05T12:00:00.000000000Z\",\"v\":\"v1\"}"
+      },
+      "output": {
+        "code": "identifier",
+        "reject": true
+      }
+    },
+    {
+      "name": "resp-ephs-31-bytes",
+      "mode": "reject",
+      "description": "E04-09: ephS decodes to 31 bytes; signed as it is. response is the response envelope as the initiator of response-envelope receives it.",
+      "input": {
+        "context_id": "ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f",
+        "enc_label": "sage-spec/vectors/hpke/enc-private",
+        "eph_c_label": "sage-spec/vectors/x25519/agent-a",
+        "init_did": "did:sage:ethereum:0x1111111111111111111111111111111111111111",
+        "kem_label": "sage-spec/vectors/x25519/agent-b",
+        "key_label": "sage-spec/vectors/ed25519/agent-b",
+        "nonce": "9c1d2e3f-4a5b-6c7d-8e9f-0a1b2c3d4e5f",
+        "resp_did": "did:sage:ethereum:0x2222222222222222222222222222222222222222",
+        "response": "{\"ackTagB64\":\"euiLWvVT5uvLf4EPnlhz26aGc2q0MZ8ihkOD0SS2hvU\",\"ctx\":\"ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"did\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"enc\":\"8_2kRHSThDMB1mjcHTq2_jCS_jeruaByiHwzwbAEQ0k\",\"ephC\":\"Yqwx2rnrbgOKNfYCKQI9AoUQWd70fMkMwqjAhRNvHVs\",\"ephS\":\"sjwluLkcvNBPfCNtpAXJY-Tume67CDmaZ8-2fgMmtg\",\"exportCtxHash\":\"xy1NP5WH1sJS-vw1yYkQBAd-t9b5KnAtPkr0tv8D43I\",\"infoHash\":\"z3XLm5TmQpJZCQPSkjQAgdFZgYIp6i3b3Y0NrIBZMTA\",\"kid\":\"kid-3f6a9c12-8b7e-4d21-a5c4-0e1f2a3b4c5d\",\"sigB64\":\"bAJwKzZr4WF_ZdVr6ruP4OtoihcPtoedwdsmJHRV535NjRT-Gms3635OxbwGweVWboX4uK8l1V7syY1vPzH2CA\",\"task\":\"hpke/complete@v1\",\"ts\":\"2026-09-05T12:00:00.000000000Z\",\"v\":\"v1\"}"
+      },
+      "output": {
+        "code": "malformed",
+        "reject": true
+      }
+    },
+    {
+      "name": "resp-ephs-low-order",
+      "mode": "reject",
+      "description": "E04-10: ephS is a point of order 8, so ssE2E is all zero; signed as it is. response is the response envelope as the initiator of response-envelope receives it.",
+      "input": {
+        "context_id": "ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f",
+        "enc_label": "sage-spec/vectors/hpke/enc-private",
+        "eph_c_label": "sage-spec/vectors/x25519/agent-a",
+        "init_did": "did:sage:ethereum:0x1111111111111111111111111111111111111111",
+        "kem_label": "sage-spec/vectors/x25519/agent-b",
+        "key_label": "sage-spec/vectors/ed25519/agent-b",
+        "nonce": "9c1d2e3f-4a5b-6c7d-8e9f-0a1b2c3d4e5f",
+        "resp_did": "did:sage:ethereum:0x2222222222222222222222222222222222222222",
+        "response": "{\"ackTagB64\":\"euiLWvVT5uvLf4EPnlhz26aGc2q0MZ8ihkOD0SS2hvU\",\"ctx\":\"ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"did\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"enc\":\"8_2kRHSThDMB1mjcHTq2_jCS_jeruaByiHwzwbAEQ0k\",\"ephC\":\"Yqwx2rnrbgOKNfYCKQI9AoUQWd70fMkMwqjAhRNvHVs\",\"ephS\":\"4Ot6fDtBuK4WVuP68Z_EatoJjeucMrH9hmIFFl9JuAA\",\"exportCtxHash\":\"xy1NP5WH1sJS-vw1yYkQBAd-t9b5KnAtPkr0tv8D43I\",\"infoHash\":\"z3XLm5TmQpJZCQPSkjQAgdFZgYIp6i3b3Y0NrIBZMTA\",\"kid\":\"kid-3f6a9c12-8b7e-4d21-a5c4-0e1f2a3b4c5d\",\"sigB64\":\"XOGNRdRYgSoueyJMvVSwurwCd_OMCyFwCregYtX0WR4R_3nCA_6DuBISxebj9qwFBX1cuIbDZK-_j06M5TSFAA\",\"task\":\"hpke/complete@v1\",\"ts\":\"2026-09-05T12:00:00.000000000Z\",\"v\":\"v1\"}"
+      },
+      "output": {
+        "code": "signature",
+        "reject": true
+      }
+    },
+    {
+      "name": "resp-unknown-member",
+      "mode": "reject",
+      "description": "E04-09: a fourteenth member; signed as it is. response is the response envelope as the initiator of response-envelope receives it.",
+      "input": {
+        "context_id": "ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f",
+        "enc_label": "sage-spec/vectors/hpke/enc-private",
+        "eph_c_label": "sage-spec/vectors/x25519/agent-a",
+        "init_did": "did:sage:ethereum:0x1111111111111111111111111111111111111111",
+        "kem_label": "sage-spec/vectors/x25519/agent-b",
+        "key_label": "sage-spec/vectors/ed25519/agent-b",
+        "nonce": "9c1d2e3f-4a5b-6c7d-8e9f-0a1b2c3d4e5f",
+        "resp_did": "did:sage:ethereum:0x2222222222222222222222222222222222222222",
+        "response": "{\"ackTagB64\":\"euiLWvVT5uvLf4EPnlhz26aGc2q0MZ8ihkOD0SS2hvU\",\"alg\":\"ed25519\",\"ctx\":\"ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"did\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"enc\":\"8_2kRHSThDMB1mjcHTq2_jCS_jeruaByiHwzwbAEQ0k\",\"ephC\":\"Yqwx2rnrbgOKNfYCKQI9AoUQWd70fMkMwqjAhRNvHVs\",\"ephS\":\"BxQQdi0pdk_m9fkGcVnVjofxyYpfHhJJE7zSDHxLS0I\",\"exportCtxHash\":\"xy1NP5WH1sJS-vw1yYkQBAd-t9b5KnAtPkr0tv8D43I\",\"infoHash\":\"z3XLm5TmQpJZCQPSkjQAgdFZgYIp6i3b3Y0NrIBZMTA\",\"kid\":\"kid-3f6a9c12-8b7e-4d21-a5c4-0e1f2a3b4c5d\",\"sigB64\":\"QJ7hZp924QNg7dLtZkuP9gIaVaVl2Q4veXqnjF3crw8NIZnxP-oevv1nPqt-wkBKSKb41_re6RtI00ML_Y5sDg\",\"task\":\"hpke/complete@v1\",\"ts\":\"2026-09-05T12:00:00.000000000Z\",\"v\":\"v1\"}"
+      },
+      "output": {
+        "code": "unknown_member",
+        "reject": true
+      }
+    },
+    {
+      "name": "resp-acktag-bitflip",
+      "mode": "reject",
+      "description": "E04-09: one bit of ackTagB64 changed; signed as it is. response is the response envelope as the initiator of response-envelope receives it.",
+      "input": {
+        "context_id": "ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f",
+        "enc_label": "sage-spec/vectors/hpke/enc-private",
+        "eph_c_label": "sage-spec/vectors/x25519/agent-a",
+        "init_did": "did:sage:ethereum:0x1111111111111111111111111111111111111111",
+        "kem_label": "sage-spec/vectors/x25519/agent-b",
+        "key_label": "sage-spec/vectors/ed25519/agent-b",
+        "nonce": "9c1d2e3f-4a5b-6c7d-8e9f-0a1b2c3d4e5f",
+        "resp_did": "did:sage:ethereum:0x2222222222222222222222222222222222222222",
+        "response": "{\"ackTagB64\":\"e-iLWvVT5uvLf4EPnlhz26aGc2q0MZ8ihkOD0SS2hvU\",\"ctx\":\"ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"did\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"enc\":\"8_2kRHSThDMB1mjcHTq2_jCS_jeruaByiHwzwbAEQ0k\",\"ephC\":\"Yqwx2rnrbgOKNfYCKQI9AoUQWd70fMkMwqjAhRNvHVs\",\"ephS\":\"BxQQdi0pdk_m9fkGcVnVjofxyYpfHhJJE7zSDHxLS0I\",\"exportCtxHash\":\"xy1NP5WH1sJS-vw1yYkQBAd-t9b5KnAtPkr0tv8D43I\",\"infoHash\":\"z3XLm5TmQpJZCQPSkjQAgdFZgYIp6i3b3Y0NrIBZMTA\",\"kid\":\"kid-3f6a9c12-8b7e-4d21-a5c4-0e1f2a3b4c5d\",\"sigB64\":\"TXrw6bqXho8griAYkVQUfrE4H4teFspa3DbaVAEJmpTV1jvGXJ8FoZVSQGgD2OlFylDJhn12SuIGbV1zzV98DQ\",\"task\":\"hpke/complete@v1\",\"ts\":\"2026-09-05T12:00:00.000000000Z\",\"v\":\"v1\"}"
+      },
+      "output": {
+        "code": "signature",
+        "reject": true
+      }
+    },
+    {
+      "name": "resp-sig-bad",
+      "mode": "reject",
+      "description": "E04-09: one bit of sigB64 changed. response is the response envelope as the initiator of response-envelope receives it.",
+      "input": {
+        "context_id": "ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f",
+        "enc_label": "sage-spec/vectors/hpke/enc-private",
+        "eph_c_label": "sage-spec/vectors/x25519/agent-a",
+        "init_did": "did:sage:ethereum:0x1111111111111111111111111111111111111111",
+        "kem_label": "sage-spec/vectors/x25519/agent-b",
+        "key_label": "sage-spec/vectors/ed25519/agent-b",
+        "nonce": "9c1d2e3f-4a5b-6c7d-8e9f-0a1b2c3d4e5f",
+        "resp_did": "did:sage:ethereum:0x2222222222222222222222222222222222222222",
+        "response": "{\"ackTagB64\":\"euiLWvVT5uvLf4EPnlhz26aGc2q0MZ8ihkOD0SS2hvU\",\"ctx\":\"ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"did\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"enc\":\"8_2kRHSThDMB1mjcHTq2_jCS_jeruaByiHwzwbAEQ0k\",\"ephC\":\"Yqwx2rnrbgOKNfYCKQI9AoUQWd70fMkMwqjAhRNvHVs\",\"ephS\":\"BxQQdi0pdk_m9fkGcVnVjofxyYpfHhJJE7zSDHxLS0I\",\"exportCtxHash\":\"xy1NP5WH1sJS-vw1yYkQBAd-t9b5KnAtPkr0tv8D43I\",\"infoHash\":\"z3XLm5TmQpJZCQPSkjQAgdFZgYIp6i3b3Y0NrIBZMTA\",\"kid\":\"kid-3f6a9c12-8b7e-4d21-a5c4-0e1f2a3b4c5d\",\"sigB64\":\"0t9gZbdEDA7I1d8K-VGfY-vL1ge30J2J-QCLxVl7IuGPdcYudw1KMxOvA36_Q0dnoh2bPqWK2xkuIABEP2ogBg\",\"task\":\"hpke/complete@v1\",\"ts\":\"2026-09-05T12:00:00.000000000Z\",\"v\":\"v1\"}"
+      },
+      "output": {
+        "code": "signature",
+        "reject": true
+      }
+    },
+    {
+      "name": "kem-key-revoked",
+      "mode": "reject",
+      "description": "E04-02 (SN-8): the KEM field is set, and its type-2 entry has been removed from keys[]; the record has no usable KEM key, so the handshake does not start. kem_public_key is the dedicated KEM field.",
+      "input": {
+        "record": {
+          "did": "did:sage:ethereum:0x1111111111111111111111111111111111111111",
+          "is_active": true,
+          "kem_public_key": "16b0bdfa44da20778e90ceb3e6361be3f77bbbc627bef2b467e97df28b426418",
+          "keys": [
+            {
+              "key_data": "123e4e4034bebe7db6edcbb65d0f95bf10dab35729cd218da51a72abe7bc7610",
+              "signature": "04dbd9601516dfa4d930e14e286170dc13f580e72ce3f1c8d6d2dd47e15d54eb97cfb7a03ad0d05c7359050d598bbebe7194275e276c92e5d3930d2b136aa800",
+              "type": 1,
+              "verified": true
+            }
+          ]
+        }
+      },
+      "output": {
+        "code": "key_not_eligible",
+        "reject": true
+      }
+    },
+    {
+      "name": "kem-field-not-listed",
+      "mode": "reject",
+      "description": "E04-02 (SN-8): the KEM field was updated without an entry in keys[], where an older type-2 entry is listed; the record has no usable KEM key, so the handshake does not start. kem_public_key is the dedicated KEM field.",
+      "input": {
+        "record": {
+          "did": "did:sage:ethereum:0x1111111111111111111111111111111111111111",
+          "is_active": true,
+          "kem_public_key": "16b0bdfa44da20778e90ceb3e6361be3f77bbbc627bef2b467e97df28b426418",
+          "keys": [
+            {
+              "key_data": "123e4e4034bebe7db6edcbb65d0f95bf10dab35729cd218da51a72abe7bc7610",
+              "signature": "04dbd9601516dfa4d930e14e286170dc13f580e72ce3f1c8d6d2dd47e15d54eb97cfb7a03ad0d05c7359050d598bbebe7194275e276c92e5d3930d2b136aa800",
+              "type": 1,
+              "verified": true
+            },
+            {
+              "key_data": "62ac31dab9eb6e038a35f60229023d02851059def47cc90cc2a8c085136f1d5b",
+              "signature": "",
+              "type": 2,
+              "verified": true
+            }
+          ]
+        }
+      },
+      "output": {
+        "code": "key_not_eligible",
         "reject": true
       }
     }
