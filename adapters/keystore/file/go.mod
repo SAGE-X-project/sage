@@ -3,7 +3,7 @@ module github.com/sage-x-project/sage/adapters/keystore/file
 go 1.26.0
 
 require (
-	github.com/sage-x-project/sage/core v0.0.0-20261225025748-ed7233cad3c9
+	github.com/sage-x-project/sage/core v0.0.0-20261225035949-d88c13b1e3c2
 	golang.org/x/crypto v0.59.0
 )
 

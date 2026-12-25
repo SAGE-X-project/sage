@@ -1272,7 +1272,7 @@ jobs:
   bindings:
     name: Contract Bindings (sage-contracts)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
 
     steps:
       - name: Checkout code
