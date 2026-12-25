@@ -24,6 +24,7 @@ import (
 	"errors"
 	"flag"
 	"os"
+	"path/filepath"
 	"regexp"
 	"testing"
 	"testing/fstest"
@@ -55,7 +56,7 @@ func runner(t *testing.T, s vectors.Suite, gen string) *vectors.Runner {
 // TestJCSReproducesPublished regenerates the published jcs.json from the
 // cases that existed in draft.1 and requires identical bytes.
 func TestJCSReproducesPublished(t *testing.T) {
-	s := JCS()
+	s := jcsSuite()
 	s.Description = publishedJCSDesc
 	s.Cases = s.Cases[:4]
 	files, err := runner(t, s, publishedGenerator).Generate(nil)
@@ -78,6 +79,10 @@ func TestSuiteFiles(t *testing.T) {
 	all, err := NewRunner()
 	if err != nil {
 		t.Fatal(err)
+	}
+	paths, err := filepath.Glob("testdata/*.json")
+	if err != nil || len(paths) != len(all.Suites()) {
+		t.Errorf("%d files for %d suites, %v", len(paths), len(all.Suites()), err)
 	}
 	for _, s := range all.Suites() {
 		r := runner(t, s, generator)

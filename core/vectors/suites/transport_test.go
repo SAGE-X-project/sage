@@ -29,7 +29,7 @@ import (
 // TestTransportEnvelope: the envelope and signing input that core/wire makes
 // for wire-message-ed25519 are those the suite builds on its own.
 func TestTransportEnvelope(t *testing.T) {
-	s := Transport()
+	s := transportSuite()
 	out, err := s.Cases[1].Produce(s.Cases[1].Input)
 	if err != nil {
 		t.Fatal(err)
@@ -109,7 +109,7 @@ func TestTransportRejectsOnlyForTheirRule(t *testing.T) {
 		"request-hash-over-body", "response-unsigned-success", "pre-handler-failure-body", "response-member-changed", "response-other-agent",
 		"header-did-mismatch", "header-did-missing", "meta-header-not-in-body", "body-over-1mib", "http-unsigned"} {
 		found := false
-		for _, c := range Transport().Cases {
+		for _, c := range transportSuite().Cases {
 			found = found || c.Name == want || strings.HasPrefix(c.Name, want+"-")
 		}
 		if !found {

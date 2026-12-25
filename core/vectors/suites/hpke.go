@@ -31,8 +31,8 @@ import (
 	"github.com/sage-x-project/sage/core/vectors"
 )
 
-// HPKEDescription is the description of the hpke suite file (E04-15).
-const HPKEDescription = "HPKE profile (RFC 9180 base mode, X25519-HKDF-SHA256, HKDF-SHA256, ChaCha20-Poly1305, export only): info and export-context strings, the E2E secret combiner, traffic-key derivation and the acknowledgement tag. HPKE encapsulation is covered by `hpke-export-roundtrip` with a random ephemeral key, and by `init-object` and `response-envelope` with a fixed one. `response-envelope` answers `init-object` and links its exporter to the seed of a session; see the `session` suite for the session id and the keys that come from a seed."
+// hpkeDescription is the description of the hpke suite file (E04-15).
+const hpkeDescription = "HPKE profile (RFC 9180 base mode, X25519-HKDF-SHA256, HKDF-SHA256, ChaCha20-Poly1305, export only): info and export-context strings, the E2E secret combiner, traffic-key derivation and the acknowledgement tag. HPKE encapsulation is covered by `hpke-export-roundtrip` with a random ephemeral key, and by `init-object` and `response-envelope` with a fixed one. `response-envelope` answers `init-object` and links its exporter to the seed of a session; see the `session` suite for the session id and the keys that come from a seed."
 
 // The published hpke inputs. The keys and secrets of these vectors are SHA-256
 // of a label.
@@ -44,10 +44,10 @@ const (
 	labelHPKE    = "sage-spec/vectors/hpke/"
 )
 
-// HPKE returns the hpke suite: the six published vectors, and the errata §11
+// hpkeSuite returns the hpke suite: the six published vectors, and the errata §11
 // cases for the two messages of 04 §6 (E04-04 to E04-10, E04-14) and for the
 // KEM key of the responder (E04-02).
-func HPKE() (vectors.Suite, error) {
+func hpkeSuite() (vectors.Suite, error) {
 	replies, err := hpkeResponseRejects()
 	if err != nil {
 		return vectors.Suite{}, err
@@ -56,7 +56,7 @@ func HPKE() (vectors.Suite, error) {
 	if err != nil {
 		return vectors.Suite{}, err
 	}
-	return vectors.Suite{Name: "hpke", Description: HPKEDescription,
+	return vectors.Suite{Name: "hpke", Description: hpkeDescription,
 		Cases: slices.Concat(hpkePublished(), hpkeMessages(), hpkeInitRejects(), replies, records)}, nil
 }
 

@@ -50,7 +50,7 @@ func TestCheckRefuses(t *testing.T) {
 			write(t, dir, file, data)
 		}
 		change(dir)
-		if code, out, errs := sageVectors(t, "check", "-dir", dir); code != 1 || out != "" || errs == "" {
+		if code, out, errs := sageVectors(t, "check", "-dir", dir); code != 1 || out != "" || !strings.Contains(errs, dir) {
 			t.Errorf("%s: exit %d, stdout %q, stderr %q", name, code, out, errs)
 		}
 	}
@@ -102,7 +102,10 @@ func TestList(t *testing.T) {
 }
 
 func TestUsage(t *testing.T) {
-	for _, args := range [][]string{nil, {"nonsense"}, {"check", "-nonsense"}, {"check", "extra"}, {"list", "-dir", "x", "y"}} {
+	for _, args := range [][]string{
+		nil, {"nonsense"}, {"check"}, {"gen"}, {"check", "-dir", stored, "-nonsense"}, {"check", "-dir", stored, "extra"},
+		{"list", "-dir", stored}, {"verify"}, {"verify", "-dir", stored},
+	} {
 		if code, out, errs := sageVectors(t, args...); code != 2 || out != "" || errs == "" {
 			t.Errorf("%q: exit %d, stdout %q, stderr %q", args, code, out, errs)
 		}

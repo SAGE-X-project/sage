@@ -36,7 +36,7 @@ import (
 
 func cardCase(t *testing.T, name string) vectors.Case {
 	t.Helper()
-	s, err := DID()
+	s, err := didSuite()
 	if err != nil {
 		t.Fatal(err)
 	}

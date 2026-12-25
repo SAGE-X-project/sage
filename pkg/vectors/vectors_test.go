@@ -31,8 +31,8 @@ func TestGenerateThenCheck(t *testing.T) {
 }
 
 // TestPublished checks the earlier code of this repository, which this package
-// covers, against sage-spec vectors/. The core has the vectors of v1 and
-// cmd/sage-vectors. CI names the directory.
+// covers, against sage-spec vectors/; cmd/sage-vectors checks the core. CI names
+// the directory.
 func TestPublished(t *testing.T) {
 	dir := os.Getenv("SAGE_SPEC_VECTORS")
 	if dir == "" {

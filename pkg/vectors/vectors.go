@@ -54,8 +54,9 @@ type File struct {
 	Vectors     []Vector `json:"vectors"`
 }
 
-// SpecVersion is the version of sage-spec these vectors are generated for
-// (sage-spec v1/vectors).
+// SpecVersion is the version of sage-spec these vectors are generated for. They
+// are the first ones of sage-spec v1/vectors, which has more, and all of the
+// older folder vectors/, which names the version 1.0.0-draft.1.
 const SpecVersion = "0.9.0-draft.1.1"
 
 // Case defines one vector: fixed inputs, a producer and (for verify mode)

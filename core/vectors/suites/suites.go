@@ -11,8 +11,8 @@ const generator = "sage-core-vectors " + string(core.V0_9_0_Draft1_1)
 // NewRunner returns the runner that checks and generates every file of
 // sage-spec v1/vectors.
 func NewRunner() (*vectors.Runner, error) {
-	suites := []vectors.Suite{JCS(), RFC9421(), Transport()}
-	for _, suite := range []func() (vectors.Suite, error){Crypto, HPKE, Session, DID} {
+	suites := []vectors.Suite{jcsSuite(), rfc9421Suite(), transportSuite()}
+	for _, suite := range []func() (vectors.Suite, error){cryptoSuite, hpkeSuite, sessionSuite, didSuite} {
 		s, err := suite()
 		if err != nil {
 			return nil, err

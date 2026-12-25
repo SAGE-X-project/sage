@@ -19,7 +19,7 @@ import (
 	"github.com/sage-x-project/sage/pkg/version"
 )
 
-const usage = "usage: sage-vectors <check|gen|list|version> [-dir DIR]"
+const usage = "usage: sage-vectors <check|gen> -dir DIR, or sage-vectors <list|version>"
 
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
 
@@ -31,16 +31,15 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	flags := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	flags.SetOutput(stderr)
-	dir := flags.String("dir", "vectors", "directory with one JSON file per suite")
+	dir := flags.String("dir", "", "directory with one JSON file per suite, for check and gen")
 	if err := flags.Parse(args[1:]); err != nil {
 		return 2
 	}
 	command, ok := map[string]func(io.Writer, *vectors.Runner, string) error{
-		"check": check, "verify": check,
-		"gen": generate, "generate": generate,
-		"list": list, "version": printVersion,
+		"check": check, "gen": generate, "list": list, "version": printVersion,
 	}[args[0]]
-	if !ok || flags.NArg() > 0 {
+	needsDir := args[0] == "check" || args[0] == "gen"
+	if !ok || flags.NArg() > 0 || needsDir != (*dir != "") {
 		_, _ = fmt.Fprintln(stderr, usage)
 		return 2
 	}
@@ -57,7 +56,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 
 func check(out io.Writer, runner *vectors.Runner, dir string) error {
 	if err := runner.Check(os.DirFS(dir)); err != nil {
-		return err
+		return fmt.Errorf("%s: %w", dir, err)
 	}
 	_, err := fmt.Fprintf(out, "ok: %d vectors in %d suites hold (spec %s)\n", runner.Count(), len(runner.Suites()), core.V0_9_0_Draft1_1)
 	return err
@@ -67,11 +66,12 @@ func check(out io.Writer, runner *vectors.Runner, dir string) error {
 func generate(out io.Writer, runner *vectors.Runner, dir string) error {
 	files, err := runner.Generate(os.DirFS(dir))
 	if err != nil {
-		return err
+		return fmt.Errorf("%s: %w", dir, err)
 	}
-	for name, data := range files {
+	for _, suite := range runner.Suites() { // always in the same order
+		name := vectors.FileName(suite.Name)
 		// #nosec G306 -- the vectors are public
-		if err := os.WriteFile(filepath.Join(dir, name), data, 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, name), files[name], 0o644); err != nil {
 			return err
 		}
 	}
