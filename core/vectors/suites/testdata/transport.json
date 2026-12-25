@@ -820,7 +820,7 @@
     {
       "name": "http-unsigned",
       "mode": "reject",
-      "description": "E08-05: the same request without an RFC 9421 signature; the envelope signature is correct; rejected when the HTTP signature is verified (08 §3).",
+      "description": "E08-05: the same request without an RFC 9421 signature; the envelope signature is correct; rejected when Signature-Input and Signature are parsed (08 §3).",
       "input": {
         "body": "{\"context_id\":\"ctx-7d2f0c1e\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-0001\",\"metadata\":{\"trace-id\":\"0af7651916cd43dd\"},\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"aGVsbG8gZnJvbSBhZ2VudCBB\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"role\":\"agent\",\"signature\":\"GMaWOjjV+gsSJthnyGmEzq2T4sURX/AY56oZ5qtAFlS+zKPYmXAvBUwCJ+nFahSYjKxzMjGv7W71txXWws3SAQ==\",\"task_id\":\"task-0001\"}",
         "fields": [

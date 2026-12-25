@@ -84,8 +84,8 @@ func messageInput(s sigSpec) map[string]any {
 // httpCases returns the cases of errata §11 for the HTTP binding of 08.
 func httpCases() []vectors.Case {
 	const (
-		sized    = "; rejected when the size of the body is checked (08 §1)."
-		verified = "; rejected when the HTTP signature is verified (08 §3)."
+		sized  = "; rejected when the size of the body is checked (08 §1)."
+		parsed = "; rejected when Signature-Input and Signature are parsed (08 §3)."
 		// 03 §3 only recommends to cover x-sage-did; 08 §3 requires it.
 		covered  = "; rejected when the covered components of the HTTP signature are checked (08 §3)."
 		compared = "; rejected when the headers are compared with the body (08 §3)."
@@ -119,7 +119,7 @@ func httpCases() []vectors.Case {
 	in = messageInput(messageRequest())
 	fields := in["fields"].([]any)
 	in["fields"] = fields[:len(fields)-2]
-	add("http-unsigned", "E08-05: the same request without an RFC 9421 signature; the envelope signature is correct"+verified, obs.ReasonMalformed, in)
+	add("http-unsigned", "E08-05: the same request without an RFC 9421 signature; the envelope signature is correct"+parsed, obs.ReasonMalformed, in)
 	return cases
 }
 
