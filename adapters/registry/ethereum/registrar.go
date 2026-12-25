@@ -179,8 +179,14 @@ const (
 	// Progress.Until.
 	Committed
 
-	// Expired: Register came too late. Commit is the next step again; it uses
-	// the stake that is already paid.
+	// Closing: it is too late for Register, but until Progress.End the registry
+	// takes a transaction of an earlier call. Wait for Registered or Expired
+	// before a new application for the same DID. Commit pays the whole stake for
+	// it if the DID gets registered in between, and Register then fails.
+	Closing
+
+	// Expired: the application was not registered and cannot be any more. Commit
+	// is the next step again; it uses the stake that is already paid.
 	Expired
 
 	// Registered: Activate is the next step, if the agent is not active yet.
@@ -190,10 +196,11 @@ const (
 // Progress says how far the registration of an application got.
 type Progress struct {
 	Stage Stage
-	// From and Until are when Register works, for Committed and Expired. They
-	// are times of the chain. Register reads the block before the latest one,
-	// so it can take half a minute after From until it works.
-	From, Until time.Time
+	// From and Until are when Register works, and End is the last moment at
+	// which the registry takes its transaction, for Committed, Closing and
+	// Expired. They are times of the chain. Register reads the block before the
+	// latest one, so it can take half a minute after From until it works.
+	From, Until, End time.Time
 }
 
 // Progress reads the last commitment of the account. It works without anything
@@ -257,9 +264,12 @@ func (r *Registrar) progress(opts *bind.CallOpts, now time.Time, a Application) 
 	case c.revealed:
 		return Progress{Stage: Registered}, nil
 	}
-	p := Progress{Stage: Committed, From: c.made.Add(commitMinDelay), Until: c.until()}
-	if now.After(p.Until) {
+	p := Progress{Stage: Committed, From: c.made.Add(commitMinDelay), Until: c.until(), End: c.made.Add(commitMaxDelay)}
+	switch {
+	case now.After(p.End):
 		p.Stage = Expired
+	case now.After(p.Until):
+		p.Stage = Closing
 	}
 	return p, nil
 }
@@ -345,7 +355,7 @@ func (r *Registrar) Register(ctx context.Context, a Application) (TxHash, error)
 			return call{}, misstep("the account is not committed to this application")
 		case p.Stage == Registered:
 			return call{}, misstep("the application is registered already")
-		case p.Stage == Expired:
+		case p.Stage != Committed:
 			return call{}, misstep("the commitment expired")
 		case now.Before(p.From):
 			return call{}, misstep("the commitment is less than a minute old")

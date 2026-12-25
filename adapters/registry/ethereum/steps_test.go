@@ -136,7 +136,9 @@ func TestRegisterNeedsItsCommitment(t *testing.T) {
 		"too early":         {time.Minute - time.Second, nil, ErrStep, Committed},
 		"after a minute":    {time.Minute, nil, nil, Committed},
 		"after 55 minutes":  {55 * time.Minute, nil, nil, Committed},
-		"nearly an hour":    {55*time.Minute + time.Second, nil, ErrStep, Expired},
+		"after the reserve": {55*time.Minute + time.Second, nil, ErrStep, Closing},
+		"after an hour":     {time.Hour, nil, ErrStep, Closing}, // the registry still takes it
+		"over an hour":      {time.Hour + time.Second, nil, ErrStep, Expired},
 		"after a long time": {48 * time.Hour, nil, ErrStep, Expired},
 	} {
 		n, o := newNode(t, oneAgent(t)), newNode(t, oneAgent(t))
@@ -153,8 +155,8 @@ func TestRegisterNeedsItsCommitment(t *testing.T) {
 			t.Errorf("%s: stage %d, %v", name, p.Stage, err)
 		}
 		made := n.account.committed.made
-		if timed := c.stage == Committed || c.stage == Expired; timed != p.From.Equal(made.Add(time.Minute)) || timed != p.Until.Equal(made.Add(55*time.Minute)) {
-			t.Errorf("%s: from %s until %s", name, p.From, p.Until)
+		if timed := c.stage != NotCommitted && c.stage != Registered; timed != p.From.Equal(made.Add(time.Minute)) || timed != p.Until.Equal(made.Add(55*time.Minute)) || timed != p.End.Equal(made.Add(time.Hour)) {
+			t.Errorf("%s: from %s until %s, end %s", name, p.From, p.Until, p.End)
 		}
 		quiet(t, name, n, o)
 		if _, err := r.Register(t.Context(), a); !errors.Is(err, c.want) {
