@@ -283,10 +283,8 @@ func (r *Registrar) Commit(ctx context.Context, a Application, stake *big.Int) (
 			return call{}, invalid("a timestamp is out of range")
 		case c.hash == hash && c.revealed:
 			return call{}, misstep("the application is registered already")
-		case c.hash == hash && c.open(now):
-			return call{}, misstep("the account is committed to this application already")
 		case c.open(now):
-			return call{}, misstep("the account is committed to another application")
+			return call{}, misstep("the account has an open commitment")
 		}
 		paid, err := r.reader.registry.CommitmentDeposits(opts, r.from)
 		if err != nil {
