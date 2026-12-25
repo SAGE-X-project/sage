@@ -39,8 +39,13 @@ type ServerOptions struct {
 	// such as "https://agent-b.example", without a path. Behind a proxy it
 	// is the address of the proxy. A request that was signed for another
 	// address is refused (03 §2, E03-22), so with a wrong Origin every request
-	// is, with the reason "signature".
+	// is, with the reason "signature". It begins with "https://", except for a
+	// loopback address with PlaintextLoopback.
 	Origin string
+	// Plaintext says which requests without TLS are taken: none, unless the
+	// host decides otherwise. The others are refused like any message that
+	// fails, with the reason "plaintext".
+	Plaintext Plaintext
 	// Handler is the application. Like Precheck, it is called by several
 	// goroutines at the same time.
 	Handler wire.Handler
@@ -75,6 +80,7 @@ type Server struct {
 	agent     *agent
 	responder *wire.Responder
 	target    string
+	plaintext Plaintext
 	precheck  func(context.Context, wire.Parsed) error
 }
 
@@ -88,11 +94,14 @@ func NewServer(c Config, o ServerOptions) (*Server, error) {
 	if err != nil {
 		return nil, errors.Join(ErrConfig, err)
 	}
+	if !o.Plaintext.allows(o.Origin) {
+		return nil, ErrConfig
+	}
 	r, err := wire.NewResponder(a.messages, a.envelopes, o.Handler)
 	if err != nil {
 		return nil, errors.Join(ErrConfig, err)
 	}
-	return &Server{agent: a, responder: r, target: target, precheck: o.Precheck}, nil
+	return &Server{agent: a, responder: r, target: target, plaintext: o.Plaintext, precheck: o.Precheck}, nil
 }
 
 // messagesAt returns the target URI of the endpoint at origin.
@@ -143,6 +152,9 @@ func (s *Server) read(r *http.Request) (httpsig.Request, wire.Parsed, error) {
 	var none wire.Parsed
 	lim := s.agent.settings.Limits()
 	req := httpsig.Request{Method: r.Method, Target: s.target, Header: r.Header}
+	if err := s.plaintext.Check(r); err != nil {
+		return req, none, err
+	}
 	if r.Method != http.MethodPost || r.RequestURI != Path {
 		return req, none, reject(obs.ReasonMalformed, "the request is not POST /messages")
 	}
