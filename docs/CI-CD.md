@@ -102,7 +102,6 @@ make test-hpke
 
 **Triggers:**
 - Push to `main` or `dev`
-- Version tags (`v*`)
 - Pull requests to `main`
 
 **Jobs:**
@@ -115,8 +114,8 @@ make test-hpke
 - Image tagging strategy:
   - `latest` for main branch
   - `dev` for dev branch
-  - Semver tags for releases (`v1.0.0`, `v1.0`, `v1`)
   - SHA-based tags for traceability
+- The images of a version come only from the release workflow, which signs them
 
 #### Security Scan
 - Trivy vulnerability scanner
@@ -207,8 +206,8 @@ gitleaks detect
 
 #### Docker Release
 - Multi-arch Docker image
-- Pushes to ghcr.io with version tags
-- Tagged as `latest` and specific versions
+- Pushes to ghcr.io with version tags without `v` (`1.0.0`, `1.0`, `1`) and `latest`
+- Signs the image and stores its provenance (see SECURITY.md)
 
 **Example:**
 ```bash
