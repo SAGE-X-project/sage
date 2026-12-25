@@ -18,6 +18,8 @@ Both follow SAGE 0.9.0-draft.1.1. This guide goes task by task. Every command pr
 - [Replace the kem key](#replace-the-kem-key)
 - [A lost or stolen key](#a-lost-or-stolen-key)
 - [Deactivate and bring back an agent](#deactivate-and-bring-back-an-agent)
+- [End an agent and get the stake back](#end-an-agent-and-get-the-stake-back)
+- [Agent cards](#agent-cards)
 - [Import a key of the earlier tools](#import-a-key-of-the-earlier-tools)
 - [Old command, new command](#old-command-new-command)
 - [Troubleshooting](#troubleshooting)
@@ -182,7 +184,21 @@ The registry notices a DID that is already registered only in the next step, whe
 sage-did register did:sage:ethereum:my-agent
 ```
 
-`register` needs the file that `commit` wrote below `~/.sage/applications/`, and removes it when it is done.
+`register` needs the file that `commit` wrote below `~/.sage/applications/`, and removes it when it is done. Use it within 55 minutes: it stops five minutes before the hour ends, because the transaction also needs time.
+
+From this step on everybody can read the DID and the public keys. If the transaction fails on the chain, somebody else can register them first, so take the stake back and start again with a new DID and new keys.
+
+`status` says at any time how far the registration got and what to do next:
+
+```bash
+sage-did status did:sage:ethereum:my-agent
+```
+
+If you missed the hour, run the same `commit` again. The registry still has the stake, so you do not pay it twice. To give the registration up before `register`, take the stake back:
+
+```bash
+sage-did withdraw did:sage:ethereum:my-agent
+```
 
 **6. Activate, after the activation delay.** The registry sets the delay. It is one hour unless the owner of the contract changed it.
 
@@ -267,7 +283,31 @@ Verifiers trust none of the keys of an inactive agent. This takes effect when th
 sage-did activate did:sage:ethereum:my-agent
 ```
 
-The tools have no command for the stake. The registry contract decides what happens to it.
+The stake stays in the registry in the meantime.
+
+## End an agent and get the stake back
+
+`close` ends an inactive agent for good and returns the stake to the account key that registered it. The registry allows it 30 days after the registration.
+
+```bash
+sage-did deactivate did:sage:ethereum:my-agent
+sage-did close did:sage:ethereum:my-agent
+```
+
+Nobody can register the DID or its signing keys again, you included. The command asks first; in a script, use `--yes`.
+
+## Agent cards
+
+A card is a signed JSON document that shows other agents what the registry has about your agent.
+
+```bash
+sage-did card generate did:sage:ethereum:my-agent > card.json
+sage-did card verify did:sage:ethereum:my-agent card.json
+```
+
+`generate` signs with a signing key that the registry lists, `--key NAME` for one with a name. The `capabilities` member of the file that you gave to `commit` or `update`, a list of texts, becomes the capabilities of the card. Its `endpoints` member, a list of objects with `type` and `uri`, becomes further services. Make a new card after `update` and after you replaced the signing key, because the old one is refused then.
+
+`verify` asks the registry, so it takes the DID that you expect and not only the card. It fails if the card is of another agent. Name, description, capabilities and services in its output are the words of the agent, and nobody checked them.
 
 ## Import a key of the earlier tools
 
@@ -305,7 +345,7 @@ sage-crypto import did:sage:ethereum:my-agent --role account --in account.hex
 | `sage-did activate COMMIT-HASH` | `sage-did activate DID` |
 | `sage-did resolve --format text --output F` | `sage-did resolve DID > F`. The output is always JSON. |
 | `sage-did update --name N` | Not possible in the registry. `sage-did update DID --endpoint U` changes the endpoint. |
-| `sage-did deactivate --yes` | `sage-did deactivate DID`. It asks nothing. |
+| `sage-did deactivate --yes` | `sage-did deactivate DID`. It asks nothing and does not return the stake. For that, `sage-did close DID`. |
 | `sage-did list --owner A` | No replacement |
 | `sage-did verify`, `sage-did debug` | `sage-did resolve DID`: see `accepted` in the output and the exit status |
 | `sage-did key add DID F` | `sage-crypto import` or `generate`, then `sage-did key add DID --key NAME` |
@@ -313,7 +353,7 @@ sage-crypto import did:sage:ethereum:my-agent --role account --in account.hex
 | `sage-did key revoke DID KEY-HASH` | `sage-did key revoke DID --public-key HEX` |
 | `sage-did key approve` | Not needed. The registry checks the proof of a key itself. |
 | `sage-did key verify-pop` | `sage-did resolve DID` checks the proof of the signing key |
-| `sage-did card ...` | Not available now. It comes back with the new agent card code. |
+| `sage-did card generate`, `card validate`, `card show` | `sage-did card generate DID` and `sage-did card verify DID FILE` |
 | `--rpc`, `--contract`, `--chain` | [The network file](#the-network-file) |
 | `--private-key` | The account key in the store |
 | `~/.sage/commitments/` | `~/.sage/applications/`. An old commitment cannot be continued: commit again. |
@@ -359,19 +399,24 @@ Errors go to standard error, and the exit status is 1.
 |---|---|
 | `ethereum: agent not registered` | The registry does not list the DID, or the registration is not final yet. |
 | `a verifier does not accept this agent` | See `active` and `keys` in the output. After `register` the agent still needs `activate`. |
-| `... exists: this DID has an application. Continue with "register", or remove the file to give it up` | Run `sage-did register`. If the hour is over, remove the file and commit again, which pays the stake again. |
-| `the registry refuses the transaction: "Reveal too soon"` | Wait one minute after `commit`. |
-| `the registry refuses the transaction: "Commitment expired"` | More than one hour has passed since `commit`. Remove the application file and commit again. |
-| `the registry refuses the transaction: "DID already registered"` | Somebody else has this DID. Choose another one. |
+| `... exists: "sage-did status ..." says how to go on with that registration` | There is a registration of this DID already. Run `sage-did status`. |
+| `ethereum: not the next step of the registration: ...` | Run `sage-did status`. It says from when until when `register` works. |
+| `the registry refuses the transaction: "DID already registered"` | Somebody has this DID. Take the stake back with `sage-did withdraw` and choose another one. |
+| `the registry refuses the transaction: "Stake still locked"` | `close` works 30 days after the registration. |
+| `the registry refuses the transaction: "Agent is active"` | Run `sage-did deactivate` before `close`. |
+| `the registry refuses the transaction: "Agent already closed"` | The agent was ended for good. |
+| `refused (key_not_eligible): ...` for a card | The registry does not list the key that signed the card any more. Its owner has to make a new card. |
+| `refused (peer_mismatch): ...` for a card | It is the card of another agent. |
 | `the registry refuses the transaction: "X25519 requires ECDSA signature for ownership proof"` or `"Invalid signature length"` | The registry is from a version of the contract that wants a proof for a kem key, which 0.9.0-draft.1.1 does not have. Such a registry only takes agents that you commit with `--no-kem`. |
 | `the registry refuses the transaction: "Activation delay not passed"` | Try again later. |
 | `the registry refuses the transaction: "Not agent owner"` | The account key is not the one that registered the agent. See `owner` in `sage-did resolve`, and `--account`. |
 | `the registry refuses the transaction: "Cannot revoke last key"` | Add a key first, or deactivate the agent. |
-| `the registry refuses the transaction: "Key already used"` or `"Public key already used"` | An agent lists the key, or it was revoked. Make a new one. After `"Public key already used"` commit again with it. |
+| `the registry refuses the transaction: "Key already used"` or `"Public key already used"` | An agent lists the key, or it was revoked. Make a new one. After `"Public key already used"` run `sage-did withdraw` and commit again with it. |
 | `ethereum: the agent does not list this key` | See `keys` in `sage-did resolve` for the public keys. |
 | `ethereum: invalid application: made for another registry or account` | Use the network file and the account key that `commit` used. |
 | `ethereum: the balance of the account is too low` | Send ether to the address of the account key. If you just did, wait for a few blocks. |
-| `ethereum: the fee is over the limit` | Gas is expensive now. Wait, or raise `--max-fee`. |
+| `ethereum: the fee is over the limit` | Gas is expensive now. Wait, or raise `--max-fee`. `commit` refuses too if the limit is too low for `register`, which costs by far the most. |
+| `warning: ...; waiting for the transaction all the same` | One node refused the transaction or did not answer, and another one took it. The tool goes on. |
 | `ethereum: the account has a pending transaction` | Wait until the earlier transaction is in a block. |
-| `transaction 0x... is not confirmed and may still succeed: context deadline exceeded` | The tool stopped waiting after `--wait` (default 5 minutes). Look the transaction up before you repeat the command. After `commit`, go on with `register`. |
+| `transaction 0x... is not confirmed and may still succeed: context deadline exceeded` | The tool stopped waiting after `--wait` (default 5 minutes). Look the transaction up before you repeat the command. After `commit`, `sage-did status` shows whether it arrived. |
 | `the endpoint must be an https URL without a user name` | Other agents only connect to `https`. |

@@ -18,6 +18,8 @@
 - [kem 키 교체하기](#kem-키-교체하기)
 - [키를 잃어버렸거나 도난당했을 때](#키를-잃어버렸거나-도난당했을-때)
 - [에이전트를 비활성화하고 되살리기](#에이전트를-비활성화하고-되살리기)
+- [에이전트를 끝내고 스테이크 돌려받기](#에이전트를-끝내고-스테이크-돌려받기)
+- [에이전트 카드](#에이전트-카드)
 - [이전 도구의 키 가져오기](#이전-도구의-키-가져오기)
 - [옛 명령 대신 쓸 명령](#옛-명령-대신-쓸-명령)
 - [문제 해결](#문제-해결)
@@ -182,7 +184,21 @@ DID가 이미 등록되어 있는지는 다음 단계에서야 레지스트리�
 sage-did register did:sage:ethereum:my-agent
 ```
 
-`register`는 `commit`이 `~/.sage/applications/`에 써 둔 파일을 읽고, 등록이 끝나면 그 파일을 지운다.
+`register`는 `commit`이 `~/.sage/applications/`에 써 둔 파일을 읽고, 등록이 끝나면 그 파일을 지운다. 55분 안에 실행한다. 트랜잭션이 처리될 시간도 필요하므로, 1시간이 끝나기 5분 전부터는 도구가 보내지 않는다.
+
+이 단계부터는 누구나 DID와 공개키를 볼 수 있다. 트랜잭션이 체인에서 실패하면 다른 사람이 먼저 등록할 수 있으므로, 스테이크를 돌려받고 새 DID와 새 키로 다시 시작한다.
+
+등록이 어디까지 되었고 다음에 무엇을 할지는 언제든 `status`로 확인한다.
+
+```bash
+sage-did status did:sage:ethereum:my-agent
+```
+
+1시간을 넘겼으면 같은 `commit`을 다시 실행한다. 스테이크는 레지스트리에 남아 있으므로 두 번 내지 않는다. `register`를 하기 전에 등록을 그만두려면 스테이크를 돌려받는다.
+
+```bash
+sage-did withdraw did:sage:ethereum:my-agent
+```
 
 **6. 활성화 대기 시간이 지나면 activate를 실행한다.** 대기 시간은 레지스트리가 정한다. 컨트랙트 소유자가 바꾸지 않았다면 1시간이다.
 
@@ -267,7 +283,31 @@ sage-did deactivate did:sage:ethereum:my-agent
 sage-did activate did:sage:ethereum:my-agent
 ```
 
-스테이크를 다루는 명령은 없다. 스테이크를 어떻게 처리할지는 레지스트리 컨트랙트가 정한다.
+비활성 상태인 동안 스테이크는 레지스트리에 남아 있다.
+
+## 에이전트를 끝내고 스테이크 돌려받기
+
+`close`는 비활성 에이전트를 완전히 끝내고, 에이전트를 등록한 account 키로 스테이크를 돌려준다. 등록하고 30일이 지나야 할 수 있다.
+
+```bash
+sage-did deactivate did:sage:ethereum:my-agent
+sage-did close did:sage:ethereum:my-agent
+```
+
+끝낸 뒤에는 그 DID와 서명 키를 아무도 다시 등록할 수 없고, 본인도 마찬가지다. 그래서 실행하기 전에 한 번 묻는다. 스크립트에서는 `--yes`를 붙인다.
+
+## 에이전트 카드
+
+카드는 레지스트리에 있는 에이전트의 정보를 다른 에이전트에게 보여 주는, 서명된 JSON 문서다.
+
+```bash
+sage-did card generate did:sage:ethereum:my-agent > card.json
+sage-did card verify did:sage:ethereum:my-agent card.json
+```
+
+`generate`는 레지스트리에 올라 있는 서명 키로 서명한다. 이름이 있는 키는 `--key NAME`으로 고른다. `commit`이나 `update`에 준 기능 목록 파일에서 `capabilities`에 적은 문자열 목록이 카드의 기능이 된다. `endpoints`에 `type`과 `uri`가 있는 객체의 목록을 적으면 카드의 다른 서비스가 된다. `update`를 했거나 서명 키를 바꿨으면 카드를 새로 만든다. 옛 카드는 거부된다.
+
+`verify`는 레지스트리에 물어보고 확인한다. 카드만 받지 않고, 기대하는 DID도 함께 받는다. 다른 에이전트의 카드이면 실패한다. 출력에 나오는 이름, 설명, 기능, 서비스는 그 에이전트가 직접 쓴 말이고 아무도 확인하지 않았다.
 
 ## 이전 도구의 키 가져오기
 
@@ -305,7 +345,7 @@ sage-crypto import did:sage:ethereum:my-agent --role account --in account.hex
 | `sage-did activate COMMIT-HASH` | `sage-did activate DID`를 쓴다 |
 | `sage-did resolve --format text --output F` | `sage-did resolve DID > F`를 쓴다. 출력은 항상 JSON이다 |
 | `sage-did update --name N` | 이름은 레지스트리에서 바꿀 수 없다. 엔드포인트는 `sage-did update DID --endpoint U`로 바꾼다 |
-| `sage-did deactivate --yes` | `sage-did deactivate DID`를 쓴다. 확인 질문이 없다 |
+| `sage-did deactivate --yes` | `sage-did deactivate DID`를 쓴다. 확인 질문이 없고 스테이크를 돌려주지 않는다. 스테이크는 `sage-did close DID`로 돌려받는다 |
 | `sage-did list --owner A` | 대신할 명령이 없다 |
 | `sage-did verify`, `sage-did debug` | `sage-did resolve DID`를 쓴다. 출력의 `accepted`와 종료 코드를 본다 |
 | `sage-did key add DID F` | `sage-crypto import`나 `generate`로 키를 저장소에 넣고 `sage-did key add DID --key NAME`을 쓴다 |
@@ -313,7 +353,7 @@ sage-crypto import did:sage:ethereum:my-agent --role account --in account.hex
 | `sage-did key revoke DID KEY-HASH` | `sage-did key revoke DID --public-key HEX`를 쓴다 |
 | `sage-did key approve` | 필요 없다. 키의 증명은 레지스트리가 직접 검사한다 |
 | `sage-did key verify-pop` | `sage-did resolve DID`가 서명 키의 증명을 검사한다 |
-| `sage-did card ...` | 지금은 없다. 새 에이전트 카드 코드와 함께 다시 나온다 |
+| `sage-did card generate`, `card validate`, `card show` | `sage-did card generate DID`와 `sage-did card verify DID FILE`을 쓴다 |
 | `--rpc`, `--contract`, `--chain` | [네트워크 파일](#네트워크-파일)에 적는다 |
 | `--private-key` | 저장소에 있는 account 키를 쓴다 |
 | `~/.sage/commitments/` | `~/.sage/applications/`를 쓴다. 옛 commit은 이어서 할 수 없으므로 commit을 다시 실행한다 |
@@ -359,19 +399,24 @@ sage-crypto import did:sage:ethereum:my-agent --role account --in account.hex
 |---|---|
 | `ethereum: agent not registered` | 레지스트리에 이 DID가 없거나, 등록이 아직 확정되지 않았다 |
 | `a verifier does not accept this agent` | 출력에서 `active`와 `keys`를 본다. `register` 다음에 `activate`도 해야 한다 |
-| `... exists: this DID has an application. Continue with "register", or remove the file to give it up` | `sage-did register`를 실행한다. 1시간이 지났으면 파일을 지우고 commit을 다시 실행한다. 이때 스테이크를 다시 낸다 |
-| `the registry refuses the transaction: "Reveal too soon"` | `commit` 뒤 1분을 기다린다 |
-| `the registry refuses the transaction: "Commitment expired"` | `commit` 뒤 1시간이 넘었다. 신청 파일을 지우고 commit을 다시 실행한다 |
-| `the registry refuses the transaction: "DID already registered"` | 다른 사람이 이 DID를 쓰고 있다. 다른 DID를 고른다 |
+| `... exists: "sage-did status ..." says how to go on with that registration` | 이 DID의 등록이 이미 진행 중이다. `sage-did status`를 실행한다 |
+| `ethereum: not the next step of the registration: ...` | `sage-did status`를 실행한다. 언제부터 언제까지 `register`를 할 수 있는지 알려 준다 |
+| `the registry refuses the transaction: "DID already registered"` | 이미 등록된 DID다. `sage-did withdraw`로 스테이크를 돌려받고 다른 DID를 고른다 |
+| `the registry refuses the transaction: "Stake still locked"` | `close`는 등록하고 30일이 지나야 할 수 있다 |
+| `the registry refuses the transaction: "Agent is active"` | `close`를 하기 전에 `sage-did deactivate`를 실행한다 |
+| `the registry refuses the transaction: "Agent already closed"` | 이미 완전히 끝낸 에이전트다 |
+| 카드에서 `refused (key_not_eligible): ...` | 카드에 서명한 키가 이제 레지스트리에 없다. 카드 주인이 카드를 새로 만들어야 한다 |
+| 카드에서 `refused (peer_mismatch): ...` | 다른 에이전트의 카드다 |
 | `the registry refuses the transaction: "X25519 requires ECDSA signature for ownership proof"` 또는 `"Invalid signature length"` | 이 레지스트리는 kem 키에도 증명을 요구하는 버전의 컨트랙트다. 0.9.0-draft.1.1에는 그런 증명이 없다. 이런 레지스트리에는 `--no-kem`으로 commit한 에이전트만 등록할 수 있다 |
 | `the registry refuses the transaction: "Activation delay not passed"` | 나중에 다시 시도한다 |
 | `the registry refuses the transaction: "Not agent owner"` | 에이전트를 등록한 account 키가 아니다. `sage-did resolve`의 `owner`와 `--account`를 확인한다 |
 | `the registry refuses the transaction: "Cannot revoke last key"` | 다른 키를 먼저 올리거나 에이전트를 비활성화한다 |
-| `the registry refuses the transaction: "Key already used"` 또는 `"Public key already used"` | 어떤 에이전트가 이 키를 올려 두었거나, 이미 폐기한 키다. 새 키를 만든다. `"Public key already used"`이면 새 키로 commit을 다시 실행한다 |
+| `the registry refuses the transaction: "Key already used"` 또는 `"Public key already used"` | 어떤 에이전트가 이 키를 올려 두었거나, 이미 폐기한 키다. 새 키를 만든다. `"Public key already used"`이면 `sage-did withdraw`를 하고 새 키로 commit을 다시 실행한다 |
 | `ethereum: the agent does not list this key` | `sage-did resolve`의 `keys`에서 공개키를 확인한다 |
 | `ethereum: invalid application: made for another registry or account` | `commit`할 때 쓴 네트워크 파일과 account 키를 쓴다 |
 | `ethereum: the balance of the account is too low` | account 키의 주소로 이더를 보낸다. 방금 보냈다면 블록이 몇 개 더 생길 때까지 기다린다 |
-| `ethereum: the fee is over the limit` | 지금 가스가 비싸다. 기다리거나 `--max-fee`를 올린다 |
+| `ethereum: the fee is over the limit` | 지금 가스가 비싸다. 기다리거나 `--max-fee`를 올린다. 수수료가 가장 많이 드는 단계는 `register`이고, 한도가 그 단계에 모자라면 `commit`도 거부한다 |
+| `warning: ...; waiting for the transaction all the same` | 노드 하나가 트랜잭션을 거부하거나 답하지 않았지만 다른 노드가 받았다. 도구는 계속 기다린다 |
 | `ethereum: the account has a pending transaction` | 앞선 트랜잭션이 블록에 들어갈 때까지 기다린다 |
-| `transaction 0x... is not confirmed and may still succeed: context deadline exceeded` | 도구가 `--wait`에 정한 시간(기본값 5분)만큼 기다리고 멈췄다. 명령을 되풀이하기 전에 트랜잭션이 어떻게 되었는지 찾아본다. `commit`이었다면 `register`를 이어서 실행한다 |
+| `transaction 0x... is not confirmed and may still succeed: context deadline exceeded` | 도구가 `--wait`에 정한 시간(기본값 5분)만큼 기다리고 멈췄다. 명령을 되풀이하기 전에 트랜잭션이 어떻게 되었는지 찾아본다. `commit`이었다면 `sage-did status`로 도착했는지 확인한다 |
 | `the endpoint must be an https URL without a user name` | 다른 에이전트는 `https`로만 연결한다. `https` URL을 적는다 |
