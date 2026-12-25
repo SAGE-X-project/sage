@@ -563,7 +563,7 @@ func integer(v any) (int64, error) {
 // is the only reason to reject it.
 func rfc9421Rejects() []vectors.Case {
 	const (
-		sized   = "rejected by the field size limit before parsing (E03-21)"
+		sized   = "rejected when the size of the field is checked, before it is parsed (03 §1)"
 		parsed  = "rejected when Signature-Input and Signature are parsed (03 §5 step 1)"
 		checked = "rejected when the signature parameters are checked (03 §5 step 2)"
 		covered = "rejected when the covered components are checked (03 §5 step 2)"

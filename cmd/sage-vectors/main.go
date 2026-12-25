@@ -61,8 +61,9 @@ func check(out io.Writer, runner *vectors.Runner, dir string) error {
 	return err
 }
 
-// generate keeps the random outputs that the directory already has. It reads
-// and writes inside of the directory only: a link that leads out is refused.
+// generate keeps the random outputs that the directory already has. A symbolic
+// link that is absolute or leads out of the directory is refused before
+// anything is written; a hard link is not noticed.
 func generate(out io.Writer, runner *vectors.Runner, dir string) error {
 	root, err := os.OpenRoot(dir)
 	if err != nil {

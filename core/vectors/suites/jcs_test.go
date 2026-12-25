@@ -152,6 +152,32 @@ func TestDescriptionsNameNoFunction(t *testing.T) {
 	}
 }
 
+// TestRejectDescriptionsNameStage: the README of the vectors promises that the
+// description of a reject vector names the stage at which the input is
+// refused, with the place of the specification that has the rule.
+func TestRejectDescriptionsNameStage(t *testing.T) {
+	r, err := NewRunner()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stage := regexp.MustCompile(`; rejected when [^;()]+ \(0\d §\d+(\.\d+)?( step \d+)?\)\.( |$)`)
+	for _, s := range r.Suites() {
+		rejects := 0
+		for _, c := range s.Cases {
+			if c.Mode != vectors.ModeReject {
+				continue
+			}
+			rejects++
+			if n := len(stage.FindAllString(c.Description, -1)); n != 1 {
+				t.Errorf("%s/%s names %d stages: %q", s.Name, c.Name, n, c.Description)
+			}
+		}
+		if rejects == 0 {
+			t.Errorf("%s has no reject vector", s.Name)
+		}
+	}
+}
+
 // TestRejectInputsAreStrict makes sure a reject vector cannot pass for the
 // wrong reason, such as an input map the case cannot read.
 func TestRejectInputsAreStrict(t *testing.T) {

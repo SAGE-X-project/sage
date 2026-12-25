@@ -45,6 +45,8 @@ const (
 	// lowOrderPoint is an X25519 public key of order 8, in base64url. Its
 	// shared secret with every private key is all zero.
 	lowOrderPoint = "4Ot6fDtBuK4WVuP68Z_EatoJjeucMrH9hmIFFl9JuAA"
+	// atSharedSecret is the stage of both agents that refuses lowOrderPoint.
+	atSharedSecret = "rejected when the shared secret ssE2E is checked (04 §3)"
 )
 
 // hpkeInit is an init that the suite builds and sends on its own, without
@@ -117,38 +119,47 @@ func (i hpkeInit) envelope(nonce string) wireEnvelope {
 func hpkeInitRejects() []vectors.Case {
 	good := baseInit(hpkeCtx, popDID, respDID)
 	const otherDID = "did:sage:ethereum:0x3333333333333333333333333333333333333333"
+	const (
+		signature = "rejected when the signature of the envelope is verified (04 §6.0)"
+		ctxSyntax = "rejected when the syntax of ctxID is checked (04 §2)"
+		parsed    = "rejected when the init payload is parsed (04 §6)"
+		agents    = "rejected when initDid and respDid are checked (04 §6)"
+		timed     = "rejected when ts is checked (04 §6)"
+		computed  = "rejected when info and exportCtx are recomputed (04 §6)"
+		reserved  = "rejected when the nonce of the init payload is reserved (04 §6)"
+	)
 	var cases []vectors.Case
-	add := func(name, desc string, reason obs.Reason, e wireEnvelope, prior ...wireEnvelope) {
+	add := func(name, desc, stage string, reason obs.Reason, e wireEnvelope, prior ...wireEnvelope) {
 		in := map[string]any{"envelope": e.canonical(), "key_label": labelEd25519A, "recipient": respDID,
 			"kem_label": labelX25519B, "verify_at": wireCreated}
 		if len(prior) > 0 {
 			in["prior"] = []any{prior[0].canonical()}
 		}
 		cases = append(cases, vectors.Case{Name: name, Mode: vectors.ModeReject, Input: in, Reject: rejectInit, Reason: reason,
-			Description: desc + ". envelope is the WireMessage as the responder recipient, whose KEM key is that of kem_label, receives it at verify_at (Unix seconds)."})
+			Description: desc + "; " + stage + ". envelope is the WireMessage as the responder recipient, whose KEM key is that of kem_label, receives it at verify_at (Unix seconds)."})
 	}
 	signed := func(i hpkeInit) wireEnvelope { return i.envelope(wireNonce).signed() }
-	add("init-payload-only-signature", "E04-04 (SN-1): the draft.1 form, a signature over the payload bytes only", obs.ReasonSignature,
+	add("init-payload-only-signature", "E04-04 (SN-1): the draft.1 form, a signature over the payload bytes only", signature, obs.ReasonSignature,
 		good.envelope(wireNonce).signedOver(good.payload()))
-	add("info-mismatch", "E04-06: info names another context", obs.ReasonParameters,
+	add("info-mismatch", "E04-06: info names another context", computed, obs.ReasonParameters,
 		signed(good.with("info", hpkeInfo("ctx-other", popDID, respDID))))
-	add("exportctx-mismatch", "E04-06: exportCtx names another context", obs.ReasonParameters,
+	add("exportctx-mismatch", "E04-06: exportCtx names another context", computed, obs.ReasonParameters,
 		signed(good.with("exportCtx", hpkeExportContext("ctx-other"))))
-	add("initdid-not-signer", "E04-06: initDid is not the did of the envelope", obs.ReasonPeerMismatch, signed(baseInit(hpkeCtx, otherDID, respDID)))
-	add("respdid-other", "E04-06: respDid is another agent than the receiver", obs.ReasonRecipient, signed(baseInit(hpkeCtx, popDID, otherDID)))
-	add("ts-outside-window", "04 §6: ts is 121 s before the responder's time", obs.ReasonStale, signed(good.with("ts", initTime(-121*time.Second))))
-	add("ts-outside-window-future", "04 §6: ts is 121 s after the responder's time", obs.ReasonFuture, signed(good.with("ts", initTime(121*time.Second))))
-	add("nonce-replay", "E04-14: the init of prior, which was accepted, in a second envelope", obs.ReasonReplay,
+	add("initdid-not-signer", "E04-06: initDid is not the did of the envelope", agents, obs.ReasonPeerMismatch, signed(baseInit(hpkeCtx, otherDID, respDID)))
+	add("respdid-other", "E04-06: respDid is another agent than the receiver", agents, obs.ReasonRecipient, signed(baseInit(hpkeCtx, popDID, otherDID)))
+	add("ts-outside-window", "04 §6: ts is 121 s before the responder's time", timed, obs.ReasonStale, signed(good.with("ts", initTime(-121*time.Second))))
+	add("ts-outside-window-future", "04 §6: ts is 121 s after the responder's time", timed, obs.ReasonFuture, signed(good.with("ts", initTime(121*time.Second))))
+	add("nonce-replay", "E04-14: the init of prior, which was accepted, in a second envelope", reserved, obs.ReasonReplay,
 		good.envelope("8e3f1d2c-5b9a-4a6f-8d4e-2b3c4d5e6f70").signed(), signed(good))
-	add("nonce-not-uuid", "E04-06: nonce is text that is no UUID", obs.ReasonIdentifier, signed(good.with("nonce", "n-0123456789abcdef")))
-	add("nonce-not-uuid-upper-case", "E04-06: nonce is a UUID in upper case", obs.ReasonIdentifier, signed(good.with("nonce", strings.ToUpper(hpkeNonce))))
-	add("enc-31-bytes", "E04-06: enc decodes to 31 bytes", obs.ReasonMalformed, signed(good.with("enc", b64url(labelSeed(labelHPKE + "enc")[:31]))))
-	add("ephc-padded", "E04-06: ephC has base64 padding", obs.ReasonNonCanonical, signed(good.with("ephC", good.members["ephC"]+"=")))
-	add("ctx-with-pipe", "E04-05: ctxID is \"a|init=b\"; info and exportCtx are computed with it", obs.ReasonIdentifier, signed(baseInit("a|init=b", popDID, respDID)))
-	add("init-unknown-member", "E04-06: a ninth member", obs.ReasonUnknownMember, signed(good.with("v", "v1")))
-	add("init-duplicate-member", "E04-06, E02-02: nonce is there twice, with the same value", obs.ReasonDuplicate,
+	add("nonce-not-uuid", "E04-06: nonce is text that is no UUID", parsed, obs.ReasonIdentifier, signed(good.with("nonce", "n-0123456789abcdef")))
+	add("nonce-not-uuid-upper-case", "E04-06: nonce is a UUID in upper case", parsed, obs.ReasonIdentifier, signed(good.with("nonce", strings.ToUpper(hpkeNonce))))
+	add("enc-31-bytes", "E04-06: enc decodes to 31 bytes", parsed, obs.ReasonMalformed, signed(good.with("enc", b64url(labelSeed(labelHPKE + "enc")[:31]))))
+	add("ephc-padded", "E04-06: ephC has base64 padding", parsed, obs.ReasonNonCanonical, signed(good.with("ephC", good.members["ephC"]+"=")))
+	add("ctx-with-pipe", "E04-05: ctxID is \"a|init=b\"; info and exportCtx are computed with it", ctxSyntax, obs.ReasonIdentifier, signed(baseInit("a|init=b", popDID, respDID)))
+	add("init-unknown-member", "E04-06: a ninth member", parsed, obs.ReasonUnknownMember, signed(good.with("v", "v1")))
+	add("init-duplicate-member", "E04-06, E02-02: nonce is there twice, with the same value", parsed, obs.ReasonDuplicate,
 		signed(hpkeInit{ctx: hpkeCtx, raw: `{"nonce":"` + hpkeNonce + `",` + good.payload()[1:]}))
-	add("ephc-low-order", "E04-10: ephC is a point of order 8, so ssE2E is all zero", obs.ReasonSignature, signed(good.with("ephC", lowOrderPoint)))
+	add("ephc-low-order", "E04-10: ephC is a point of order 8, so ssE2E is all zero", atSharedSecret, obs.ReasonSignature, signed(good.with("ephC", lowOrderPoint)))
 	return cases
 }
 

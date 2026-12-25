@@ -20,7 +20,7 @@ func sageVectors(t *testing.T, args ...string) (code int, stdout, stderr string)
 
 func TestCheck(t *testing.T) {
 	code, out, errs := sageVectors(t, "check", "-dir", stored)
-	if code != 0 || errs != "" || !strings.Contains(out, "211 vectors in 7 suites") {
+	if code != 0 || errs != "" || !strings.Contains(out, "212 vectors in 7 suites") {
 		t.Fatalf("exit %d, stdout %q, stderr %q", code, out, errs)
 	}
 }
@@ -112,7 +112,7 @@ func TestGenerateStaysInTheDirectory(t *testing.T) {
 
 func TestList(t *testing.T) {
 	code, out, _ := sageVectors(t, "list")
-	if code != 0 || strings.Count(out, "\n") != 211+7 || !strings.Contains(out, "transport\n") {
+	if code != 0 || strings.Count(out, "\n") != 212+7 || !strings.Contains(out, "transport\n") {
 		t.Fatalf("exit %d, %d lines", code, strings.Count(out, "\n"))
 	}
 }

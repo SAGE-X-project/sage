@@ -129,7 +129,16 @@ func transportSuite() vectors.Suite {
 			Input:       input, Produce: produceWireMessage,
 		},
 	}
-	reject := func(name, desc string, reason obs.Reason, e wireEnvelope, at int64, prior ...wireEnvelope) {
+	const (
+		formed = "rejected when the sizes and the syntax of the envelope are checked (08 §1)"
+		// 08 §1 lists the members; that there is no other one is in 00 §7.2.
+		exact     = "rejected when the sizes and the syntax of the envelope are checked (00 §7.2)"
+		addressed = "rejected when the recipient is checked (08 §1)"
+		timed     = "rejected when the timing is checked (08 §1)"
+		signature = "rejected when the signature of the envelope is verified (08 §1)"
+		reserved  = "rejected when the nonce is reserved (08 §1)"
+	)
+	reject := func(name, desc, stage string, reason obs.Reason, e wireEnvelope, at int64, prior ...wireEnvelope) {
 		in := map[string]any{"envelope": e.canonical(), "key_label": labelEd25519A, "recipient": respDID, "verify_at": at}
 		if len(prior) > 0 {
 			list := make([]any, len(prior))
@@ -138,7 +147,7 @@ func transportSuite() vectors.Suite {
 			}
 			in["prior"] = list
 		}
-		cases = append(cases, vectors.Case{Name: name, Mode: vectors.ModeReject, Description: desc, Input: in, Reject: rejectEnvelope, Reason: reason})
+		cases = append(cases, vectors.Case{Name: name, Mode: vectors.ModeReject, Description: desc + "; " + stage + ".", Input: in, Reject: rejectEnvelope, Reason: reason})
 	}
 	good := base.signed()
 	for _, m := range []struct {
@@ -147,15 +156,15 @@ func transportSuite() vectors.Suite {
 	}{
 		{"context_id", "ctx-other"}, {"task_id", "task-9999"}, {"metadata", map[string]any{"trace-id": "ffffffffffffffff"}}, {"role", "admin"},
 	} {
-		reject("envelope-member-changed-"+strings.ReplaceAll(m.member, "_", "-"), "E08-01: "+m.member+" of wire-message-ed25519 changed after signing",
+		reject("envelope-member-changed-"+strings.ReplaceAll(m.member, "_", "-"), "E08-01: "+m.member+" of wire-message-ed25519 changed after signing", signature,
 			obs.ReasonSignature, good.with(m.member, m.value), wireCreated)
 	}
-	reject("recipient-other", "E08-01: a correctly signed message whose recipient is another agent than the receiver",
+	reject("recipient-other", "E08-01: a correctly signed message whose recipient is another agent than the receiver", addressed,
 		obs.ReasonRecipient, base.with("recipient", "did:sage:ethereum:0x3333333333333333333333333333333333333333").signed(), wireCreated)
-	reject("created-stale", "E08-01: wire-message-ed25519 received 301 s after created", obs.ReasonStale, good, wireCreated+301)
-	reject("created-future", "E08-01: wire-message-ed25519 received 61 s before created, with the default MaxClockSkew of 60 s",
+	reject("created-stale", "E08-01: wire-message-ed25519 received 301 s after created", timed, obs.ReasonStale, good, wireCreated+301)
+	reject("created-future", "E08-01: wire-message-ed25519 received 61 s before created, with the default MaxClockSkew of 60 s", timed,
 		obs.ReasonFuture, good, wireCreated-61)
-	reject("nonce-replay", "E08-01: a second message with another id and the (did, nonce) of wire-message-ed25519, which was accepted before (prior)",
+	reject("nonce-replay", "E08-01: a second message with another id and the (did, nonce) of wire-message-ed25519, which was accepted before (prior)", reserved,
 		obs.ReasonReplay, base.with("id", "msg-0002").signed(), wireCreated+1, good)
 	for _, f := range []struct {
 		name, rule, desc string
@@ -166,18 +175,18 @@ func transportSuite() vectors.Suite {
 		{"offset", "E08-01 (SN-2)", "the offset +00:00", "2026-09-05T12:00:00+00:00"},
 		{"lower-case", "E08-01 (SN-2)", "a lower-case z", "2026-09-05T12:00:00z"},
 	} {
-		reject("created-forms-"+f.name, f.rule+": created with "+f.desc+"; the message is signed as it is", obs.ReasonMalformed,
+		reject("created-forms-"+f.name, f.rule+": created with "+f.desc+"; the message is signed as it is", formed, obs.ReasonMalformed,
 			base.with("created", f.value).signed(), wireCreated)
 	}
-	reject("signature-member-in-input", "E02-01 (SN-3): the signer kept signature, with the value \"\", in the JCS input",
+	reject("signature-member-in-input", "E02-01 (SN-3): the signer kept signature, with the value \"\", in the JCS input", signature,
 		obs.ReasonSignature, base.signedOver(requestLabel+base.with("signature", "").canonical()), wireCreated)
-	reject("request-signed-with-response-label", "E08-03 (SN-5): the signing input starts with RESPONSE_LABEL",
+	reject("request-signed-with-response-label", "E08-03 (SN-5): the signing input starts with RESPONSE_LABEL", signature,
 		obs.ReasonSignature, base.signedOver(responseLabel+base.canonical()), wireCreated)
-	reject("payload-only-signature", "E08-01: the draft.1 form, a signature over the payload bytes only",
+	reject("payload-only-signature", "E08-01: the draft.1 form, a signature over the payload bytes only", signature,
 		obs.ReasonSignature, base.signedOver("hello from agent A"), wireCreated)
-	reject("payload-noncanonical-base64-padding", "00 §7.2 (DP-2): payload without its padding; the message is signed as it is",
+	reject("payload-noncanonical-base64-padding", "00 §7.2 (DP-2): payload without its padding; the message is signed as it is", formed,
 		obs.ReasonNonCanonical, base.with("payload", "aGVsbG8").signed(), wireCreated)
-	reject("payload-noncanonical-base64-alphabet", "00 §7.2 (DP-2): payload in the URL-safe alphabet; the message is signed as it is",
+	reject("payload-noncanonical-base64-alphabet", "00 §7.2 (DP-2): payload in the URL-safe alphabet; the message is signed as it is", formed,
 		obs.ReasonNonCanonical, base.with("payload", "-_-_").signed(), wireCreated)
 	many := map[string]any{}
 	for i := range wire.MaxMetadataEntries + 1 {
@@ -194,9 +203,9 @@ func transportSuite() vectors.Suite {
 		{"metadata-key-65-bytes", "a metadata key of 65 bytes", "metadata", map[string]any{strings.Repeat("k", 65): "v"}, obs.ReasonMalformed},
 		{"metadata-value-1025-bytes", "a metadata value of 1025 bytes", "metadata", map[string]any{"k": strings.Repeat("v", 1025)}, obs.ReasonMalformed},
 	} {
-		reject(l.name, "E08-11: "+l.desc+"; the message is signed as it is", l.reason, base.with(l.member, l.value).signed(), wireCreated)
+		reject(l.name, "E08-11: "+l.desc+"; the message is signed as it is", formed, l.reason, base.with(l.member, l.value).signed(), wireCreated)
 	}
-	reject("envelope-unknown-member", "E02-03: a member that 08 §1 does not define; the message is signed as it is",
+	reject("envelope-unknown-member", "E02-03: a member that 08 §1 does not define; the message is signed as it is", exact,
 		obs.ReasonUnknownMember, base.with("version", "0.9.0").signed(), wireCreated)
 	cases = append(append(cases, responseCases()...), httpCases()...)
 	return vectors.Suite{Name: "transport", Description: transportDescription, Cases: cases}

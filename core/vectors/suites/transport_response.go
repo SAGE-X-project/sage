@@ -72,8 +72,12 @@ func responseCases() []vectors.Case {
 			Produce: produceFailureBody,
 		},
 	}
-	reject := func(name, desc string, reason obs.Reason, e wireEnvelope) {
-		cases = append(cases, vectors.Case{Name: name, Mode: vectors.ModeReject, Description: desc, Reject: rejectResponse, Reason: reason,
+	const (
+		signature = "rejected when the signature of the response is verified (08 §2)"
+		compared  = "rejected when the response is compared with the request (08 §2)"
+	)
+	reject := func(name, desc, stage string, reason obs.Reason, e wireEnvelope) {
+		cases = append(cases, vectors.Case{Name: name, Mode: vectors.ModeReject, Description: desc + "; " + stage + ".", Reject: rejectResponse, Reason: reason,
 			Input: map[string]any{"request": request, "request_key_label": labelEd25519A, "key_label": labelEd25519B,
 				"response": e.canonical(), "verify_at": wireCreated + 1}})
 	}
@@ -84,19 +88,23 @@ func responseCases() []vectors.Case {
 	}{
 		{"success", false}, {"data", base64.StdEncoding.EncodeToString([]byte("hello from agent C"))}, {"task_id", "task-9999"},
 	} {
-		reject("response-member-changed-"+strings.ReplaceAll(m.member, "_", "-"), "E08-02: "+m.member+" of wire-response-ed25519 changed after signing",
+		reject("response-member-changed-"+strings.ReplaceAll(m.member, "_", "-"), "E08-02: "+m.member+" of wire-response-ed25519 changed after signing", signature,
 			obs.ReasonSignature, good.with(m.member, m.value))
 	}
 	failure := base.with("success", false).signedResponse()
-	reject("response-member-changed-error", "E08-02: error \"internal error\" added after signing to a response with success false",
+	reject("response-member-changed-error", "E08-02: error \"internal error\" added after signing to a response with success false", signature,
 		obs.ReasonSignature, failure.with("error", "internal error"))
-	reject("response-signed-with-request-label", "E08-03 (SN-5): the signing input starts with REQUEST_LABEL",
+	reject("response-signed-with-request-label", "E08-03 (SN-5): the signing input starts with REQUEST_LABEL", signature,
 		obs.ReasonSignature, base.signedBy(labelEd25519B, requestLabel+base.canonical()))
 	body := sha256.Sum256([]byte(request))
-	reject("request-hash-over-body", "E08-02 (SN-4): request_hash is over the text of the request with its signature, not over its signing input; the response is signed as it is",
+	reject("request-hash-over-body", "E08-02 (SN-4): request_hash is over the text of the request with its signature, not over its signing input; the response is signed as it is", compared,
 		obs.ReasonPeerMismatch, base.with("request_hash", base64.RawURLEncoding.EncodeToString(body[:])).signedResponse())
-	reject("response-unsigned-success", "E08-02: wire-response-ed25519 without its signature", obs.ReasonSignature, base)
-	reject("response-other-agent", "E08-02: a correctly signed response whose did is another registered agent than the recipient of the request",
+	const otherNonce = "5f0c1a52-7d3e-4b8a-8c64-0e9b2d71f3a6"
+	other := sha256.Sum256([]byte(requestLabel + baseEnvelope().with("nonce", otherNonce).canonical()))
+	reject("request-hash-other-request", "E08-02: a correctly signed response with the request_hash of another request, which has the same members except for its nonce "+otherNonce, compared,
+		obs.ReasonPeerMismatch, base.with("request_hash", base64.RawURLEncoding.EncodeToString(other[:])).signedResponse())
+	reject("response-unsigned-success", "E08-02: wire-response-ed25519 without its signature", signature, obs.ReasonSignature, base)
+	reject("response-other-agent", "E08-02: a correctly signed response whose did is another registered agent than the recipient of the request", compared,
 		obs.ReasonPeerMismatch, base.with("did", "did:sage:ethereum:0x3333333333333333333333333333333333333333").signedResponse())
 	return cases
 }
