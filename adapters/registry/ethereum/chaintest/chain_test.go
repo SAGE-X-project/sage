@@ -372,10 +372,15 @@ func live(t *testing.T, first, added, both crypto.Signer) {
 		t.Errorf("the last key was revoked: %v", err)
 	}
 
-	h, err := w.AddKey(ctx, d, added)
+	h, err := w.Update(ctx, d, "https://moved.example", nil)
+	c.settle(w, h, err)
+	h, err = w.AddKey(ctx, d, added)
 	c.settle(w, h, err)
 	if key, rec, err = evaluate(); err != nil || !key.Equal(both.Public()) || len(rec.Keys) != 2 {
 		t.Fatalf("after a key was added: %v", err)
+	}
+	if rec.Endpoint != "https://moved.example" || rec.Capabilities != nil {
+		t.Errorf("after the update: %s, %s", rec.Endpoint, rec.Capabilities)
 	}
 	if _, err := w.AddKey(ctx, d, added); !errors.Is(err, ethereum.ErrRefused) {
 		t.Errorf("a key was added twice: %v", err)
