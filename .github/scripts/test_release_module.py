@@ -1,6 +1,8 @@
 """Tests for release_module.py. Run: python3 .github/scripts/test_release_module.py"""
 
+import contextlib
 import hashlib
+import io
 import pathlib
 import sys
 import tempfile
@@ -39,6 +41,8 @@ class TagTest(unittest.TestCase):
             "core/v1.2.3-01",
             "core/v1.2.3-",
             "core/v1.2.3+build",
+            "core/v2.0.0",
+            "core/v10.0.0-rc.1",
             "core/v1.2.3\n",
             "core/v1.2.3 x",
             "core/../v1.2.3",
@@ -85,13 +89,25 @@ class ModTest(unittest.TestCase):
         self.assertEqual(len(self.problems(replace=[("golang.org/x/crypto", "../x")])), 1)
 
 
+class CommandTest(unittest.TestCase):
+    def test_refusal_is_a_failure(self):
+        for args in (["check", "core/v2.0.0"], ["package", "x/v1.0.0", "unused"], ["published", "v1.0.0"]):
+            with self.subTest(args), contextlib.redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(rm.main(args), 1)
+                self.assertTrue(err.getvalue().startswith("release refused: "))
+
+    def test_notes_hold_the_lines_of_go_sum(self):
+        lines = "path v1.0.0 h1:a\npath v1.0.0/go.mod h1:b\n"
+        self.assertIn(f"```\n{lines}```\n", rm.notes(rm.parse_tag("core/v1.0.0"), lines, "c"))
+
+
 class SumsTest(unittest.TestCase):
     def test_files(self):
         with tempfile.TemporaryDirectory() as name:
             d = pathlib.Path(name)
             for file in ("b.zip", "a.json", "NOTES.md", "SHA256SUMS"):
                 (d / file).write_text(file)
-            rm.sums(d)
+            self.assertEqual(rm.main(["sums", name]), 0)
             want = "".join(f"{hashlib.sha256(f.encode()).hexdigest()}  {f}\n" for f in ("a.json", "b.zip"))
             self.assertEqual((d / "SHA256SUMS").read_text(), want)
 

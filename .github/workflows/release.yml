@@ -41,12 +41,12 @@ jobs:
       - name: Verify module checksums
         run: go mod verify
 
-      # With a replace directive, go install <command>@<version> refuses the
-      # module. The modules below core/ and adapters/ are released first
-      # (docs/dev/releasing-modules.md).
-      - name: Check that nothing is replaced
+      # With a replace or an exclude directive, go install <command>@<version>
+      # refuses the module. The modules below core/ and adapters/ are released
+      # first (docs/dev/releasing-modules.md).
+      - name: Check that go install takes the module
         shell: bash
-        run: go mod edit -json | jq --exit-status '.Replace == null'
+        run: go mod edit -json | jq --exit-status '.Replace == null and .Exclude == null'
 
       # Tags of the other modules can be on the same commit. GoReleaser takes
       # the highest tag of a commit unless it is told which one.
@@ -82,6 +82,7 @@ jobs:
   # Docker multi-arch release
   docker-release:
     name: Docker Release
+    needs: goreleaser # no image of a version that is refused above
     runs-on: ubuntu-latest
     permissions:
       contents: read

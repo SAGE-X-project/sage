@@ -6,10 +6,11 @@ docs/dev/releasing-modules.md for the order of the tags.
 
   release_module.py check <tag>           the module can be released as it is
   release_module.py published <tag>       go.mod as a consumer sees it
-  release_module.py package <tag> <dir>   the module zip and the notes
-  release_module.py sums <tag> <dir>      SHA256SUMS of the files in <dir>
+  release_module.py package <tag> <dir>   the module zip, its lines of go.sum
+                                          and the notes
+  release_module.py sums <dir>            SHA256SUMS of the files in <dir>
 
-check and package print name=value lines for $GITHUB_OUTPUT.
+check prints name=value lines for $GITHUB_OUTPUT.
 
 Only the standard library of Python and the go command are used.
 """
@@ -65,6 +66,9 @@ def parse_tag(text):
     if not match:
         raise Refused(f"{text!r} is not the tag of a module, <directory>/v<semantic version>")
     tag = Tag(match[1], match[2])
+    if int(tag.version[1:].split(".")[0]) > 1:
+        # https://go.dev/ref/mod#major-version-suffixes
+        raise Refused(f"{tag.version} needs a module path that ends in its major version, which is not supported here")
     if PSEUDO.search(tag.version):
         raise Refused(f"{tag.version} has the form of a pseudo-version")
     if tag.directory in NOT_RELEASED:
@@ -130,7 +134,8 @@ def published(tag):
 
 
 def package(tag, out, commit):
-    """Writes the module zip that the go command makes and the release notes."""
+    """Writes the module zip that the go command makes, the lines that go.sum
+    of a consumer must hold, and the release notes."""
     with tempfile.TemporaryDirectory() as empty:  # outside of every module
         info = json.loads(run(["go", "mod", "download", "-json", f"{tag.path}@{tag.version}"], cwd=empty))
     origin = info.get("Origin") or {}
@@ -138,8 +143,9 @@ def package(tag, out, commit):
         raise Refused(f"the go command found {tag.version} at {origin.get('Hash')}, the tag is at {commit}")
     out.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(info["Zip"], out / f"{tag.base}.zip")
-    (out / "NOTES.md").write_text(notes(tag, info["Sum"], commit))
-    return info["Sum"]
+    lines = f"{tag.path} {tag.version} {info['Sum']}\n{tag.path} {tag.version}/go.mod {info['GoModSum']}\n"
+    (out / f"{tag.base}.go.sum").write_text(lines)
+    (out / "NOTES.md").write_text(notes(tag, lines, commit))
 
 
 def sums(directory):
@@ -150,34 +156,39 @@ def sums(directory):
     (directory / "SHA256SUMS").write_text("".join(lines))
 
 
-def notes(tag, h1, commit):
+def notes(tag, lines, commit):
     return f"""Go module `{tag.path}`, built from commit `{commit}`.
 
 ```sh
 go get {tag.path}@{tag.version}
 ```
 
-The go command must record this checksum in `go.sum`:
+The go command must record these checksums in `go.sum`:
 
 ```
-{tag.path} {tag.version} {h1}
-```
+{lines}```
 
-The changes are in `CHANGELOG.md`. How to verify the files of this release is
-in `SECURITY.md`, "Verifying releases".
+They are also in the signed file `{tag.base}.go.sum`. How to verify the files
+of this release is in `SECURITY.md`, "Verifying releases". The changes are in
+`CHANGELOG.md`.
 """
 
 
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
-    parser.add_argument("command", choices=["check", "published", "package", "sums"])
-    parser.add_argument("tag")
-    parser.add_argument("directory", nargs="?", type=pathlib.Path)
+    commands = parser.add_subparsers(dest="command", required=True)
+    for name in ("check", "published", "package", "sums"):
+        command = commands.add_parser(name)
+        if name != "sums":
+            command.add_argument("tag")
+        if name in ("package", "sums"):
+            command.add_argument("directory", type=pathlib.Path)
     args = parser.parse_args(argv)
     try:
+        if args.command == "sums":
+            sums(args.directory)
+            return 0
         tag = parse_tag(args.tag)
-        if args.command in ("package", "sums") and args.directory is None:
-            parser.error(f"{args.command} needs a directory")
         if args.command == "check":
             check(tag)
             print(f"directory={tag.directory}")
@@ -187,10 +198,8 @@ def main(argv):
             print(f"prerelease={str(tag.prerelease).lower()}")
         elif args.command == "published":
             published(tag)
-        elif args.command == "package":
-            print("sum=" + package(tag, args.directory, run(["git", "rev-parse", "HEAD"]).strip()))
         else:
-            sums(args.directory)
+            package(tag, args.directory, run(["git", "rev-parse", "HEAD"]).strip())
     except Refused as problem:
         print(f"release refused: {problem}", file=sys.stderr)
         return 1

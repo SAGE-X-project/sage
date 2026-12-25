@@ -26,18 +26,18 @@ defaults:
     shell: bash
 
 jobs:
-  # Runs the code of the module, so it holds no permission to write or to sign.
-  build:
+  # Makes the files that are signed. It runs no code of the module.
+  package:
     name: Check and package
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 10
     permissions:
       contents: read
     outputs:
+      directory: ${{ steps.check.outputs.directory }}
       path: ${{ steps.check.outputs.path }}
       version: ${{ steps.check.outputs.version }}
       prerelease: ${{ steps.check.outputs.prerelease }}
-      sum: ${{ steps.package.outputs.sum }}
     env:
       # The tag is new: ask the repository, not the proxy, and leave the public
       # checksum database alone until every check has passed.
@@ -49,6 +49,9 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      # This catches a mistake. Someone who may create the tag can also change
+      # this file in the commit that it names, so the ruleset of the repository
+      # decides who may create the tags of the modules.
       - name: Check that the tag is on main
         run: git merge-base --is-ancestor HEAD origin/main
       - name: Set up Go
@@ -60,29 +63,26 @@ jobs:
         id: check
         run: python3 .github/scripts/release_module.py check "$TAG" | tee -a "$GITHUB_OUTPUT"
       - name: Package the module
-        id: package
-        run: python3 .github/scripts/release_module.py package "$TAG" "$RUNNER_TEMP/release" | tee -a "$GITHUB_OUTPUT"
+        run: python3 .github/scripts/release_module.py package "$TAG" "$RUNNER_TEMP/release"
       - name: Install syft
         uses: anchore/sbom-action/download-syft@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+      # The scan reads the content of the zip, with the go.mod that a consumer
+      # sees: next to a replace directive, syft lists core without its version.
       - name: Write the SBOM of the package
         env:
           BASE: ${{ steps.check.outputs.base }}
+          DIRECTORY: ${{ steps.check.outputs.directory }}
           MODULE: ${{ steps.check.outputs.path }}
           VERSION: ${{ steps.check.outputs.version }}
         run: |
           mkdir "$RUNNER_TEMP/content"
           unzip -q "$RUNNER_TEMP/release/$BASE.zip" -d "$RUNNER_TEMP/content"
-          syft scan "dir:$RUNNER_TEMP/content/$MODULE@$VERSION" --source-name "$MODULE" --source-version "$VERSION" \
-            --output "cyclonedx-json=$RUNNER_TEMP/release/$BASE.cdx.json"
-          python3 .github/scripts/release_module.py sums "$TAG" "$RUNNER_TEMP/release"
-      - name: Test the module with the versions that a consumer gets
-        env:
-          DIRECTORY: ${{ steps.check.outputs.directory }}
-        run: |
+          content=$RUNNER_TEMP/content/$MODULE@$VERSION
           python3 .github/scripts/release_module.py published "$TAG"
-          cd "$DIRECTORY"
-          go vet ./...
-          go test -count=1 ./...
+          cp "$DIRECTORY/go.mod" "$DIRECTORY/go.sum" "$content"
+          syft scan "dir:$content" --source-name "$MODULE" --source-version "$VERSION" \
+            --output "cyclonedx-json=$RUNNER_TEMP/release/$BASE.cdx.json"
+          python3 .github/scripts/release_module.py sums "$RUNNER_TEMP/release"
       - name: Keep the files for the next job
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -91,10 +91,41 @@ jobs:
           if-no-files-found: error
           retention-days: 5
 
+  # Runs the code of the module and of its dependencies, so it is a job of its
+  # own: on the runner of the first one, a test could change what is signed.
+  test:
+    name: Test with the versions that a consumer gets
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    env:
+      GONOPROXY: github.com/sage-x-project
+      GONOSUMDB: github.com/sage-x-project
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+      - name: Vet and test
+        env:
+          DIRECTORY: ${{ needs.package.outputs.directory }}
+        run: |
+          python3 .github/scripts/release_module.py published "$TAG"
+          cd "$DIRECTORY"
+          go vet ./...
+          go test -count=1 ./...
+
   # Signs and publishes. It checks nothing out and runs no code of the repository.
   publish:
     name: Sign and publish
-    needs: build
+    needs: [package, test]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -115,6 +146,7 @@ jobs:
         with:
           subject-path: |
             release/*.zip
+            release/*.go.sum
             release/*.cdx.json
             release/SHA256SUMS
       - name: Create the release
@@ -122,15 +154,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          PRERELEASE: ${{ needs.build.outputs.prerelease }}
+          PRERELEASE: ${{ needs.package.outputs.prerelease }}
         run: |
           gh release create "$TAG" --verify-tag --latest=false --prerelease="$PRERELEASE" \
-            --title "$TAG" --notes-file NOTES.md ./*.zip ./*.cdx.json SHA256SUMS
+            --title "$TAG" --notes-file NOTES.md ./*.zip ./*.go.sum ./*.cdx.json SHA256SUMS
 
   # Does what SECURITY.md tells a user to do, from the public side.
   verify:
     name: Verify as a user
-    needs: [build, publish]
+    needs: [package, publish]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -154,17 +186,18 @@ jobs:
             gh attestation verify "$file" --repo "$GH_REPO" \
               --signer-workflow "$GH_REPO/.github/workflows/release-module.yml" --source-ref "refs/tags/$TAG"
           done
-      - name: Fetch the module through the public proxy and checksum database
+      - name: Use the module from the public proxy and checksum database
         env:
-          MODULE: ${{ needs.build.outputs.path }}
-          VERSION: ${{ needs.build.outputs.version }}
-          SUM: ${{ needs.build.outputs.sum }}
+          GOPROXY: https://proxy.golang.org # without the fallback to GitHub
+          MODULE: ${{ needs.package.outputs.path }}
+          VERSION: ${{ needs.package.outputs.version }}
         run: |
           mkdir consumer && cd consumer
           go mod init example.invalid/consumer
           # The proxy may still remember that the version did not exist.
           for wait in 0 60 120 240; do
             sleep "$wait"
-            if go get "$MODULE@$VERSION"; then break; fi
+            if go get "$MODULE/...@$VERSION"; then break; fi
           done
-          grep --fixed-strings --line-regexp "$MODULE $VERSION $SUM" go.sum
+          go build "$MODULE/..."
+          test "$(grep --count --fixed-strings --line-regexp -f ../files/*.go.sum go.sum)" = 2

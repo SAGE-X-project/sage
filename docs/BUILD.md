@@ -502,7 +502,7 @@ jobs:
 #!/bin/bash
 # custom-build.sh
 
-VERSION=$(git describe --tags --always)
+VERSION=$(git describe --tags --match 'v*' --always)
 PLATFORMS="linux/amd64 linux/arm64 darwin/amd64 darwin/arm64"
 
 for platform in $PLATFORMS; do
