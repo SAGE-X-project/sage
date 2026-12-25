@@ -34,7 +34,7 @@ import (
 // The wall seconds of a time with a monotonic reading are bits 30 to 62 of
 // its first word (package time, type Time).
 func Shift(t time.Time, d time.Duration) time.Time {
-	*(*uint64)(unsafe.Pointer(&t)) += uint64(d/time.Second) << 30
+	*(*uint64)(unsafe.Pointer(&t)) += uint64(d/time.Second) << 30 // #nosec G103 -- used only by tests, see above
 	return t
 }
 

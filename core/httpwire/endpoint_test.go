@@ -71,7 +71,7 @@ func newSite(t testing.TB, h http.HandlerFunc, change func(server, client *Confi
 	alice, sent := config(t, aliceDID, edKey(t, 1), s.reg, core.DefaultLimits())
 	s.got, s.sent, s.bobClock = got, sent, bob.Clock.(*clock.Fixed)
 	s.carol, _ = config(t, carolDID, edKey(t, 3), s.reg, core.DefaultLimits())
-	o := EndpointOptions{Origin: s.origin, Challenge: challenge, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	o := EndpointOptions{Origin: s.origin, Plaintext: PlaintextLoopback, Challenge: challenge, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.calls.Add(1)
 		s.handler(w, r)
 	})}
@@ -210,7 +210,7 @@ func TestEndpointRoundTrip(t *testing.T) {
 		}
 	}
 	rec := httptest.NewRecorder()
-	if s.endpoint.ServeHTTP(rec, hr); rec.Code != http.StatusOK || hr.ContentLength != -1 {
+	if s.endpoint.ServeHTTP(rec, connected(hr, tcp("127.0.0.1:80"), "127.0.0.1:5000")); rec.Code != http.StatusOK || hr.ContentLength != -1 {
 		t.Errorf("%d", rec.Code)
 	}
 	s.quiet(t)
@@ -540,7 +540,7 @@ func TestTransportRefuses(t *testing.T) {
 		w.Header().Set("Content-Type", "text/plain")
 		_, _ = w.Write([]byte("yes"))
 	}, nil)
-	carol, err := NewEndpoint(s.carol, EndpointOptions{Origin: s.origin, Challenge: challenge, Handler: http.HandlerFunc(s.handler)})
+	carol, err := NewEndpoint(s.carol, EndpointOptions{Origin: s.origin, Plaintext: PlaintextLoopback, Challenge: challenge, Handler: http.HandlerFunc(s.handler)})
 	if err != nil {
 		t.Fatal(err)
 	}

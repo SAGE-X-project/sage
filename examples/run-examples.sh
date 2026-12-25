@@ -32,7 +32,7 @@ print_error() {
 # Function to check if Go is installed
 check_go() {
     if ! command -v go &> /dev/null; then
-        print_error "Go is not installed. Please install Go 1.24.0 or higher."
+        print_error "Go is not installed. Please install Go 1.26.0 or higher."
         exit 1
     fi
     
