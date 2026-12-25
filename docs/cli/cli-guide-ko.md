@@ -347,7 +347,7 @@ sage-crypto import did:sage:ethereum:my-agent --role account --in account.hex
 |---|---|
 | `sage-crypto generate --type T --format jwk\|pem --output F` | `sage-crypto generate DID --type T`를 쓴다. 키는 암호화된 저장소에만 들어가고, 암호화하지 않은 파일로는 나오지 않는다 |
 | `sage-crypto generate --format storage --storage-dir D --key-id K` | `sage-crypto generate DID --name NAME`을 쓴다. 키는 암호화된 저장소에 들어간다 |
-| `sage-crypto generate --stdout-private` | 할 수 없다. 개인키를 출력하는 명령은 없다 |
+| `--output` 없이 `sage-crypto generate`를 써서 키를 출력하기 | 할 수 없다. 개인키를 출력하는 명령은 없다 |
 | `sage-crypto list --storage-dir D` | `sage-crypto list --keys D`를 쓴다 |
 | `sage-crypto address generate` | `sage-crypto show DID --role account`를 쓴다. 이더리움 주소만 나온다 |
 | `sage-crypto address parse` | 대신할 명령이 없다 |

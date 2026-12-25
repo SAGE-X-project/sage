@@ -347,7 +347,7 @@ sage-crypto import did:sage:ethereum:my-agent --role account --in account.hex
 |---|---|
 | `sage-crypto generate --type T --format jwk\|pem --output F` | `sage-crypto generate DID --type T`. The key goes into the encrypted store, never into a plain file. |
 | `sage-crypto generate --format storage --storage-dir D --key-id K` | `sage-crypto generate DID --name NAME`, in the encrypted store |
-| `sage-crypto generate --stdout-private` | Not possible. No command prints a private key. |
+| `sage-crypto generate` without `--output`, to print the key | Not possible. No command prints a private key. |
 | `sage-crypto list --storage-dir D` | `sage-crypto list --keys D` |
 | `sage-crypto address generate` | `sage-crypto show DID --role account`, for Ethereum only |
 | `sage-crypto address parse` | No replacement |
