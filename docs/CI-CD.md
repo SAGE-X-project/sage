@@ -200,7 +200,7 @@ gitleaks detect
 - Scans the image for linux/amd64 with Trivy and uploads the results to GitHub Security. Findings do not stop the release
 
 #### Tag the image
-- Runs only when the image is signed and scanned
+- Runs only when the image is signed, and after the scan, also when the scan fails
 - Sets the version tags without `v` (`1.0.0`, `1.0`, `1`) and `latest`. A pre-release gets only its full version
 
 **Example:**

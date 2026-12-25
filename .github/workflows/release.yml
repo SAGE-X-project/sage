@@ -86,7 +86,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
-        run: gh release edit "$GITHUB_REF_NAME" --verify-tag --draft=false
+        run: gh release edit "$GITHUB_REF_NAME" --tag "$GITHUB_REF_NAME" --verify-tag --draft=false
 
   # Pushes and signs the multi-architecture image without a tag. It gets its
   # tags in the last job, so that no tag names an image without a signature.
@@ -117,6 +117,8 @@ jobs:
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          cache-image: false # nothing that another workflow wrote goes into a release
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -205,6 +207,8 @@ jobs:
   image-tags:
     name: Tag the image
     needs: [docker-release, image-scan]
+    # Findings do not stop a release, so a scanner that fails does not either.
+    if: ${{ !cancelled() && needs.docker-release.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       packages: write

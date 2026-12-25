@@ -57,8 +57,9 @@ more than three tags are pushed at once.
 3. The root module, after one more pull request: its `go.mod` requires the
    released versions of `core` and of the adapters and has no `replace`
    directive left. `go install <command>@<version>` refuses a module that has
-   one, and so does `release.yml`. The same pull request sets the file
-   `VERSION`, which `make build` puts into the commands.
+   one, and so does `release.yml`. The same pull request sets the version
+   with `tools/scripts/update-version.sh X.Y.Z`. A command that `go install`
+   builds reports the version in `pkg/version/version.go`, not the tag.
 
 ```bash
 git switch main && git pull --ff-only
