@@ -60,10 +60,15 @@ type Signer interface {
 	// which an es256k signer signs the Keccak-256; the other signers refuse.
 	// The adapter builds that payload, not the core. The signers of this
 	// package check its first byte only. A key store should decode it and
-	// check the chain, the recipient and the value, and should refuse a
-	// message that starts with 0x02 under every other purpose: its signature
-	// would be valid for a transaction. The key is the account that pays for
-	// registry transactions and need not be the signing key of an agent.
+	// check the chain, the recipient and the value. The key is the account
+	// that pays for registry transactions and need not be the signing key of
+	// an agent.
+	//
+	// For every other purpose msg is text, and a key store should refuse one
+	// that does not start with a printable ASCII character, as the signers of
+	// this package do. What Ethereum gives a meaning to starts with another
+	// byte: transactions with 0x01 to 0x04 or 0xc0 and above, authorisations
+	// with 0x05, signed messages and data with 0x19.
 	Sign(ctx context.Context, p Purpose, msg []byte) (Signature, error)
 }
 
@@ -73,7 +78,8 @@ type Signer interface {
 // (06-did-sage.md §4 defines proofs for Ed25519 and secp256k1 only),
 // PurposeRegistryTx with a message that does not start with the type byte
 // 0x02 of an EIP-1559 transaction or on a signer that is not es256k, and any
-// other purpose with a message that starts with that byte.
+// other purpose with a message that does not start with a printable ASCII
+// character.
 var ErrPurpose = errors.New("crypto: signature purpose not supported")
 
 // ErrSigningKey is returned for private key bytes that are not a valid key.
@@ -226,16 +232,21 @@ func (s *p256Signer) Sign(ctx context.Context, p Purpose, msg []byte) (Signature
 	return ParseSignature(AlgP256, out)
 }
 
-// registryTxType starts the signing payload of an EIP-1559 transaction. No
-// message that the core builds for another purpose starts with it: they are
-// text or JSON.
+// registryTxType starts the signing payload of an EIP-1559 transaction.
 const registryTxType = "\x02"
 
 func ready(ctx context.Context, p Purpose, msg []byte) error {
+	ok := false
 	switch {
-	case p == PurposeUnknown, p >= purposeEnd,
-		p == PurposePoP && !bytes.HasPrefix(msg, []byte(popPrefix)),
-		(p == PurposeRegistryTx) != bytes.HasPrefix(msg, []byte(registryTxType)):
+	case p == PurposeUnknown, p >= purposeEnd:
+	case p == PurposePoP:
+		ok = bytes.HasPrefix(msg, []byte(popPrefix))
+	case p == PurposeRegistryTx:
+		ok = bytes.HasPrefix(msg, []byte(registryTxType))
+	default: // text or JSON
+		ok = len(msg) > 0 && msg[0] >= ' ' && msg[0] <= '~'
+	}
+	if !ok {
 		return ErrPurpose
 	}
 	return ctx.Err()

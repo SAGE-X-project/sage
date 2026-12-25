@@ -144,34 +144,9 @@ Initiator                                    Responder
 - Non-interactive key agreement
 - Authenticated encryption (AEAD)
 
-#### 4. Handshake Module (`handshake/`)
+#### 4. Handshake Module (removed)
 
-```
-handshake/
-├── client.go          # Handshake initiator
-├── server.go          # Handshake responder
-├── types.go           # Message types (Invitation, Request, Response, Complete)
-└── utils.go           # Peer caching and lifecycle management
-```
-
-**Handshake Protocol Phases:**
-```
-Phase 1: Invitation
-  - Server advertises service endpoint
-  - Includes DID and public key info
-
-Phase 2: Request
-  - Client sends DID-signed request
-  - Includes ephemeral public key for HPKE
-
-Phase 3: Response
-  - Server responds with signed acknowledgment
-  - Includes server's ephemeral key
-
-Phase 4: Complete
-  - Both parties derive session key
-  - Session is established and cached
-```
+The four-phase `handshake` package was deprecated and has been deleted. The HPKE module above establishes sessions.
 
 #### 5. Session Module (`session/`)
 

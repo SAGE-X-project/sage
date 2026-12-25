@@ -39,10 +39,9 @@
 // The policy knows only addresses. It cannot tell that a public address
 // belongs to the host's own network, and it allows every port.
 //
-// Only the operator client reuses connections. When a peer sends data that no
-// request waits for, net/http writes up to 4 KiB of it, quoted, to the default
-// logger of package log. Without reuse that is rare but not excluded: a peer
-// can still send data before the request.
+// Each request has a connection of its own. On one that waits for its next
+// request, net/http would write what the peer sends to the default logger of
+// package log, which belongs to the host.
 package fetch
 
 import (
@@ -53,6 +52,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"net/netip"
 	"net/url"
 	"syscall"
@@ -64,13 +64,6 @@ import (
 const (
 	defaultTimeout        = 30 * time.Second
 	defaultConnectTimeout = 10 * time.Second
-
-	// Bounds of the connections that an operator client keeps for reuse.
-	// Without the bound per host, net/http would keep two, and every burst of
-	// requests to one node would open new connections.
-	maxIdleConns        = 100
-	maxIdleConnsPerHost = 16
-	idleTimeout         = 90 * time.Second
 )
 
 // ErrOptions is returned for options without a positive bound, and by a
@@ -149,17 +142,17 @@ type Client struct {
 
 // NewRegistry returns a client for endpoints read from registry data.
 func NewRegistry(o RegistryOptions) (*Client, error) {
-	return newClient(o.Options, newPolicy(o.DevelopmentLoopback, false), false)
+	return newClient(o.Options, newPolicy(o.DevelopmentLoopback, false))
 }
 
 // NewOperator returns a client for endpoints that the operator of the host
 // configured. An endpoint that comes from anyone else, a peer included,
 // needs NewRegistry.
 func NewOperator(o Options) (*Client, error) {
-	return newClient(o, newPolicy(true, true), true)
+	return newClient(o, newPolicy(true, true))
 }
 
-func newClient(o Options, p policy, reuse bool) (*Client, error) {
+func newClient(o Options, p policy) (*Client, error) {
 	if !o.valid() {
 		return nil, ErrOptions
 	}
@@ -169,14 +162,10 @@ func newClient(o Options, p policy, reuse bool) (*Client, error) {
 	c := &Client{policy: p, options: o}
 	c.transport = &http.Transport{
 		Proxy:                  nil, // never http.ProxyFromEnvironment
-		DialContext:            c.DialContext,
-		TLSClientConfig:        &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: o.RootCAs},
-		TLSHandshakeTimeout:    o.ConnectTimeout,
+		DialContext:            c.dialPlain,
+		DialTLSContext:         c.dialTLS,
 		DisableCompression:     true, // a signed body must arrive as it was sent
-		DisableKeepAlives:      !reuse,
-		MaxIdleConns:           maxIdleConns,
-		MaxIdleConnsPerHost:    maxIdleConnsPerHost,
-		IdleConnTimeout:        idleTimeout,
+		DisableKeepAlives:      true,
 		MaxResponseHeaderBytes: core.SpecMaxHeaderBytes,
 	}
 	return c, nil
@@ -283,7 +272,14 @@ func (c *Client) RoundTrip(req *http.Request) (*http.Response, error) {
 		return nil, err
 	}
 	ctx, cancel := context.WithTimeout(req.Context(), c.options.Timeout)
-	resp, err := c.transport.RoundTrip(req.WithContext(ctx))
+	var state *tls.ConnectionState
+	resp, err := c.transport.RoundTrip(req.WithContext(httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
+		GotConn: func(i httptrace.GotConnInfo) {
+			if h, ok := i.Conn.(*heldConn); ok {
+				state = h.state
+			}
+		},
+	})))
 	if err != nil {
 		cancel()
 		return nil, fail(err)
@@ -293,7 +289,7 @@ func (c *Client) RoundTrip(req *http.Request) (*http.Response, error) {
 		cancel()
 		return nil, fail(errors.New("the peer switched protocols"))
 	}
-	resp.Request = req
+	resp.Request, resp.TLS = req, state
 	if resp.Body == http.NoBody { // also the response to HEAD, whatever length it declares
 		cancel()
 		return resp, nil

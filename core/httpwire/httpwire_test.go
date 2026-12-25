@@ -230,7 +230,7 @@ func newWorld(t testing.TB, s setup) *world {
 		s.bobCfg(&bob)
 	}
 	var err error
-	w.server, err = NewServer(bob, ServerOptions{Origin: w.origin, Precheck: s.precheck,
+	w.server, err = NewServer(bob, ServerOptions{Origin: w.origin, Plaintext: PlaintextLoopback, Precheck: s.precheck,
 		Handler: func(ctx context.Context, m wire.VerifiedMessage) (wire.Response, error) {
 			w.mu.Lock()
 			w.handled = append(w.handled, m)
@@ -325,6 +325,30 @@ func (w *world) raw(t testing.TB, method, target, extra string, h http.Header, b
 	out, err := io.ReadAll(conn)
 	if err != nil {
 		t.Fatalf("%v after %q", err, out)
+	}
+	return string(out)
+}
+
+// early announces a body of 5 bytes, does not send it, and returns the first
+// bytes of the answer, as many as want has with a date.
+func (w *world) early(t testing.TB, target string, h http.Header, want string) string {
+	t.Helper()
+	conn, err := net.Dial("tcp", w.addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	_ = conn.SetDeadline(time.Now().Add(20 * time.Second))
+	var b bytes.Buffer
+	fmt.Fprintf(&b, "POST %s HTTP/1.1\r\nHost: %s\r\nContent-Length: 5\r\n", target, w.addr)
+	_ = h.Write(&b)
+	b.WriteString("\r\n")
+	if _, err := conn.Write(b.Bytes()); err != nil {
+		t.Fatal(err)
+	}
+	out := make([]byte, len(want)-len("X")+len(http.TimeFormat))
+	if n, err := io.ReadFull(conn, out); err != nil {
+		t.Fatalf("%v after %q", err, out[:n])
 	}
 	return string(out)
 }
@@ -618,6 +642,9 @@ func TestRefusedRequests(t *testing.T) {
 	t.Run("over 1 MiB without a length", func(t *testing.T) {
 		req, _ := signedRequest(t, w.client, w.origin, message(t))
 		w.refused(t, w.raw(t, "POST", Path, "Transfer-Encoding: chunked\r\n", req.Header, chunked(make([]byte, 1<<20+1))), obs.ReasonTooLarge)
+	})
+	t.Run("unsigned, without its body", func(t *testing.T) { // the answer does not wait for it
+		w.refused(t, w.early(t, Path, http.Header{"Content-Type": {contentType}}, failureAnswer), obs.ReasonMalformed)
 	})
 	t.Run("over 1 MiB announced", func(t *testing.T) { // the answer does not wait for the body
 		req, _ := signedRequest(t, w.client, w.origin, message(t))

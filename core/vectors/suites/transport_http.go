@@ -22,6 +22,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"crypto/tls"
 	"encoding/base64"
 	"errors"
 	"net/http"
@@ -171,7 +172,7 @@ func rejectMessageRequest(in map[string]any) error {
 	if err != nil {
 		return err
 	}
-	r.Header, r.RequestURI = req.Header, httpwire.Path
+	r.Header, r.RequestURI, r.TLS = req.Header, httpwire.Path, &tls.ConnectionState{}
 	a := &answer{header: http.Header{}}
 	s.ServeHTTP(a, r)
 	switch {

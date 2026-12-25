@@ -52,6 +52,10 @@ func (p Provenance) Signer() did.DID { return p.c.Signer }
 // KeyID returns the id of that key, for logs only (01 §4, E01-13).
 func (p Provenance) KeyID() crypto.KeyID { return crypto.KeyIDOf(p.c.Key) }
 
+// Key returns that key, or nil for the zero value. It is a function of this
+// package and no method, so a host that gets a Provenance gets no key with it.
+func Key(p Provenance) crypto.PublicKey { return p.c.Key }
+
 // Alg returns the algorithm of that key.
 func (p Provenance) Alg() crypto.Alg {
 	if p.c.Key == nil {

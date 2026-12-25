@@ -158,15 +158,15 @@ func Transport() vectors.Suite {
 	reject("nonce-replay", "E08-01: a second message with another id and the (did, nonce) of wire-message-ed25519, which was accepted before (prior)",
 		obs.ReasonReplay, base.with("id", "msg-0002").signed(), wireCreated+1, good)
 	for _, f := range []struct {
-		name, desc string
-		value      any
+		name, rule, desc string
+		value            any
 	}{
-		{"number", "a number of Unix seconds", wireCreated},
-		{"fraction", "fractional seconds", "2026-09-05T12:00:00.000Z"},
-		{"offset", "the offset +00:00", "2026-09-05T12:00:00+00:00"},
-		{"lower-case", "a lower-case z", "2026-09-05T12:00:00z"},
+		{"number", "E08-01 (SN-2), E02-05", "a number of Unix seconds", wireCreated},
+		{"fraction", "E08-01 (SN-2)", "fractional seconds", "2026-09-05T12:00:00.000Z"},
+		{"offset", "E08-01 (SN-2)", "the offset +00:00", "2026-09-05T12:00:00+00:00"},
+		{"lower-case", "E08-01 (SN-2)", "a lower-case z", "2026-09-05T12:00:00z"},
 	} {
-		reject("created-forms-"+f.name, "E08-01 (SN-2): created with "+f.desc+"; the message is signed as it is", obs.ReasonMalformed,
+		reject("created-forms-"+f.name, f.rule+": created with "+f.desc+"; the message is signed as it is", obs.ReasonMalformed,
 			base.with("created", f.value).signed(), wireCreated)
 	}
 	reject("signature-member-in-input", "E02-01 (SN-3): the signer kept signature, with the value \"\", in the JCS input",

@@ -122,8 +122,7 @@ run_all_tests() {
         github.com/sage-x-project/sage/cmd/... || true
     
     run_chapter 7 "Session Management" \
-        github.com/sage-x-project/sage/pkg/agent/session \
-        github.com/sage-x-project/sage/pkg/agent/handshake || true
+        github.com/sage-x-project/sage/pkg/agent/session || true
     
     run_chapter 8 "HPKE" \
         github.com/sage-x-project/sage/pkg/agent/hpke || true
