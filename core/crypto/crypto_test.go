@@ -459,7 +459,7 @@ func TestSigners(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, p := range []Purpose{PurposeUnknown, PurposePoP, PurposePoP + 1} {
+			for _, p := range []Purpose{PurposeUnknown, PurposePoP, PurposeRegistryTx, PurposeRegistryTx + 1} {
 				if _, err := s.Sign(ctx, p, []byte("m")); !errors.Is(err, ErrPurpose) {
 					t.Fatalf("purpose %d: %v", p, err)
 				}
@@ -692,4 +692,48 @@ func TestX25519PublicKey(t *testing.T) {
 	if _, ok := any(k).(PublicKey); ok {
 		t.Fatal("an X25519 key must not be a signing PublicKey (DP-3.2)")
 	}
+}
+
+// A registry transaction is signed over Keccak-256 of the typed payload, as
+// Ethereum defines it, by an es256k key only. The signer refuses any other
+// message, so a request for a transaction signature cannot obtain a signature
+// that is valid as something else, and the other way round for the other
+// curves, which no Ethereum transaction uses.
+func TestPurposeRegistryTx(t *testing.T) {
+	ctx := context.Background()
+	payload := []byte{0x02, 0xc1, 0x80}
+
+	k1 := mustSigner(t, NewSecp256k1Signer)
+	sig, err := k1.Sign(ctx, PurposeRegistryTx, payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !verifyES256KDigest(k1.Public().(*secp256k1Key), sig.Bytes(), keccak256(payload)) {
+		t.Fatal("not a signature over Keccak-256 of the payload")
+	}
+	for name, msg := range map[string][]byte{
+		"empty":              nil,
+		"legacy transaction": {0xc1, 0x80},
+		"access list type":   {0x01, 0xc1, 0x80},
+		"HTTP signature":     []byte(`"@method": POST`),
+		"PoP challenge":      []byte(popPrefix + "did:sage:ethereum:0x00:00"),
+	} {
+		if _, err := k1.Sign(ctx, PurposeRegistryTx, msg); !errors.Is(err, ErrPurpose) {
+			t.Errorf("%s: got %v, want ErrPurpose", name, err)
+		}
+	}
+	for name, s := range map[string]Signer{"ed25519": mustSigner(t, NewEd25519Signer), "p-256": mustSigner(t, NewP256Signer)} {
+		if _, err := s.Sign(ctx, PurposeRegistryTx, payload); !errors.Is(err, ErrPurpose) {
+			t.Errorf("%s: got %v, want ErrPurpose", name, err)
+		}
+	}
+}
+
+func mustSigner(t *testing.T, mk func(secret.Bytes) (Signer, error)) Signer {
+	t.Helper()
+	s, err := mk(labelSecret("sage-core/crypto-test/registry-tx"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
 }
