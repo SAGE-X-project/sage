@@ -653,8 +653,8 @@ func rfc9421Rejects() []vectors.Case {
 			with(func(s *sigSpec) { s.url += "?q=1"; insert(s, `"@authority"`, `"@query-param";name="q"`) }), obs.ReasonCoverage),
 		req("authority-not-normal", "E03-08", "the default port in the target URI (https://agent-b.example:443/...), so @authority is agent-b.example:443, re-signed over that value (a verifier that normalised @authority instead of rejecting it would fail the signature)", covered,
 			with(func(s *sigSpec) { s.url = strings.Replace(s.url, "agent-b.example/", "agent-b.example:443/", 1) }), obs.ReasonCoverage),
-		req("component-param-sf", "E03-09", `"content-digest";sf covered after "content-digest" (a dictionary, whose value ;sf does not change), re-signed`, covered,
-			with(func(s *sigSpec) { insert(s, `"content-digest"`, `"content-digest";sf`) }), obs.ReasonCoverage),
+		req("component-param-sf", "E03-09", `"content-type";sf covered instead of "content-type", re-signed`, covered,
+			with(func(s *sigSpec) { s.replace(`"content-type"`, `"content-type";sf`) }), obs.ReasonCoverage),
 		req("req-in-request", "03 §4", `"@method";req covered after "@method", with the value POST, re-signed`, covered,
 			with(func(s *sigSpec) { insert(s, `"@method"`, `"@method";req`) }), obs.ReasonCoverage),
 		resp("response-no-status", "E03-10", `"@status" removed from the covered components, re-signed`, covered,
@@ -680,10 +680,9 @@ func rfc9421Rejects() []vectors.Case {
 				param(s, `;keyid="`+reqKeyID+`"`, `;keyid="`+reqDID+`"`)
 				s.prior = []map[string]any{baseRequest().received()}
 			}), obs.ReasonReplay),
-		req("keyid-bad-did", "E03-14", "keyid did:sage:ethereum:a/b (a path character in the identifier) and without x-sage-did, which would name another DID, re-signed", signer,
+		req("keyid-bad-did", "E03-14", "keyid and X-SAGE-DID did:sage:ethereum:a/b (a path character in the identifier), re-signed", signer,
 			with(func(s *sigSpec) {
-				s.dropField("x-sage-did")
-				s.drop(`"x-sage-did"`)
+				s.setField("x-sage-did", "did:sage:ethereum:a/b")
 				param(s, `;keyid="`+reqKeyID+`"`, `;keyid="did:sage:ethereum:a/b"`)
 			}), obs.ReasonIdentifier),
 		req("keyid-bad-fragment", "E03-14", "keyid "+reqDID+"#1 (a fragment that is not key-<n>), re-signed", signer,

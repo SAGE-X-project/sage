@@ -456,8 +456,14 @@ func TestCardChecks(t *testing.T) {
 		"66-byte key":          {obs.ReasonMalformed, func(_, _ object, ks []any) { key(ks, 2, make([]byte, 66)) }},
 
 		// 07 §3 steps 2 and 3.
-		"method of another DID":    {obs.ReasonIdentifier, func(_, p object, _ []any) { p["verificationMethod"] = bobDID + "#key-1" }},
-		"method is key-1x":         {obs.ReasonIdentifier, func(_, p object, _ []any) { p["verificationMethod"] = aliceDID + "#key-1x" }},
+		"method of another DID": {obs.ReasonIdentifier, func(_, p object, _ []any) { p["verificationMethod"] = bobDID + "#key-1" }},
+		"method is key-1x":      {obs.ReasonIdentifier, func(_, p object, _ []any) { p["verificationMethod"] = aliceDID + "#key-1x" }},
+		"method and entry of another DID": {obs.ReasonIdentifier, func(_, p object, ks []any) {
+			entry(ks, 0)["id"], p["verificationMethod"] = bobDID+"#key-1", bobDID+"#key-1"
+		}},
+		"method and entry are key-1x": {obs.ReasonIdentifier, func(_, p object, ks []any) {
+			entry(ks, 0)["id"], p["verificationMethod"] = aliceDID+"#key-1x", aliceDID+"#key-1x"
+		}},
 		"method is key-01":         {obs.ReasonIdentifier, func(_, p object, _ []any) { p["verificationMethod"] = aliceDID + "#key-01" }},
 		"method is the DID":        {obs.ReasonIdentifier, func(_, p object, _ []any) { p["verificationMethod"] = aliceDID }},
 		"method names no entry":    {obs.ReasonIdentifier, func(_, p object, _ []any) { p["verificationMethod"] = aliceDID + "#key-4" }},

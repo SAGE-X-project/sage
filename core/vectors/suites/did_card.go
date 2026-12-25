@@ -170,7 +170,6 @@ func didCards() ([]vectors.Case, error) {
 
 func cardRejects(m *popMaterial) ([]vectors.Case, error) {
 	entry := func(f *cardFixture, n int) map[string]any { return f.card["publicKey"].([]any)[n-1].(map[string]any) }
-	rename := func(f *cardFixture, id string) { entry(f, 1)["id"], f.proof["verificationMethod"] = id, id }
 	otherKEM, err := kemPublic(labelX25519B)
 	if err != nil {
 		return nil, err
@@ -185,16 +184,16 @@ func cardRejects(m *popMaterial) ([]vectors.Case, error) {
 			func(f *cardFixture) { entry(f, 2)["publicKeyHex"] = hex.EncodeToString(otherKEM) }},
 		{"card-hex-missing", "E07-03: #key-2, which is not the key of the proof, has no publicKeyHex", obs.ReasonMalformed,
 			func(f *cardFixture) { delete(entry(f, 2), "publicKeyHex") }},
-		{"card-vm-other-did", "E07-04: verificationMethod is #key-1 of another DID than id, and the first publicKey entry has that id", obs.ReasonIdentifier,
-			func(f *cardFixture) { rename(f, popOtherDID+"#key-1") }},
-		{"card-vm-not-key-id", "E07-04: verificationMethod ends in #key-1x, and the first publicKey entry has that id", obs.ReasonIdentifier,
-			func(f *cardFixture) { rename(f, popDID+"#key-1x") }},
+		{"card-vm-other-did", "E07-04: verificationMethod is #key-1 of another DID than id", obs.ReasonIdentifier,
+			func(f *cardFixture) { f.proof["verificationMethod"] = popOtherDID + "#key-1" }},
+		{"card-vm-not-key-id", "E07-04: verificationMethod ends in #key-1x", obs.ReasonIdentifier,
+			func(f *cardFixture) { f.proof["verificationMethod"] = popDID + "#key-1x" }},
 		{"card-controller-other", "E07-04: the controller of #key-1 is another DID than id", obs.ReasonIdentifier,
 			func(f *cardFixture) { entry(f, 1)["controller"] = popOtherDID }},
 		{"card-type-mismatch", "E07-04: an Ed25519 key with the proof type EcdsaSecp256k1Signature2019", obs.ReasonAlgorithm,
 			func(f *cardFixture) { f.proof["type"] = "EcdsaSecp256k1Signature2019" }},
-		{"card-vm-x25519", "E07-04: verificationMethod names #key-1, whose type is X25519KeyAgreementKey2019; its bytes are the Ed25519 key that made the proof", obs.ReasonAlgorithm,
-			func(f *cardFixture) { entry(f, 1)["type"] = "X25519KeyAgreementKey2019" }},
+		{"card-vm-x25519", "E07-04: verificationMethod names the X25519 key #key-2", obs.ReasonAlgorithm,
+			func(f *cardFixture) { f.proof["verificationMethod"] = popDID + "#key-2" }},
 		{"card-purpose", "E07-04: proofPurpose is authentication", obs.ReasonParameters,
 			func(f *cardFixture) { f.proof["proofPurpose"] = "authentication" }},
 		{"card-key-not-registered", "E07-05: the card is consistent, but the record of the agent lists another signing key", obs.ReasonKeyNotEligible,

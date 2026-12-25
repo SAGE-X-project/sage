@@ -316,8 +316,8 @@ func TestRFC9421W014RejectsOnlyForTheirRule(t *testing.T) {
 }
 
 // TestRFC9421RejectsKeepTheOtherRules: these vectors keep all that
-// request-ed25519 has, and add to it only what their rule forbids. So no other
-// rule rejects them, such as the coverage of §3 or the comparison of
+// request-ed25519 has, except for the one thing that their rule forbids. So no
+// other rule rejects them, such as the coverage of §3 or the comparison of
 // X-SAGE-DID with keyid.
 func TestRFC9421RejectsKeepTheOtherRules(t *testing.T) {
 	fields := map[string]map[string]string{}
@@ -328,28 +328,17 @@ func TestRFC9421RejectsKeepTheOtherRules(t *testing.T) {
 		}
 	}
 	good := baseRequest()
-	without := func(name, component string) string {
-		return strings.Replace(fields[name]["signature-input"], " "+component, "", 1)
-	}
 	if f := fields["repeated-label"]; f["signature-input"] != good.member() || f["signature"] != good.sign()+", "+good.sign() {
 		t.Errorf("repeated-label has more than a repeated Signature member: %v", f)
 	}
-	if got := without("req-in-request", `"@method";req`); got != good.member() {
+	if got := strings.Replace(fields["req-in-request"]["signature-input"], ` "@method";req`, "", 1); got != good.member() {
 		t.Errorf("req-in-request without its component: %s", got)
 	}
-	if got := without("component-param-sf", `"content-digest";sf`); got != good.member() {
-		t.Errorf("component-param-sf without its component: %s", got)
-	}
-	// Without X-SAGE-DID and with a right keyid, the request is accepted.
-	good.dropField("x-sage-did")
-	good.drop(`"x-sage-did"`)
-	if err := rejectHTTPRequest(good.received()); err != nil {
-		t.Fatalf("request-ed25519 without x-sage-did: %v", err)
-	}
+	// Both places where the signer names itself hold the same bad DID.
+	const bad = "did:sage:ethereum:a/b"
 	f := fields["keyid-bad-did"]
-	_, sent := f["x-sage-did"]
-	if got := strings.Replace(f["signature-input"], "did:sage:ethereum:a/b", reqKeyID, 1); sent || got != good.member() {
-		t.Errorf("keyid-bad-did with the right keyid: %s", got)
+	if got := strings.Replace(f["signature-input"], bad, reqKeyID, 1); f["x-sage-did"] != bad || got != good.member() {
+		t.Errorf("keyid-bad-did with the right keyid: %s, x-sage-did: %s", got, f["x-sage-did"])
 	}
 }
 

@@ -208,25 +208,26 @@ func brokenCardRules(t *testing.T, text any) (broken []string) {
 	return broken
 }
 
-// TestCardRejectsBreakOneRule: a verifier that misses the rule of a vector
-// accepts its card, because no other rule rejects it.
-func TestCardRejectsBreakOneRule(t *testing.T) {
+// TestCardRejectsBreakTheirRule: a verifier that misses the rule of a vector
+// accepts its card, because no other rule rejects it. In the three card-vm
+// vectors, the one mutation that errata §11 names breaks a second rule.
+func TestCardRejectsBreakTheirRule(t *testing.T) {
 	for name, rule := range map[string]string{
 		"card-proof-tampered":     "signature",
 		"card-hex-base58-differ":  "both encodings",
 		"card-hex-missing":        "both encodings",
-		"card-vm-other-did":       "DID of verificationMethod",
-		"card-vm-not-key-id":      "form of verificationMethod",
+		"card-vm-other-did":       "DID of verificationMethod, one entry",
+		"card-vm-not-key-id":      "form of verificationMethod, one entry",
 		"card-controller-other":   "controller",
 		"card-type-mismatch":      "type of the key and the proof",
-		"card-vm-x25519":          "type of the key and the proof",
+		"card-vm-x25519":          "type of the key and the proof, signature",
 		"card-purpose":            "purpose",
 		"card-key-not-registered": "",
 		"card-agent-inactive":     "",
 		"card-endpoint-differs":   "",
 	} {
 		if got := strings.Join(brokenCardRules(t, cardCase(t, name).Input["card_json"]), ", "); got != rule {
-			t.Errorf("%s breaks %q, want only %q", name, got, rule)
+			t.Errorf("%s breaks %q, want %q", name, got, rule)
 		}
 	}
 }
