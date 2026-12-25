@@ -125,12 +125,7 @@ Active:           true
 Ed25519 keys require approval by the registry contract owner.
 Until approved, the Ed25519 key will be marked as 'unverified'.
 
-To approve (as contract owner):
-  ./build/bin/sage-did key approve <keyhash> \
-    --chain ethereum \
-    --contract-address 0xDc64a140Aa3E981100a9becA4E685f962f0cF6C9 \
-    --rpc-url http://localhost:8545 \
-    --private-key $OWNER_PRIVATE_KEY
+...
 
 ╔═══════════════════════════════════════════════════════════╗
 ║     Registration Complete!                                ║
@@ -145,6 +140,8 @@ Next steps:
 
 Agent DID: did:sage:ethereum:example-agent-20250119123456
 ```
+
+In step 6 the program still prints a `sage-did key approve` command, which no longer exists. The current registry contract needs no approval: it checks the proof of an Ed25519 key when the key is registered. The [CLI guide](../../../docs/cli/cli-guide-en.md) shows how to register an agent with the tools.
 
 ## Code Walkthrough
 
@@ -205,10 +202,9 @@ Typical gas usage for multi-key registration:
 
 ## Next Steps
 
-1. **Approve Ed25519 Key**: Use the `sage-did key approve` command
-2. **Generate A2A Card**: Run example 02
-3. **Exchange Cards**: Run example 03
-4. **Secure Messaging**: Run example 04
+1. **Generate A2A Card**: Run example 02
+2. **Exchange Cards**: Run example 03
+3. **Secure Messaging**: Run example 04
 
 ## Troubleshooting
 

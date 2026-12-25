@@ -18,8 +18,9 @@ SAGE uses Hybrid Public Key Encryption (HPKE) for secure agent-to-agent authenti
 ## Prerequisites
 
 ```bash
-# Generate client credentials
-./sage-crypto generate -o alice
+# Generate the signing key and the kem key of the client
+./sage-crypto generate did:sage:ethereum:alice
+./sage-crypto generate did:sage:ethereum:alice --role kem
 
 # Start SAGE server
 go run tests/session/handshake/server/main.go

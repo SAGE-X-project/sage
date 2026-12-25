@@ -14,85 +14,67 @@
 
 ### 1.1 키 관리 문제
 
-#### 문제 1: "Key file not found"
+여기서는 `sage-crypto`와 `sage-did`의 오류를 다룹니다. 나머지 오류는 [CLI 안내서](../cli/cli-guide-ko.md#문제-해결)에 있습니다.
+
+#### 문제 1: "no such key"
 
 ```
-No Error: failed to load key: open ./sage/keys/abc123.jwk: no such file or directory
+Error: keystore/file: no such key
 ```
 
 **원인:**
-- 키 파일 경로가 잘못됨
+- DID, `--role`, `--name` 가운데 하나가 저장된 키와 다름
 - 키가 아직 생성되지 않음
 
 **해결 방법:**
 
 ```bash
-# 1. 키 디렉토리 확인
-ls -la ./sage/keys
+# 1. 저장소에 있는 키 확인
+sage-crypto list
 
 # 2. 키가 없다면 생성
-sage-crypto generate --type ed25519 --name my-agent --output ./sage/keys
-
-# 3. 생성된 키 ID 확인
-sage-crypto list --dir ./sage/keys
-
-# 4. 올바른 키 ID 사용
-# 예: abc123def456.jwk
+sage-crypto generate did:sage:ethereum:my-agent
 ```
 
-#### 문제 2: "Invalid key format"
+#### 문제 2: "wrong passphrase or changed entry"
 
 ```
-No Error: failed to parse JWK: invalid character 'x' looking for beginning of value
+Error: keystore/file: wrong passphrase or changed entry
 ```
 
 **원인:**
-- JWK 파일이 손상됨
-- 잘못된 형식의 파일
+- 암호가 틀림
+- 키 파일이 손상됨
+
+**해결 방법:**
+
+암호를 다시 입력합니다. 암호가 맞는데도 실패하면 백업한 디렉터리에서 키를 읽어 봅니다.
+
+```bash
+sage-crypto show did:sage:ethereum:my-agent --keys /path/to/backup
+```
+
+백업이 없으면 다른 이름으로 새 키를 만들어 레지스트리에 추가합니다. DID는 그대로입니다. account 키를 잃었다면 이 방법을 쓸 수 없습니다.
+
+```bash
+sage-crypto generate did:sage:ethereum:my-agent --name new
+sage-did key add did:sage:ethereum:my-agent --key new
+```
+
+#### 문제 3: "not private to this user"
+
+```
+Error: /home/user/.sage/keys: keystore/file: file or directory not private to this user
+```
+
+**원인:**
+- 다른 사용자가 키 디렉터리나 키 파일을 읽을 수 있음
 
 **해결 방법:**
 
 ```bash
-# 1. 파일 내용 확인
-cat ./sage/keys/abc123.jwk
-
-# 올바른 JWK 형식:
-# {
-#   "kty": "OKP",
-#   "crv": "Ed25519",
-#   "x": "...",
-#   "d": "..."
-# }
-
-# 2. 파일이 손상되었다면 백업에서 복원
-cp ./sage/keys/backup/abc123.jwk ./sage/keys/
-
-# 3. 백업이 없다면 새 키 생성
-sage-crypto generate --type ed25519 --name new-agent --output ./sage/keys
-
-# Warning 주의: 새 키를 생성하면 블록체인에 다시 등록해야 함
-```
-
-#### 문제 3: "Permission denied"
-
-```
-No Error: open ./sage/keys/abc123.jwk: permission denied
-```
-
-**원인:**
-- 파일 권한이 잘못됨
-
-**해결 방법:**
-
-```bash
-# 1. 현재 권한 확인
-ls -l ./sage/keys/abc123.jwk
-
-# 2. 올바른 권한 설정 (소유자만 읽기/쓰기)
-chmod 600 ./sage/keys/abc123.jwk
-
-# 3. 디렉토리 권한도 확인
-chmod 700 ./sage/keys
+chmod 700 ~/.sage/keys
+chmod 600 ~/.sage/keys/*.sagekey
 ```
 
 ### 1.2 블록체인 연결 문제
@@ -148,8 +130,8 @@ No Error: insufficient funds for gas * price + value
 
 ```bash
 # 1. 잔액 확인
-sage-crypto address --key ./sage/keys/blockchain.jwk
-# Address: 0x742d35Cc6634C0532925a3b844Bc9e7595f0bEb9
+sage-crypto show did:sage:ethereum:my-agent --role account
+# address     0x742d35Cc6634C0532925a3b844Bc9e7595f0bEb9
 
 # 2. 테스트넷 Faucet에서 토큰 받기
 # Kairos: https://faucet.kaia.io
@@ -196,39 +178,27 @@ auth.GasFeeCap = new(big.Int).Mul(gasPrice, big.NewInt(2))
 
 ### 1.3 DID Resolution 문제
 
-#### 문제 7: "DID not found"
+#### 문제 7: "agent not registered"
 
 ```
-No Error: DID not found: did:sage:kaia:5HueCGU8rMjxEXxiPuD5BDku
+Error: ethereum: agent not registered
 ```
 
 **원인:**
 - DID가 아직 등록되지 않음
-- 잘못된 체인에서 조회
-- 컨트랙트 주소가 잘못됨
+- 등록했지만 블록이 아직 확정되지 않음 (Ethereum에서는 13분에서 20분)
+- 네트워크 파일의 네트워크나 레지스트리 주소가 다름
 
 **해결 방법:**
 
 ```bash
-# 1. DID 형식 확인
-# 올바른 형식: did:sage:{chain}:{identifier}
-# 예: did:sage:kaia:5HueCGU8rMjxEXxiPuD5BDku
+# 1. ~/.sage/network.json의 chainId와 registry 확인
 
-# 2. 체인 확인
-# DID의 chain 부분과 RPC URL이 일치하는지 확인
+# 2. 다시 조회
+sage-did resolve did:sage:ethereum:my-agent
 
-# 3. 블록체인에서 직접 조회
-sage-did resolve \
-  --did "did:sage:kaia:5HueCGU8rMjxEXxiPuD5BDku" \
-  --rpc "https://public-en-kairos.node.kaia.io" \
-  --contract "0x..."
-
-# 4. DID가 등록되지 않았다면 등록
-sage-did register \
-  --chain kaia \
-  --name "My Agent" \
-  --endpoint "https://my-agent.com" \
-  --key ./sage/keys/agent.jwk
+# 3. 등록되지 않았다면 등록 시작
+sage-did commit did:sage:ethereum:my-agent --name "My Agent" --endpoint https://my-agent.example.com
 ```
 
 #### 문제 8: "Cache poisoning suspected"

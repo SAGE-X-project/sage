@@ -1,22 +1,22 @@
 #!/bin/bash
-# RFC 9421 Ed25519 Signature CLI Verification Script
+# RFC 9421 Ed25519 Test Data Verification Script
 #
-# This script verifies that CLI tools can reproduce the same
-# signature results as the code-level tests.
+# This script checks the structure and the key sizes of the test data that the
+# Go tests write. It does not check the signature; the Go tests do that. The
+# command-line tools do not sign messages.
 
 set -e
 
 # Colors for output
 RED='\033[0;31m'
 GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
 BLUE='\033[0;34m'
 NC='\033[0m' # No Color
 
 # Configuration
-TESTDATA_FILE="pkg/agent/core/rfc9421/testdata/verification/rfc9421/ed25519_signature.json"
+TESTDATA_FILE="testdata/verification/rfc9421/ed25519_signature.json"
 
-echo "===== RFC 9421 Ed25519 Signature CLI Verification ====="
+echo "===== RFC 9421 Ed25519 Test Data Verification ====="
 echo ""
 
 # Check if testdata file exists
@@ -81,18 +81,16 @@ echo -e "${GREEN}[PASS]${NC} Signature-Input header format correct"
 echo -e "${GREEN}[PASS]${NC} RFC 9421 standard compliant"
 
 echo ""
-echo "===== CLI Verification Result ====="
+echo "===== Verification Result ====="
 echo "Expected signature: $EXPECTED_SIGNATURE"
 echo ""
-echo -e "${BLUE}NOTE:${NC} Full CLI signature generation requires sage-crypto tool"
-echo -e "${BLUE}NOTE:${NC} This script currently validates test data structure and key sizes"
-echo -e "${BLUE}TODO:${NC} Implement sage-crypto CLI signature generation for full verification"
+echo -e "${BLUE}NOTE:${NC} This script validates test data structure and key sizes only"
+echo -e "${BLUE}NOTE:${NC} The Go tests check the signature: go test ./pkg/agent/core/rfc9421 -run TestIntegration/Ed25519"
 
 echo ""
 echo "===== Pass Criteria Checklist ====="
 echo -e "  ${GREEN}[PASS]${NC} Test data file exists and is readable"
 echo -e "  ${GREEN}[PASS]${NC} Key sizes match specification"
 echo -e "  ${GREEN}[PASS]${NC} All required fields present in test data"
-echo -e "  ${YELLOW}[TODO]${NC} CLI tool signature generation (requires sage-crypto implementation)"
 
 exit 0

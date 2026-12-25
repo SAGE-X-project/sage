@@ -1,439 +1,377 @@
-# SAGE CLI Tools Documentation
+# SAGE command-line tools
 
-SAGE provides two command-line tools for cryptographic operations and DID management:
+Two tools take an agent through its life:
 
-- **sage-crypto**: Key management and cryptographic operations
-- **sage-did**: Decentralized Identifier (DID) management
+- `sage-crypto` manages the private keys of your agents in an encrypted key store.
+- `sage-did` registers agents in the registry of the chain `ethereum`, changes their entries and shows what a verifier accepts.
 
-## Installation
+Both follow SAGE 0.9.0-draft.1.1. This guide goes task by task. Every command prints its flags with `--help`.
 
-### From Source
+- [Install](#install)
+- [Files](#files)
+- [Keys](#keys)
+- [Passphrases](#passphrases)
+- [The network file](#the-network-file)
+- [Register an agent](#register-an-agent)
+- [Change the endpoint and the capabilities](#change-the-endpoint-and-the-capabilities)
+- [Replace a signing key](#replace-a-signing-key)
+- [Replace the kem key](#replace-the-kem-key)
+- [A lost or stolen key](#a-lost-or-stolen-key)
+- [Deactivate and bring back an agent](#deactivate-and-bring-back-an-agent)
+- [Import a key of the earlier tools](#import-a-key-of-the-earlier-tools)
+- [Old command, new command](#old-command-new-command)
+- [Troubleshooting](#troubleshooting)
+
+## Install
 
 ```bash
-# Clone the repository
 git clone https://github.com/sage-x-project/sage.git
 cd sage
-
-# Build and install
-make build
-make install  # Installs to $GOPATH/bin
+make build                       # build/bin/sage-crypto and build/bin/sage-did
+export PATH="$PWD/build/bin:$PATH"
+sage-crypto --version
+sage-did --version
 ```
 
-### Using Pre-built Binaries
+`make install` puts the tools into the `bin` directory of Go instead.
 
-Download the latest release from the GitHub releases page.
+## Files
 
-## sage-crypto
+| Path | Content | Change it with |
+|---|---|---|
+| `~/.sage/keys/` | one encrypted file for each key | `--keys` |
+| `~/.sage/network.json` | the network, the registry and the nodes | `--network` |
+| `~/.sage/applications/` | registrations between `commit` and `register` | `--application` |
 
-The `sage-crypto` tool provides comprehensive key management and cryptographic operations.
+The tools make `~/.sage` for your user only. On Linux and macOS the key store refuses a directory or a key file that other users can read. On Windows it does not check that, so keep the directory where only you have access.
 
-### Commands
+A DID does not name its network. If you use one DID on two networks, give each network its own `--keys` directory, `--network` file and `--application` file.
 
-#### generate - Generate a new key pair
+## Keys
+
+A key belongs to one DID and has one role:
+
+| Role | Type | Purpose |
+|---|---|---|
+| `signing` (default) | `ed25519` (default) or `secp256k1` | signs messages and the proof that the agent has the key |
+| `kem` | `x25519` | others encrypt to it |
+| `account` | `secp256k1` | pays for the transactions and owns the agent in the registry |
 
 ```bash
-# Generate Ed25519 key and save it as JWK
-sage-crypto generate --type ed25519 --format jwk --output mykey.jwk
-
-# Generate Secp256k1 key and save to file
-sage-crypto generate --type secp256k1 --format pem --output mykey.pem
-
-# Generate and store in key storage
-sage-crypto generate --type ed25519 --format storage --storage-dir ./keys --key-id mykey
+sage-crypto generate did:sage:ethereum:my-agent
+sage-crypto list
+sage-crypto show did:sage:ethereum:my-agent
 ```
 
-**Options:**
-- `--type, -t`: Key type (ed25519, secp256k1)
-- `--format, -f`: Output format (jwk, pem, storage)
-- `--output, -o`: Output file path; the file must not exist (jwk and pem hold the private key, unencrypted)
-- `--stdout-private`: Print the jwk or pem output, private key included, instead of writing a file
-- `--storage-dir, -s`: Storage directory for storage format
-- `--key-id, -k`: Key ID for storage format
+`list` needs no passphrase, so nothing in it is verified. `show` decrypts the key and prints its public key. For an account key it also prints the address.
 
-#### sign - Sign a message
+Several keys of one DID and role need different names, of the characters `a-z`, `0-9` and `-`. The first one usually has no name:
 
 ```bash
-# Sign with JWK key file
-sage-crypto sign --key mykey.jwk --message "Hello, World!"
-
-# Sign file content
-sage-crypto sign --key mykey.pem --format pem --message-file document.txt
-
-# Sign using stored key
-sage-crypto sign --storage-dir ./keys --key-id mykey --message "Test"
-
-# Output base64 signature only
-sage-crypto sign --key mykey.jwk --message "Hello" --base64
+sage-crypto generate did:sage:ethereum:my-agent --name backup --type secp256k1
 ```
 
-**Options:**
-- `--key`: Key file path
-- `--key-format`: Key file format (jwk, pem)
-- `--storage-dir, -s`: Storage directory
-- `--key-id, -k`: Key ID in storage
-- `--message, -m`: Message to sign
-- `--message-file`: File containing message
-- `--output, -o`: Output file for signature
-- `--base64`: Output signature as base64 only
-
-#### verify - Verify a signature
+No command prints or exports a private key. To back the keys up, copy the directory, which stays encrypted, and keep the passphrase somewhere else:
 
 ```bash
-# Verify with base64 signature
-sage-crypto verify --key public.jwk --message "Hello, World!" --signature-b64 "base64sig..."
-
-# Verify with signature file
-sage-crypto verify --key mykey.pem --format pem --message-file document.txt --signature-file sig.json
+cp -Rp ~/.sage/keys /path/to/backup
+sage-crypto list --keys /path/to/backup
 ```
 
-**Options:**
-- `--key`: Public key file (required)
-- `--key-format`: Key format (jwk, pem)
-- `--message, -m`: Message to verify
-- `--message-file`: File containing message
-- `--signature-b64`: Base64 encoded signature
-- `--signature-file`: Signature file
+The account key matters most. Without it nobody can change the entry of the agent any more, and the money in the account is lost.
 
-#### list - List keys in storage
+`sage-crypto delete` removes a key for good and only works with `--yes`. Before you delete a key that the registry lists, replace it as described [below](#replace-a-signing-key).
+
+## Passphrases
+
+The tools ask for the passphrase on the terminal, and twice for a new key. Each key can have its own.
+
+Scripts use a file whose first line is the passphrase:
 
 ```bash
-sage-crypto list --storage-dir ./keys
+sage-crypto show did:sage:ethereum:my-agent --passphrase-file /path/to/passphrase
 ```
 
-**Options:**
-- `--storage-dir, -s`: Storage directory (required)
+- Make the file readable for your user only (`chmod 600`). The tools do not check this.
+- One command reads one file. All keys that it opens must then have the same passphrase. `commit` opens the account key, the signing keys and the kem key.
+- The tools cannot change the passphrase of a key.
+- There is no flag and no environment variable for a passphrase or a private key, because other users of the computer could read them.
 
-#### rotate - Rotate a key
+## The network file
+
+`sage-did` reads `~/.sage/network.json`:
+
+```json
+{
+  "chainId": 11155111,
+  "registry": "0x0123456789012345678901234567890123456789",
+  "endpoints": ["https://node-a.example/key", "https://node-b.example/key"]
+}
+```
+
+| Member | Meaning |
+|---|---|
+| `chainId` | EIP-155 number of the network |
+| `registry` | address of the registry contract |
+| `endpoints` | JSON-RPC URLs of at least two nodes that different operators run |
+| `singleTrustedNode` | `true` allows exactly one endpoint. Use it only for a node that you run yourself. |
+| `confirmations` | `0` (default) reads finalized blocks. Another number reads the block that many blocks behind the latest, for a network without finality. |
+| `maxBlockAge` | how old the block may be, such as `"5m"` (default `"30m"`) |
+
+A result counts only if all nodes agree. An endpoint is an `https` URL, or `http` to your own computer:
+
+```json
+{
+  "chainId": 31337,
+  "registry": "0x0123456789012345678901234567890123456789",
+  "endpoints": ["http://127.0.0.1:8545"],
+  "singleTrustedNode": true,
+  "confirmations": 1,
+  "maxBlockAge": "5m"
+}
+```
+
+Such a node must make blocks at an interval, for example `anvil --block-time 2`. A node that only makes a block for a transaction never confirms one.
+
+RPC URLs often hold an access key, so use `chmod 600` on this file too.
+
+**There is no default registry address.** A registration needs a new deployment of the registry contract from [sage-contracts](https://github.com/SAGE-X-project/sage-contracts) (`v1/ethereum`). The new code does not accept records in the earlier deployments, because they do not meet the rules of 0.9.0-draft.1.1 for key proofs. Register those agents again.
+
+## Register an agent
+
+A registration has three transactions with two waits. The registry first sees only a hash, so nobody can take the DID before you.
+
+**1. Choose the DID.** It is `did:sage:ethereum:` and an identifier of letters, digits, `-`, `.`, `_` and `~`. The examples use `did:sage:ethereum:my-agent`.
+
+**2. Make the keys.**
 
 ```bash
-sage-crypto rotate --storage-dir ./keys --key-id mykey
+sage-crypto generate did:sage:ethereum:my-agent
+sage-crypto generate did:sage:ethereum:my-agent --role kem
+sage-crypto generate did:sage:ethereum:my-agent --role account
 ```
 
-**Options:**
-- `--storage-dir, -s`: Storage directory (required)
-- `--key-id, -k`: Key ID to rotate (required)
-- `--keep-old`: Keep old key instead of deleting
-
-#### address - Blockchain address operations
-
-##### address generate - Generate blockchain addresses
+**3. Send ether to the address** that the last command printed. It has to cover the stake of the registry and the fees of three transactions. To see the address again:
 
 ```bash
-# Generate Ethereum address from key
-sage-crypto address generate --key mykey.pem --key-format pem --chain ethereum
-
-# Generate Solana address
-sage-crypto address generate --storage-dir ./keys --key-id mykey --chain solana
+sage-crypto show did:sage:ethereum:my-agent --role account
 ```
 
-**Options:**
-- `--key`: Key file path
-- `--key-format`: Key format (jwk, pem)
-- `--storage-dir, -s`: Storage directory
-- `--key-id, -k`: Key ID in storage
-- `--chain, -c`: Blockchain (ethereum, solana)
-- `--all`: Generate addresses for all compatible chains
-- `--output, -o`: Output file path (JSON format)
-
-##### address parse - Parse and validate blockchain addresses
+**4. Commit.** The command shows the stake and goes on when you type `yes`. In a script, use `--yes`.
 
 ```bash
-# Parse Ethereum address
-sage-crypto address parse 0x742d35Cc6634C0532925a3b844Bc9e7595f0b0Bb
-
-# Parse Solana address
-sage-crypto address parse 9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM
+sage-did commit did:sage:ethereum:my-agent --name "My agent" --endpoint https://agent.example
 ```
 
-### Examples
-
-#### Complete Workflow Example
+Optional: `--description`, `--capabilities FILE` with one JSON object, and `--max-fee` for the most that the transaction may cost (default 0.02 ether). To list several signing keys, repeat `--key`; `""` is the key without a name:
 
 ```bash
-# 1. Generate a new Ed25519 key pair
-sage-crypto generate --type ed25519 --format jwk --output alice.jwk
-
-# 2. Sign a message
-MESSAGE="Hello, SAGE!"
-SIGNATURE=$(sage-crypto sign --key alice.jwk --message "$MESSAGE" --base64)
-echo "Signature: $SIGNATURE"
-
-# 3. Verify the signature
-sage-crypto verify --key alice.jwk --message "$MESSAGE" --signature-b64 "$SIGNATURE"
-# Output: Signature verification PASSED
-
-# 4. Try with wrong message (should fail)
-sage-crypto verify --key alice.jwk --message "Wrong message" --signature-b64 "$SIGNATURE"
-# Output: Signature verification FAILED
+sage-did commit did:sage:ethereum:my-agent --name "My agent" --endpoint https://agent.example \
+  --key "" --key backup --capabilities capabilities.json
 ```
 
-#### Key Storage Example
+Verifiers use the first `secp256k1` key of the list. If there is none, they use the first `ed25519` key.
+
+`--no-kem` registers an agent without a kem key. Others then cannot encrypt to it.
+
+The registry notices a DID that is already registered only in the next step, when the stake is paid. If the nodes may learn the DID, run `sage-did resolve` first; for a free DID it ends with `agent not registered`.
+
+**5. Register, one minute to one hour later.**
 
 ```bash
-# Create storage directory
-mkdir -p ~/.sage/keys
-
-# Generate and store multiple keys
-sage-crypto generate --type ed25519 --format storage \
-  --storage-dir ~/.sage/keys --key-id signing-key
-
-sage-crypto generate --type secp256k1 --format storage \
-  --storage-dir ~/.sage/keys --key-id ethereum-key
-
-# List all keys
-sage-crypto list --storage-dir ~/.sage/keys
-
-# Use stored key for signing
-sage-crypto sign --storage-dir ~/.sage/keys --key-id signing-key \
-  --message "Signed with stored key"
+sage-did register did:sage:ethereum:my-agent
 ```
 
-## sage-did
+`register` needs the file that `commit` wrote below `~/.sage/applications/`, and removes it when it is done.
 
-The `sage-did` tool manages Decentralized Identifiers for AI agents on blockchain.
-
-### Commands
-
-#### register - Register a new AI agent
+**6. Activate, after the activation delay.** The registry sets the delay. It is one hour unless the owner of the contract changed it.
 
 ```bash
-# Register on Ethereum
-sage-did register --chain ethereum --name "My AI Agent" \
-  --endpoint "https://api.myagent.com" \
-  --key ethereum-key.pem --format pem \
-  --description "AI assistant for code review"
-
-# Register on Solana with capabilities
-sage-did register --chain solana --name "Trading Bot" \
-  --endpoint "https://bot.example.com" \
-  --storage-dir ~/.sage/keys --key-id bot-key \
-  --capabilities '{"trading": true, "analysis": true}'
+sage-did activate did:sage:ethereum:my-agent
 ```
 
-**Options:**
-- `--chain, -c`: Blockchain (ethereum, solana) [required]
-- `--name, -n`: Agent name [required]
-- `--endpoint`: Agent API endpoint [required]
-- `--description, -d`: Agent description
-- `--capabilities`: Agent capabilities (JSON)
-- `--key, -k`: Key file path
-- `--key-format`: Key format (jwk, pem)
-- `--storage-dir`: Key storage directory
-- `--key-id`: Key ID in storage
-- `--rpc`: Blockchain RPC endpoint
-- `--contract`: Registry contract address
-- `--private-key`: Transaction signer private key
-
-#### resolve - Resolve an agent DID
+**7. Check.** `resolve` reads finalized blocks, as a verifier does. On Ethereum a change is visible after 13 to 20 minutes.
 
 ```bash
-# Resolve agent metadata
-sage-did resolve did:sage:ethereum:agent_12345
-
-# Save to file
-sage-did resolve did:sage:solana:bot_abc --output agent-info.json
-
-# Text format output
-sage-did resolve did:sage:ethereum:agent_12345 --format text
+sage-did resolve did:sage:ethereum:my-agent
 ```
 
-**Options:**
-- `--rpc`: Blockchain RPC endpoint
-- `--contract`: Registry contract address
-- `--output, -o`: Output file path
-- `--format`: Output format (json, text)
+It prints the entry as JSON. `"accepted": true` means that a verifier accepts the agent, and `signingKey` is the key that it uses. If a verifier does not accept the agent, the command fails.
 
-#### list - List agents by owner
+## Change the endpoint and the capabilities
 
 ```bash
-# List all agents owned by an address
-sage-did list --chain ethereum --owner 0x742d35Cc6634C0532925a3b844Bc9e7595f7F1a
-
-# With custom RPC
-sage-did list --chain solana --owner AgentOwnerPubkey... \
-  --rpc https://api.devnet.solana.com
+sage-did update did:sage:ethereum:my-agent --endpoint https://moved.example --capabilities capabilities.json
 ```
 
-**Options:**
-- `--chain, -c`: Blockchain (ethereum, solana) [required]
-- `--owner`: Owner address [required]
-- `--rpc`: Blockchain RPC endpoint
-- `--contract`: Registry contract address
-- `--output, -o`: Output file path
-- `--format`: Output format (table, json)
+Both change together: without `--capabilities` the agent has none afterwards. The registry cannot change the name or the description.
 
-#### update - Update agent metadata
+## Replace a signing key
+
+An agent keeps its DID when its key changes. Make the new key first, and keep the old one until no verifier uses it.
+
+**1. Make the new key** with the type of the old one, and list it.
 
 ```bash
-# Update endpoint
-sage-did update did:sage:ethereum:agent_12345 \
-  --endpoint "https://new-api.myagent.com" \
-  --key owner-key.pem --format pem
-
-# Update capabilities
-sage-did update did:sage:solana:bot_abc \
-  --capabilities '{"trading": true, "analysis": true, "reporting": true}' \
-  --storage-dir ~/.sage/keys --key-id owner-key
+sage-crypto generate did:sage:ethereum:my-agent --name 2027
+sage-did key add did:sage:ethereum:my-agent --key 2027
 ```
 
-**Options:**
-- `--endpoint`: New endpoint URL
-- `--description`: New description
-- `--capabilities`: New capabilities (JSON)
-- `--key`: Owner key file
-- `--key-format`: Key format
-- `--storage-dir`: Key storage directory
-- `--key-id`: Key ID in storage
-- `--rpc`: Blockchain RPC endpoint
-- `--contract`: Registry contract address
+**2. Wait until `sage-did resolve` shows the new key** under `keys`, on Ethereum 13 to 20 minutes.
 
-#### deactivate - Deactivate an agent
+**3. Revoke the old key** by its public key. `resolve` prints it, and so does `sage-crypto show`.
 
 ```bash
-sage-did deactivate did:sage:ethereum:agent_12345 \
-  --key owner-key.pem --format pem
+sage-did key revoke did:sage:ethereum:my-agent --public-key 55ef61139f92abdc661f00313686c091bc03e4b859fb229f877758cbb88015a0
 ```
 
-**Options:**
-- `--key`: Owner key file [required]
-- `--key-format`: Key format
-- `--storage-dir`: Key storage directory
-- `--key-id`: Key ID in storage
-- `--rpc`: Blockchain RPC endpoint
-- `--contract`: Registry contract address
-- `--yes, -y`: Skip confirmation prompt
+**4. Wait until `signingKey` in `sage-did resolve` is the new key**, again 13 to 20 minutes, and let the agent sign with the new key from then on. A verifier may use an earlier answer of the registry for up to five minutes, so some may refuse a message in that time.
 
-#### verify - Verify agent metadata
+**5. Delete the old key five minutes later.**
 
 ```bash
-# Verify agent metadata against blockchain
-sage-did verify did:sage:ethereum:agent_12345 --metadata agent-metadata.json
-
-# With custom RPC endpoint
-sage-did verify did:sage:solana:bot_abc --metadata local-metadata.json \
-  --rpc https://api.devnet.solana.com
+sage-crypto delete did:sage:ethereum:my-agent --yes
 ```
 
-**Options:**
-- `--metadata, -m`: Metadata file to verify (JSON) [required]
-- `--rpc`: Blockchain RPC endpoint
-- `--contract`: Registry contract address
+If the new key is `secp256k1` and the old one `ed25519`, verifiers change over when the new key is listed, not when the old one is revoked. `signingKey` shows it.
 
-#### debug - Debug DID operations
+A revoked key cannot be listed again.
+
+## Replace the kem key
 
 ```bash
-# Parse and validate a DID
-sage-did debug --did did:sage:ethereum:agent_12345 --parse
-
-# Resolve DID document
-sage-did debug --did did:sage:ethereum:agent_12345 --resolve
-
-# Check cache status
-sage-did debug --did did:sage:ethereum:agent_12345 --cache
-
-# Verbose output with full DID document
-sage-did debug --did did:sage:ethereum:agent_12345 --resolve --verbose
+sage-crypto generate did:sage:ethereum:my-agent --role kem --name 2027
+sage-did key set-kem did:sage:ethereum:my-agent --key 2027
 ```
 
-**Options:**
-- `--did`: DID to debug [required]
-- `--parse`: Only parse the DID
-- `--resolve`: Resolve the DID document
-- `--cache`: Check cache status
-- `--verify`: Verify a signature
-- `--message`: Message for signature verification
-- `--signature`: Signature to verify
-- `--verbose, -v`: Verbose output
-
-### Examples
-
-#### Complete Agent Registration Workflow
+The registry removes the old kem key from the list. Others may encrypt to it until five minutes after `sage-did resolve` shows the new one as `kemKey`. Keep the old key that long, then delete it:
 
 ```bash
-# 1. Generate key for Ethereum
-sage-crypto generate --type secp256k1 --format storage \
-  --storage-dir ~/.sage/keys --key-id agent-key
-
-# 2. Get Ethereum address
-AGENT_ADDR=$(sage-crypto address --storage-dir ~/.sage/keys \
-  --key-id agent-key --chain ethereum)
-echo "Agent address: $AGENT_ADDR"
-
-# 3. Register agent (after funding address)
-sage-did register --chain ethereum \
-  --name "Code Review Assistant" \
-  --description "AI agent for automated code reviews" \
-  --endpoint "https://api.codereview-bot.com" \
-  --capabilities '{"review": true, "suggest": true, "lint": true}' \
-  --storage-dir ~/.sage/keys --key-id agent-key \
-  --private-key $DEPLOYER_PRIVATE_KEY
-
-# 4. Resolve to verify registration
-sage-did resolve did:sage:ethereum:agent_$AGENT_ADDR
+sage-crypto delete did:sage:ethereum:my-agent --role kem --yes
 ```
 
-## Environment Variables
+## A lost or stolen key
 
-Both tools support the following environment variables:
+- **A signing key or the kem key:** `sage-did key revoke` takes the public key and does not need the private one. If it is the only signing key, add another one first, because verifiers do not accept an agent without a signing key. If the key is stolen, do not wait for the new one: [deactivate](#deactivate-and-bring-back-an-agent) the agent at once.
+- **The account key:** the tools can do nothing without it. Restore it from the backup.
+
+## Deactivate and bring back an agent
 
 ```bash
-# Default storage directory
-export SAGE_KEY_STORAGE="$HOME/.sage/keys"
-
-# Default RPC endpoints
-export SAGE_ETH_RPC="https://eth-mainnet.g.alchemy.com/v2/your-key"
-export SAGE_SOL_RPC="https://api.mainnet-beta.solana.com"
-
-# Default contract addresses
-export SAGE_ETH_CONTRACT="0x..."
-export SAGE_SOL_CONTRACT="..."
+sage-did deactivate did:sage:ethereum:my-agent
 ```
 
-## Security Best Practices
+Verifiers trust none of the keys of an inactive agent. This takes effect when the block is final, and up to five minutes later for a verifier that has just asked. The entry stays in the registry. `sage-did activate` brings the agent back:
 
-1. **Key Storage**: Always store keys in encrypted storage or use hardware security modules in production
-2. **Private Keys**: Never share or commit private keys
-3. **RPC Endpoints**: Use authenticated RPC endpoints in production
-4. **Permissions**: Set appropriate file permissions (0600) for key files
-5. **Backups**: Regularly backup key storage directories
+```bash
+sage-did activate did:sage:ethereum:my-agent
+```
+
+The tools have no command for the stake. The registry contract decides what happens to it.
+
+## Import a key of the earlier tools
+
+Earlier versions wrote private keys to plain files. `sage-crypto import` stores such a key encrypted:
+
+```bash
+# a file of: generate --format jwk
+sage-crypto import did:sage:ethereum:my-agent --in mykey.jwk --format jwk
+# a file of: generate --format pem
+sage-crypto import did:sage:ethereum:my-agent --name old --in mykey.pem --format pem
+# a file KEY-ID.key in the directory of: generate --format storage
+sage-crypto import did:sage:ethereum:my-agent --name stored --in keys/mykey.key --format jwk
+# a secp256k1 signing key
+sage-crypto import did:sage:ethereum:my-agent --name eth --type secp256k1 --in eth.jwk --format jwk
+# the account key that --private-key took: 64 hex digits, with or without 0x
+sage-crypto import did:sage:ethereum:my-agent --role account --in account.hex
+```
+
+`--in -` reads standard input. Use another key for each role. The old file stays as it is: compare the public key or the address, make a backup of the key store, and then delete the file.
+
+## Old command, new command
+
+| Old command | What to do now |
+|---|---|
+| `sage-crypto generate --type T --format jwk\|pem --output F` | `sage-crypto generate DID --type T`. The key goes into the encrypted store, never into a plain file. |
+| `sage-crypto generate --format storage --storage-dir D --key-id K` | `sage-crypto generate DID --name NAME`, in the encrypted store |
+| `sage-crypto generate --stdout-private` | Not possible. No command prints a private key. |
+| `sage-crypto list --storage-dir D` | `sage-crypto list --keys D` |
+| `sage-crypto address generate` | `sage-crypto show DID --role account`, for Ethereum only |
+| `sage-crypto address parse` | No replacement |
+| `sage-crypto sign`, `sage-crypto verify` | No replacement. A Go program signs with the key handles of `adapters/keystore/file`. |
+| `sage-crypto rotate` | [Replace a signing key](#replace-a-signing-key) |
+| `sage-did commit --name N --endpoint U --key F` | `sage-did commit DID --name N --endpoint U`, with the keys in the store |
+| `sage-did register COMMIT-HASH` | `sage-did register DID` |
+| `sage-did activate COMMIT-HASH` | `sage-did activate DID` |
+| `sage-did resolve --format text --output F` | `sage-did resolve DID > F`. The output is always JSON. |
+| `sage-did update --name N` | Not possible in the registry. `sage-did update DID --endpoint U` changes the endpoint. |
+| `sage-did deactivate --yes` | `sage-did deactivate DID`. It asks nothing. |
+| `sage-did list --owner A` | No replacement |
+| `sage-did verify`, `sage-did debug` | `sage-did resolve DID`: see `accepted` in the output and the exit status |
+| `sage-did key add DID F` | `sage-crypto import` or `generate`, then `sage-did key add DID --key NAME` |
+| `sage-did key list` | `sage-did resolve DID`: see `keys` |
+| `sage-did key revoke DID KEY-HASH` | `sage-did key revoke DID --public-key HEX` |
+| `sage-did key approve` | Not needed. The registry checks the proof of a key itself. |
+| `sage-did key verify-pop` | `sage-did resolve DID` checks the proof of the signing key |
+| `sage-did card ...` | Not available now. It comes back with the new agent card code. |
+| `--rpc`, `--contract`, `--chain` | [The network file](#the-network-file) |
+| `--private-key` | The account key in the store |
+| `~/.sage/commitments/` | `~/.sage/applications/`. An old commitment cannot be continued: commit again. |
 
 ## Troubleshooting
 
-### Common Issues
+Errors go to standard error, and the exit status is 1.
 
-1. **"Key not found" error**
-   - Check the key file path or storage directory
-   - Verify the key ID matches
+### Keys and passphrases
 
-2. **"Invalid signature" error**
-   - Ensure the message matches exactly (including whitespace)
-   - Verify you're using the correct key
+| Message | What to do |
+|---|---|
+| `keystore/file: wrong passphrase or changed entry` | The passphrase is wrong, or the file was changed. The store cannot tell which. Try again, or restore the backup. |
+| `keystore/file: empty passphrase` | The first line of the passphrase file is empty. |
+| `the two passphrases differ` | Type the same passphrase twice. Nothing was stored. |
+| `no terminal to ask for the passphrase; use --passphrase-file` | The command runs in a script or a pipe. Use a passphrase file. |
+| `keystore/file: no such key` | `sage-crypto list` shows which keys there are. Check the DID, `--role` and `--name`. |
+| `keystore/file: key exists: use another --name, or delete the old one` | The store never replaces a key. Use `--name`. |
+| `keystore/file: file or directory not private to this user` | `chmod 700` on the directory, `chmod 600` on the `.sagekey` files in it. They must belong to you. |
+| `keystore/file: invalid key ID` | `--name` takes up to 32 of the characters `a-z`, `0-9` and `-`. |
+| `keystore/file: key type not allowed for the role` | Leave `--type` out for `--role kem` and `--role account`. |
+| `not a private key of this type: want ed25519` | The file holds a key of another type. For a `secp256k1` signing key add `--type secp256k1`. |
+| `not a private key of this type: a key in hex has 64 digits` | Add `--format jwk` or `--format pem` if the file is not hex. |
 
-3. **"Connection refused" for blockchain operations**
-   - Check RPC endpoint is accessible
-   - Verify network connectivity
+### Network
 
-4. **"Insufficient funds" for DID registration**
-   - Ensure the account has enough native tokens for gas fees
+| Message | What to do |
+|---|---|
+| `network: open ...: no such file or directory` | Write [the network file](#the-network-file), or name it with `--network`. |
+| `network: ...: json: unknown field "endpoint"` | A member of the file is misspelled. |
+| `ethereum: invalid configuration: at least two independent endpoints are needed` | Add another node, or set `singleTrustedNode` for a node that you run yourself. |
+| `ethereum: invalid configuration: the registry is not an address` | Set `registry` to 0x and 40 hex digits. |
+| `ethereum: invalid configuration: the registry is the one deployed on 2025-11-03, which 0.9.0 does not trust` | Use [a new deployment](#the-network-file). |
+| `ethereum: endpoint 0 failed` | The first URL in `endpoints` does not answer or refuses the request. They are counted from 0. |
+| `ethereum: the endpoints disagree` | One of the nodes has other data than the rest. Try again, and replace a node if it stays. |
+| `ethereum: wrong or unready network` | A node is on another chain than `chainId`. With `no contract code at given address`: there is no contract at `registry` on this network. |
+| `ethereum: the last readable block is too old` | The nodes are behind, or the network has no recent finalized block. For a local node set `confirmations`. |
+| `ethereum: a block is dated after the clock` | The clock of your computer is behind. |
 
-### Debug Mode
+### Registration and changes
 
-Enable debug output with the `SAGE_DEBUG` environment variable:
-
-```bash
-SAGE_DEBUG=1 sage-crypto sign --key mykey.jwk --message "test"
-```
-
-## Getting Help
-
-```bash
-# General help
-sage-crypto --help
-sage-did --help
-
-# Command-specific help
-sage-crypto sign --help
-sage-did register --help
-```
-
-For issues and feature requests, visit: https://github.com/sage-x-project/sage/issues
+| Message | What to do |
+|---|---|
+| `ethereum: agent not registered` | The registry does not list the DID, or the registration is not final yet. |
+| `a verifier does not accept this agent` | See `active` and `keys` in the output. After `register` the agent still needs `activate`. |
+| `... exists: this DID has an application. Continue with "register", or remove the file to give it up` | Run `sage-did register`. If the hour is over, remove the file and commit again, which pays the stake again. |
+| `the registry refuses the transaction: "Reveal too soon"` | Wait one minute after `commit`. |
+| `the registry refuses the transaction: "Commitment expired"` | More than one hour has passed since `commit`. Remove the application file and commit again. |
+| `the registry refuses the transaction: "DID already registered"` | Somebody else has this DID. Choose another one. |
+| `the registry refuses the transaction: "X25519 requires ECDSA signature for ownership proof"` or `"Invalid signature length"` | The registry is from a version of the contract that wants a proof for a kem key, which 0.9.0-draft.1.1 does not have. Such a registry only takes agents that you commit with `--no-kem`. |
+| `the registry refuses the transaction: "Activation delay not passed"` | Try again later. |
+| `the registry refuses the transaction: "Not agent owner"` | The account key is not the one that registered the agent. See `owner` in `sage-did resolve`, and `--account`. |
+| `the registry refuses the transaction: "Cannot revoke last key"` | Add a key first, or deactivate the agent. |
+| `the registry refuses the transaction: "Key already used"` or `"Public key already used"` | An agent lists the key, or it was revoked. Make a new one. After `"Public key already used"` commit again with it. |
+| `ethereum: the agent does not list this key` | See `keys` in `sage-did resolve` for the public keys. |
+| `ethereum: invalid application: made for another registry or account` | Use the network file and the account key that `commit` used. |
+| `ethereum: the balance of the account is too low` | Send ether to the address of the account key. If you just did, wait for a few blocks. |
+| `ethereum: the fee is over the limit` | Gas is expensive now. Wait, or raise `--max-fee`. |
+| `ethereum: the account has a pending transaction` | Wait until the earlier transaction is in a block. |
+| `transaction 0x... is not confirmed and may still succeed: context deadline exceeded` | The tool stopped waiting after `--wait` (default 5 minutes). Look the transaction up before you repeat the command. After `commit`, go on with `register`. |
+| `the endpoint must be an https URL without a user name` | Other agents only connect to `https`. |

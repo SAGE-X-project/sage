@@ -1,6 +1,6 @@
 # SAGE 프로젝트 상세 가이드 - Part 6B: 실전 통합 가이드
 
-> **Status note (2026-09-12).** 이 문서의 CLI 플래그(`sage-did register --chain --name --endpoint --key`)와 외부 SDK 예제는 현재 바이너리(`commit` -> `register [commit-hash]` -> `activate`)와 실험 단계인 `sdk/` 클라이언트의 상태와 다릅니다. CLI는 `sage-did --help`, SDK 상태는 루트 README의 "Multi-Language Bindings"를 기준으로 하세요.
+> **Status note (2026-12-25).** 2장의 CLI 사용법은 지금의 도구에 맞춰 고쳤습니다. 외부 SDK 예제는 실험 단계인 `sdk/` 클라이언트의 상태와 다릅니다. SDK 상태는 루트 README의 "Multi-Language Bindings"를 기준으로 하세요.
 
 ## 목차
 1. [시작하기 전에](#1-시작하기-전에)
@@ -75,7 +75,7 @@ your-project/
 │   │   ├── agent.jwk       # Ed25519 서명 키
 │   │   └── ethereum.jwk    # Secp256k1 블록체인 키
 │   ├── config.yaml         # SAGE 설정 파일
-│   └── did.json            # DID 정보 (등록 후 자동 생성)
+│   └── did.json            # DID 정보 (직접 작성)
 │
 ├── src/                    # 애플리케이션 코드
 │   ├── main.go             # (Go 예시)
@@ -124,227 +124,73 @@ sage-did --help
 
 ### 2.2 sage-crypto: 키 관리
 
-#### 새 키 생성
+`sage-crypto`는 키를 암호화된 키 저장소(`~/.sage/keys`)에 보관합니다. 키는 DID 하나에 속하고 역할이 하나 있습니다. 새 키를 만들 때는 암호를 두 번 묻습니다.
 
 ```bash
-# Ed25519 키 생성 (서명용)
-sage-crypto generate \
-  --type ed25519 \
-  --name "my-agent" \
-  --output ./sage/keys
+# 서명 키 (Ed25519)
+sage-crypto generate did:sage:ethereum:my-agent
 
-# 출력:
-# Yes Key generated successfully!
-# Key ID: abc123def456
-# Type: Ed25519
-# Location: ./sage/keys/abc123def456.jwk
+# 다른 에이전트가 암호화할 때 쓰는 키 (X25519)
+sage-crypto generate did:sage:ethereum:my-agent --role kem
+
+# 트랜잭션 비용을 내고 에이전트를 소유하는 계정 (Secp256k1)
+sage-crypto generate did:sage:ethereum:my-agent --role account
+
+# 저장소에 있는 키의 목록
+sage-crypto list
+
+# 계정의 공개키와 Ethereum 주소
+sage-crypto show did:sage:ethereum:my-agent --role account
 ```
 
-**생성된 파일 확인:**
-
-```bash
-cat ./sage/keys/abc123def456.jwk
-```
-
-```json
-{
-  "kty": "OKP",
-  "crv": "Ed25519",
-  "x": "7v8Ag3MQ...",
-  "d": "9x2Bh4Kp...",
-  "kid": "abc123def456",
-  "alg": "EdDSA"
-}
-```
-
-#### Ethereum/Kaia용 키 생성
-
-```bash
-# Secp256k1 키 생성 (블록체인용)
-sage-crypto generate \
-  --type secp256k1 \
-  --name "blockchain-key" \
-  --output ./sage/keys
-
-# Yes Key generated successfully!
-# Key ID: xyz789abc012
-# Type: Secp256k1
-# Ethereum Address: 0x742d35Cc6634C0532925a3b844Bc9e7595f0bEb9
-```
-
-#### 키 목록 조회
-
-```bash
-sage-crypto list --dir ./sage/keys
-
-# 출력:
-#  Keys in ./sage/keys:
-#
-# 1. abc123def456
-#    Type: Ed25519
-#    Created: 2025-01-15 10:30:00
-#    Purpose: signing
-#
-# 2. xyz789abc012
-#    Type: Secp256k1
-#    Created: 2025-01-15 10:31:00
-#    Purpose: ethereum
-#    Address: 0x742d35Cc6634C0532925a3b844Bc9e7595f0bEb9
-```
-
-#### Ethereum 주소 조회
-
-```bash
-sage-crypto address \
-  --key ./sage/keys/xyz789abc012.jwk
-
-# 출력:
-# Ethereum Address: 0x742d35Cc6634C0532925a3b844Bc9e7595f0bEb9
-```
-
-#### 메시지 서명
-
-```bash
-sage-crypto sign \
-  --key ./sage/keys/abc123def456.jwk \
-  --message "Hello, SAGE!" \
-  --output signature.bin
-
-# Yes Message signed
-# Signature: 0x3f7a9e2b...
-```
-
-#### 서명 검증
-
-```bash
-sage-crypto verify \
-  --key ./sage/keys/abc123def456.jwk \
-  --message "Hello, SAGE!" \
-  --signature signature.bin
-
-# Yes Signature valid!
-```
+이 도구는 개인키를 출력하거나 내보내지 않고, 메시지에 서명하거나 서명을 검증하지도 않습니다. 3장부터 나오는 예제 코드는 `./sage/keys`의 JWK 파일을 읽습니다. 그런 파일은 `sage-crypto`가 아니라 라이브러리의 `formats.NewJWKExporter`로 만듭니다. 암호화하지 않은 개인키이므로 테스트에만 쓰세요.
 
 ### 2.3 sage-did: DID 관리
 
-#### 환경 변수 설정
-
-```bash
-# .env 파일 생성
-cat > .env << 'EOF'
-# Blockchain RPC
-KAIA_RPC_URL=https://public-en-kairos.node.kaia.io
-KAIA_CHAIN_ID=1001
-
-# Contract Address (Kairos 테스트넷)
-SAGE_REGISTRY_ADDRESS=0x1234567890123456789012345678901234567890
-
-# Gas Payer Private Key
-# Warning 테스트넷용만! 메인넷에서는 절대 평문 저장 금지
-PRIVATE_KEY=0xYOUR_PRIVATE_KEY_HERE
-EOF
-
-# .env 로드
-source .env
-```
+`sage-did`는 `~/.sage/network.json`에서 네트워크, 레지스트리 주소, 노드를 읽습니다. 레지스트리 주소에는 기본값이 없습니다. 파일을 쓰는 방법은 [CLI 안내서](../cli/cli-guide-ko.md#네트워크-파일)에 있습니다.
 
 #### DID 등록
 
+계정으로 이더를 보낸 뒤 세 명령을 차례로 실행합니다.
+
 ```bash
-# 블록체인에 에이전트 등록
-sage-did register \
-  --chain kaia \
+sage-did commit did:sage:ethereum:my-agent \
   --name "My AI Agent" \
   --description "A helpful AI assistant" \
-  --endpoint "https://my-agent.example.com" \
-  --capabilities '{"chat":true,"tools":["calculator","weather"]}' \
-  --key ./sage/keys/xyz789abc012.jwk \
-  --rpc $KAIA_RPC_URL \
-  --contract $SAGE_REGISTRY_ADDRESS \
-  --private-key $PRIVATE_KEY
+  --endpoint https://my-agent.example.com \
+  --capabilities capabilities.json
 
-# 출력:
-# Registering agent did:sage:kaia:5HueCGU8rMjxEXxiPuD5BDku on kaia...
-#
-# Yes Agent registered successfully!
-# DID: did:sage:kaia:5HueCGU8rMjxEXxiPuD5BDku
-# Transaction: 0x7f8a9b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0
-# Block: 12,345,678
-# Gas Used: 187,432
-```
+# 1분 뒤부터 1시간 안에
+sage-did register did:sage:ethereum:my-agent
 
-**등록 정보가 자동 저장됨:**
-
-```bash
-cat ./sage/keys/did_sage_kaia_5HueCGU8rMjxEXxiPuD5BDku.json
-```
-
-```json
-{
-  "did": "did:sage:kaia:5HueCGU8rMjxEXxiPuD5BDku",
-  "transactionHash": "0x7f8a9b...",
-  "blockNumber": 12345678,
-  "timestamp": 1705123456,
-  "gasUsed": 187432
-}
+# 활성화 대기 시간(기본 1시간)이 지난 뒤
+sage-did activate did:sage:ethereum:my-agent
 ```
 
 #### DID 조회
 
 ```bash
-# DID Document 조회
-sage-did resolve \
-  --did "did:sage:kaia:5HueCGU8rMjxEXxiPuD5BDku" \
-  --rpc $KAIA_RPC_URL \
-  --contract $SAGE_REGISTRY_ADDRESS
-
-# 출력:
-# {
-#   "id": "did:sage:kaia:5HueCGU8rMjxEXxiPuD5BDku",
-#   "verificationMethod": [{
-#     "id": "did:sage:kaia:5HueCGU8rMjxEXxiPuD5BDku#key-1",
-#     "type": "Ed25519VerificationKey2020",
-#     "controller": "did:sage:kaia:5HueCGU8rMjxEXxiPuD5BDku",
-#     "publicKeyMultibase": "z6Mk..."
-#   }],
-#   "service": [{
-#     "id": "#agent-endpoint",
-#     "type": "AgentService",
-#     "serviceEndpoint": "https://my-agent.example.com"
-#   }]
-# }
+sage-did resolve did:sage:ethereum:my-agent
 ```
+
+등록된 내용을 JSON으로 출력합니다. `"accepted": true`이면 검증자가 이 에이전트를 받아들입니다. 확정된 블록을 읽으므로 Ethereum에서는 바꾼 내용이 13분에서 20분 뒤에 보입니다.
 
 #### DID 업데이트
 
 ```bash
-# 엔드포인트나 capabilities 변경
-sage-did update \
-  --did "did:sage:kaia:5HueCGU8rMjxEXxiPuD5BDku" \
-  --endpoint "https://new-endpoint.example.com" \
-  --capabilities '{"chat":true,"tools":["calculator","weather","image"]}' \
-  --key ./sage/keys/xyz789abc012.jwk \
-  --rpc $KAIA_RPC_URL \
-  --contract $SAGE_REGISTRY_ADDRESS \
-  --private-key $PRIVATE_KEY
-
-# Yes Agent updated successfully!
-# Transaction: 0x9a8b7c...
+# 엔드포인트와 기능 목록은 함께 바뀐다
+sage-did update did:sage:ethereum:my-agent \
+  --endpoint https://new-endpoint.example.com --capabilities capabilities.json
 ```
 
 #### DID 비활성화
 
 ```bash
-# 에이전트 비활성화 (삭제는 아님)
-sage-did deactivate \
-  --did "did:sage:kaia:5HueCGU8rMjxEXxiPuD5BDku" \
-  --key ./sage/keys/xyz789abc012.jwk \
-  --rpc $KAIA_RPC_URL \
-  --contract $SAGE_REGISTRY_ADDRESS \
-  --private-key $PRIVATE_KEY
-
-# Yes Agent deactivated successfully!
+# 등록된 내용은 남는다. sage-did activate로 되살린다
+sage-did deactivate did:sage:ethereum:my-agent
 ```
+
+키를 교체하는 순서와 문제 해결은 [CLI 안내서](../cli/cli-guide-ko.md)에 있습니다.
 
 ---
 

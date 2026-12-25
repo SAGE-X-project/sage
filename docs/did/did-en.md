@@ -197,103 +197,34 @@ if result.Valid {
 
 ### 2. CLI Tool Usage
 
-#### Agent Registration
+`sage-did` registers and changes agents on Ethereum. It has no Solana support. The keys are in the encrypted key store of `sage-crypto`, and `~/.sage/network.json` names the network, the registry and the nodes.
 
 ```bash
-# Register an agent on Ethereum
-./sage-did register \
-    --chain ethereum \
-    --name "My Assistant" \
-    --endpoint "https://api.myagent.com" \
-    --description "AI coding assistant" \
-    --capabilities '{"chat":true,"code":true}' \
-    --key agent-key.jwk \
-    --private-key "0x..." # For gas fees
+# The signing key, the kem key and the account that pays
+sage-crypto generate did:sage:ethereum:my-agent
+sage-crypto generate did:sage:ethereum:my-agent --role kem
+sage-crypto generate did:sage:ethereum:my-agent --role account
 
-# Register on Solana with key from storage
-./sage-did register \
-    --chain solana \
-    --name "Solana Agent" \
-    --endpoint "https://api.solana-agent.com" \
-    --storage-dir ./keys \
-    --key-id my-agent-key \
-    --rpc "https://api.devnet.solana.com" # Use devnet for testing
+# Send ether to the account, then announce the registration
+sage-did commit did:sage:ethereum:my-agent --name "My agent" \
+    --endpoint https://agent.example --capabilities capabilities.json
+# One minute to one hour later
+sage-did register did:sage:ethereum:my-agent
+# After the activation delay (one hour by default)
+sage-did activate did:sage:ethereum:my-agent
+
+# What a verifier accepts, as JSON
+sage-did resolve did:sage:ethereum:my-agent
+
+# Change the endpoint and the capabilities together
+sage-did update did:sage:ethereum:my-agent \
+    --endpoint https://moved.example --capabilities capabilities.json
+
+# Verifiers trust no key of the agent any more; activate brings it back
+sage-did deactivate did:sage:ethereum:my-agent
 ```
 
-#### DID Resolution
-
-```bash
-# Resolve agent metadata
-./sage-did resolve did:sage:ethereum:agent001
-
-# Save metadata to file
-./sage-did resolve did:sage:solana:agent002 \
-    --output agent-metadata.json \
-    --format json
-
-# Custom RPC endpoint
-./sage-did resolve did:sage:ethereum:agent001 \
-    --rpc "https://eth-mainnet.g.alchemy.com/v2/your-key"
-```
-
-#### List Agents by Owner
-
-```bash
-# List all agents owned by an Ethereum address
-./sage-did list \
-    --chain ethereum \
-    --owner 0x742d35Cc6634C0532925a3b844Bc9e7595f2bd80
-
-# List Solana agents with JSON output
-./sage-did list \
-    --chain solana \
-    --owner 9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM \
-    --format json \
-    --output my-agents.json
-```
-
-#### Update Agent Metadata
-
-```bash
-# Update agent name and endpoint
-./sage-did update did:sage:ethereum:agent001 \
-    --name "Updated Agent Name" \
-    --endpoint "https://new-api.myagent.com" \
-    --key agent-key.jwk
-
-# Update capabilities
-./sage-did update did:sage:solana:agent002 \
-    --capabilities '{"chat":true,"code":true,"image":true}' \
-    --storage-dir ./keys \
-    --key-id my-agent-key
-```
-
-#### Deactivate Agent
-
-```bash
-# Deactivate an agent (with confirmation)
-./sage-did deactivate did:sage:ethereum:agent001 \
-    --key agent-key.jwk
-
-# Skip confirmation prompt
-./sage-did deactivate did:sage:solana:agent002 \
-    --storage-dir ./keys \
-    --key-id my-agent-key \
-    --yes
-```
-
-#### Verify Metadata
-
-```bash
-# Verify local metadata against blockchain
-./sage-did verify did:sage:ethereum:agent001 \
-    --metadata local-metadata.json
-
-# Verify with custom RPC
-./sage-did verify did:sage:solana:agent002 \
-    --metadata agent-data.json \
-    --rpc "https://api.mainnet-beta.solana.com"
-```
+There is no default registry address, and `sage-did` does not accept the records in the earlier deployments: they do not meet the rules of SAGE 0.9.0-draft.1.1 for key proofs. The [CLI guide](../cli/cli-guide-en.md) shows the network file, how to replace a key, and what to use instead of the earlier commands.
 
 ## Blockchain Configuration
 
@@ -330,71 +261,7 @@ Examples:
 
 ## Real-World Examples
 
-### 1. Complete Agent Lifecycle
-
-```bash
-# 1. Generate appropriate key for the blockchain
-./sage-crypto generate --type ed25519 --format storage \
-    --storage-dir ./keys --key-id solana-agent
-
-# 2. Register agent on Solana
-./sage-did register \
-    --chain solana \
-    --name "AI Assistant v1" \
-    --endpoint "https://assistant.example.com/api" \
-    --description "General purpose AI assistant" \
-    --capabilities '{"chat":true,"code":true,"search":true}' \
-    --storage-dir ./keys \
-    --key-id solana-agent
-
-# 3. Resolve and verify registration
-./sage-did resolve did:sage:solana:agent_12345 --format json
-
-# 4. Update endpoint after migration
-./sage-did update did:sage:solana:agent_12345 \
-    --endpoint "https://new.assistant.example.com/api" \
-    --storage-dir ./keys \
-    --key-id solana-agent
-
-# 5. List all agents owned by the address
-./sage-did list --chain solana \
-    --owner YourSolanaAddress111111111111111111111111111
-
-# 6. Deactivate agent when no longer needed
-./sage-did deactivate did:sage:solana:agent_12345 \
-    --storage-dir ./keys \
-    --key-id solana-agent \
-    --yes
-```
-
-### 2. Multi-Chain Agent Management
-
-```bash
-# Register same agent on multiple chains
-# First on Ethereum
-./sage-crypto generate --type secp256k1 --format storage \
-    --storage-dir ./keys --key-id eth-agent
-
-./sage-did register \
-    --chain ethereum \
-    --name "CrossChain AI" \
-    --endpoint "https://api.crosschain-ai.com" \
-    --storage-dir ./keys \
-    --key-id eth-agent
-
-# Then on Solana
-./sage-crypto generate --type ed25519 --format storage \
-    --storage-dir ./keys --key-id sol-agent
-
-./sage-did register \
-    --chain solana \
-    --name "CrossChain AI" \
-    --endpoint "https://api.crosschain-ai.com" \
-    --storage-dir ./keys \
-    --key-id sol-agent
-```
-
-### 3. Programmatic Integration Example
+### Programmatic Integration Example
 
 ```go
 package main
@@ -457,43 +324,25 @@ func main() {
 
 ## Security Considerations
 
-1. **Private Key Management**: Never expose private keys. Use environment variables or secure key management systems.
+1. **Private Key Management**: Never expose private keys. The tools keep them in an encrypted key store (`adapters/keystore/file`).
 
 2. **Transaction Fees**: Both Ethereum and Solana require native tokens (ETH/SOL) for transaction fees.
 
-3. **Agent Deactivation**: Deactivated agents cannot be reactivated. Ensure you want to deactivate before proceeding.
+3. **Agent Deactivation**: Verifiers trust no key of a deactivated agent. Its owner can bring it back with `sage-did activate`.
 
-4. **Metadata Updates**: Only the agent owner (key holder) can update or deactivate an agent.
+4. **Metadata Updates**: Only the account that registered an agent can update or deactivate it.
 
 ## Error Handling
 
 ### Common Errors
 
+The [CLI guide](../cli/cli-guide-en.md#troubleshooting) lists the errors of `sage-did`.
+
 #### DID Not Found
 ```
-Error: DID not found in registry
+DID not found in registry
 ```
-The specified DID does not exist on the blockchain.
-
-#### Invalid Key Type
-```
-Error: Ethereum requires Secp256k1 keys, got Ed25519
-```
-Use the correct key type for each blockchain:
-- Ethereum: Secp256k1
-- Solana: Ed25519
-
-#### Insufficient Balance
-```
-Error: insufficient funds for gas
-```
-Ensure the transaction signer has enough ETH/SOL for fees.
-
-#### Permission Denied
-```
-Error: only agent owner can update metadata
-```
-Use the same key that registered the agent.
+The library returns `did.ErrDIDNotFound` if the DID is not in the registry.
 
 ## Advanced Features
 
@@ -503,7 +352,7 @@ For private deployments, you can deploy your own DID registry contracts:
 
 1. Deploy the appropriate contract for your blockchain
 2. Configure the DID manager with your contract address
-3. Use the same CLI commands with custom `--contract` flag
+3. Write the contract address into the network file of `sage-did`, as `registry`
 
 ### Off-Chain Indexing
 

@@ -336,20 +336,20 @@ x86_64-w64-mingw32-gcc -o myapp.exe myapp.c -L build/lib/windows-amd64 -lsage
 
 ### Version Information
 
-Version, commit hash, and build time are automatically embedded:
+Version, commit hash, branch and commit time are automatically embedded:
 
 ```bash
-# Uses git tags
+# Uses the file VERSION and git
 make build
 
-# Or set manually
-VERSION=1.0.0 COMMIT=abc123 make build
+# Or set the version manually
+VERSION=1.0.0 make build
 ```
 
 **Check version:**
 ```bash
 ./build/bin/sage-crypto --version
-# Output: sage-crypto v1.0.0 (abc123) built at 2025-10-08_12:34:56
+# Output: sage-crypto version 1.5.2 (commit: 0a1b2c3, branch: main, built: 2026-12-25T12:00:00+09:00, go: go1.26.11, platform: darwin/arm64)
 ```
 
 ### Build Flags
@@ -514,7 +514,7 @@ for platform in $PLATFORMS; do
 
     echo "Building $OUTPUT..."
     GOOS=$GOOS GOARCH=$GOARCH go build \
-        -ldflags "-w -s -X main.Version=$VERSION" \
+        -ldflags "-w -s -X github.com/sage-x-project/sage/pkg/version.Version=$VERSION" \
         -o "build/$OUTPUT" \
         ./cmd/sage-crypto
 done
@@ -566,24 +566,18 @@ make build SKIP_TESTS=1
 ## Version Information
 
 **Embedded at build time:**
-- `main.Version` - Git tag or "dev"
-- `main.Commit` - Git commit hash
-- `main.BuildTime` - UTC timestamp
+In `github.com/sage-x-project/sage/pkg/version`:
+- `Version` - content of the file `VERSION`
+- `GitCommit` - Git commit hash
+- `GitBranch` - Git branch
+- `BuildDate` - time of the commit
 
 **Access in code:**
 ```go
-package main
-
-var (
-    Version   string
-    Commit    string
-    BuildTime string
-)
+import "github.com/sage-x-project/sage/pkg/version"
 
 func printVersion() {
-    fmt.Printf("Version: %s\n", Version)
-    fmt.Printf("Commit: %s\n", Commit)
-    fmt.Printf("Built: %s\n", BuildTime)
+    fmt.Println(version.String())
 }
 ```
 

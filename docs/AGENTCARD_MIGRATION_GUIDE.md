@@ -77,21 +77,25 @@ sage-did register \
 
 **After:**
 ```bash
+# Keys: signing, encryption, and the account that pays
+sage-crypto generate did:sage:ethereum:my-agent
+sage-crypto generate did:sage:ethereum:my-agent --role kem
+sage-crypto generate did:sage:ethereum:my-agent --role account
+
 # Phase 1: Commit
-sage-did commit \
+sage-did commit did:sage:ethereum:my-agent \
   --name "My Agent" \
-  --endpoint https://agent.example.com \
-  --key agent.pem
+  --endpoint https://agent.example.com
 
 # Wait 1-60 minutes
 
 # Phase 2: Register
-sage-did register <commit-hash>
+sage-did register did:sage:ethereum:my-agent
 
 # Wait 1+ hour
 
 # Phase 3: Activate
-sage-did activate <commit-hash>
+sage-did activate did:sage:ethereum:my-agent
 ```
 
 ### 3. Contract Interface
@@ -289,7 +293,6 @@ func registerAgent() error {
 
 func saveCommitmentStatus(status *did.CommitmentStatus) error {
     // Implement your own persistence logic
-    // See cmd/sage-did/commit.go for example
     return nil
 }
 ```
@@ -330,81 +333,56 @@ if err != nil {
 
 ## CLI Commands
 
+The [CLI guide](cli/cli-guide-en.md) describes the tools, the network file and the replacement of keys.
+
 ### Registration Workflow
 
 ```bash
 # 1. Commit (Phase 1)
-sage-did commit \
-  --chain ethereum \
+sage-did commit did:sage:ethereum:my-agent \
   --name "Production Agent" \
   --description "Main production agent" \
   --endpoint https://agent.example.com \
-  --capabilities '{"features":["chat","vision"]}' \
-  --key keys/agent.pem \
-  --rpc http://localhost:8545 \
-  --contract 0x... \
-  --private-key 0x...
+  --capabilities capabilities.json
 
 # Output:
-#  Commitment successful!
-#   Commit Hash: abc123def456...
-#   Timestamp: 2025-01-15T10:00:00Z
-#
-# NEXT STEPS:
-#   1. Wait 1-60 minutes
-#   2. Run: sage-did register --commit-hash abc123def456...
+# Pay a stake of 0.01 ether from 0x... and at most 0.02 ether for the transaction? Type yes to go on: yes
+# transaction 0x...
+# committed; the application is in /home/user/.sage/applications/....json
+# Next, one minute to one hour from now: sage-did register did:sage:ethereum:my-agent
 
 # 2. Wait 1-60 minutes (anti-front-running window)
-sleep 120  # 2 minutes for testing
 
 # 3. Register (Phase 2)
-sage-did register abc123def456... \
-  --rpc http://localhost:8545 \
-  --contract 0x... \
-  --private-key 0x...
+sage-did register did:sage:ethereum:my-agent
 
 # Output:
-#  Registration successful!
-#   Agent ID: def456abc789...
-#   Can activate at: 2025-01-15T11:05:00Z
-#
-# NEXT STEPS:
-#   1. Wait at least 1 hour
-#   2. Run: sage-did activate abc123def456...
+# transaction 0x...
+# registered
+# Next, after the activation delay: sage-did activate did:sage:ethereum:my-agent
 
 # 4. Wait 1+ hour (Sybil resistance delay)
-sleep 3600  # 1 hour
 
 # 5. Activate (Phase 3)
-sage-did activate abc123def456... \
-  --rpc http://localhost:8545 \
-  --contract 0x... \
-  --private-key 0x...
+sage-did activate did:sage:ethereum:my-agent
 
 # Output:
-#  Activation successful!
-#   Agent ID: def456abc789...
-#   Your 0.01 ETH stake will be refunded
-#
-# Your agent is now fully active and can be queried:
-#   sage-did resolve did:sage:ethereum:my-agent
+# transaction 0x...
+# activated
 ```
 
 ### Agent Management
 
 ```bash
-# Resolve agent DID
+# What a verifier accepts, as JSON
 sage-did resolve did:sage:ethereum:my-agent
 
-# List all registered agents
-sage-did list --chain ethereum
-
-# Update agent endpoint
+# Change the endpoint. Without --capabilities the agent has none afterwards
 sage-did update did:sage:ethereum:my-agent \
-  --endpoint https://new-endpoint.com
+  --endpoint https://new-endpoint.example --capabilities capabilities.json
 
 # Deactivate agent
-sage-did deactivate did:sage:ethereum:my-agent --yes
+sage-did deactivate did:sage:ethereum:my-agent
 ```
 
 ## FAQ
@@ -428,7 +406,7 @@ sage-did deactivate did:sage:ethereum:my-agent --yes
 
 ### Q: Do I need to migrate existing agents?
 
-**A:** Existing agents registered via SageRegistryV4 will continue to work, but:
+**A:** For `sage-did` and other verifiers of SAGE 0.9.0-draft.1.1, yes: they do not accept records in the earlier deployments, because those do not meet the draft.1 rules for key proofs. With the Go API of this guide, existing agents registered via SageRegistryV4 will continue to work, but:
 - New features (operators, enhanced security) require AgentCardRegistry
 - We recommend migrating for better security
 - **Note:** Automated migration tool is planned for a future release. For now, register a new agent using the three-phase flow.
@@ -442,14 +420,9 @@ sage-did deactivate did:sage:ethereum:my-agent --yes
 
 ### Q: How do I handle the commitment status file?
 
-**A:** The CLI saves to `~/.sage/commitments/<commit-hash>.json`. For production:
-```bash
-# Backup commitment
-cp ~/.sage/commitments/*.json /secure/backup/
+**A:** `sage-did commit` writes an application to `~/.sage/applications/`, or to the file named with `--application`. It holds no private key. `sage-did register` needs it, and removes it when the agent is registered. Without the file, a commitment cannot be used any more.
 
-# Restore if needed
-cp /secure/backup/*.json ~/.sage/commitments/
-```
+For the Go API, store `CommitmentStatus` yourself.
 
 ### Q: Can I automate the three-phase flow?
 
@@ -459,20 +432,23 @@ cp /secure/backup/*.json ~/.sage/commitments/
 #!/bin/bash
 set -e
 
-# Phase 1
-HASH=$(sage-did commit --name "Auto Agent" --endpoint https://api.com --key agent.pem | grep "Commit Hash:" | awk '{print $3}')
+DID=did:sage:ethereum:my-agent
+PASS=/path/to/passphrase   # readable for this user only
+
+# Phase 1. --yes pays the stake without a question
+sage-did commit "$DID" --name "Auto Agent" --endpoint https://agent.example --yes --passphrase-file "$PASS"
 
 # Wait 2 minutes
 sleep 120
 
 # Phase 2
-sage-did register $HASH
+sage-did register "$DID" --passphrase-file "$PASS"
 
-# Wait 1 hour
-sleep 3600
+# Wait for the activation delay, one hour by default
+sleep 3660
 
 # Phase 3
-sage-did activate $HASH
+sage-did activate "$DID" --passphrase-file "$PASS"
 ```
 
 ### Q: What about multi-key registration?
@@ -507,6 +483,8 @@ params := &did.RegistrationParams{
 
 ## Troubleshooting
 
+These are errors of the Go API. The [CLI guide](cli/cli-guide-en.md#troubleshooting) lists those of `sage-did`.
+
 ### Error: "commitment hash mismatch"
 
 **Cause:** Go and Solidity hash calculation don't match.
@@ -532,6 +510,8 @@ params := &did.RegistrationParams{
 **Solution:** Verify contract address and complete Phase 2 first.
 
 ## Contract Addresses
+
+`sage-did` has no default registry address and does not accept the records in the earlier deployments. It needs a [new deployment](cli/cli-guide-en.md#the-network-file).
 
 ### Mainnet
 ```
