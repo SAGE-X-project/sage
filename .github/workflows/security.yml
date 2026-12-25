@@ -272,5 +272,11 @@ jobs:
 
       - name: Check Go licenses
         # github.com/gagliardetto/treeout is MIT (LICENSE in its repository) but
-        # go-licenses cannot locate the file in the module cache.
-        run: go-licenses check ./... --include_tests=false --ignore github.com/gagliardetto/treeout
+        # go-licenses cannot locate the file in the module cache. The modules in
+        # core/ and adapters/ have the licence of this repository, whose file is
+        # in the folder above them, where go-licenses does not look.
+        run: >-
+          go-licenses check ./... --include_tests=false
+          --ignore github.com/gagliardetto/treeout
+          --ignore github.com/sage-x-project/sage/core
+          --ignore github.com/sage-x-project/sage/adapters

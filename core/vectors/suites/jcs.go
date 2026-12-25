@@ -32,8 +32,8 @@ import (
 	"github.com/sage-x-project/sage/core/vectors"
 )
 
-// JCSDescription is the description of the jcs suite file.
-const JCSDescription = "RFC 8785 JSON Canonicalization Scheme and the strict reading of signed JSON (02-jcs.md §2). " +
+// jcsDescription is the description of the jcs suite file.
+const jcsDescription = "RFC 8785 JSON Canonicalization Scheme and the strict reading of signed JSON (02-jcs.md §2). " +
 	"Deterministic vectors canonicalise input.json; reject vectors are read as a signed object " +
 	"(64 KiB, depth 16, 256 members or elements, no numbers) from input.json or, for bytes that a JSON string cannot hold, input.json_hex."
 
@@ -54,12 +54,12 @@ const hpkeResponseJSON = `{"v":"v1","task":"hpke/complete@v1","ctx":"ctx-vector"
 	`"enc":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","ephC":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",` +
 	`"sigB64":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}`
 
-// JCS returns the jcs suite: the four published canonicalisation vectors and
+// jcsSuite returns the jcs suite: the four published canonicalisation vectors and
 // the reject vectors of errata §11 (E02-02 to E02-06).
-func JCS() vectors.Suite {
+func jcsSuite() vectors.Suite {
 	return vectors.Suite{
 		Name:        "jcs",
-		Description: JCSDescription,
+		Description: jcsDescription,
 		Cases:       append(jcsCanonical(), jcsRejects()...),
 	}
 }

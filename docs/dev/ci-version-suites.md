@@ -56,7 +56,9 @@ A changed file maps to a package as follows:
 - any other file to the package whose directory is its nearest ancestor
   (testdata, embedded files, C sources);
 - files matching `no_root_effect` (`core/`, `adapters/`, `docs/`, `core.yml`,
-  `adapters.yml`, top-level Markdown) change no root package;
+  `adapters.yml`, top-level Markdown) select no suite by themselves. Only
+  draft.1 packages import the core and the adapters, and their suite always
+  runs;
 - any other file outside a package directory (scripts, configuration, other
   workflows) and any file in `all_suites_when_changed` (`go.mod`, `go.sum`,
   the selector and `test.yml`) selects every suite.

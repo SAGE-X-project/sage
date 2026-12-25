@@ -15,8 +15,9 @@ RUN apk add --no-cache \
 # Set working directory
 WORKDIR /app
 
-# Copy go mod files
+# Copy go mod files, also those of the modules that go.mod replaces with a folder
 COPY go.mod go.sum ./
+COPY core/go.mod core/go.sum ./core/
 
 # Download dependencies
 RUN go mod download

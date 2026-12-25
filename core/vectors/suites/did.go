@@ -28,15 +28,15 @@ import (
 	"github.com/sage-x-project/sage/core/vectors"
 )
 
-// DIDDescription is the description of the did suite file (unchanged from
+// didDescription is the description of the did suite file (unchanged from
 // draft.1).
-const DIDDescription = "did:sage method: did:sage:<chain>:<identifier> with chain in {ethereum, solana} (aliases eth, sol, case-insensitive), key proof-of-possession over SHA-256(\"SAGE-PoP:\" || DID || \":\" || hex(key)), and the A2A agent-card proof (JCS + Ed25519/secp256k1, base58 proofValue)."
+const didDescription = "did:sage method: did:sage:<chain>:<identifier> with chain in {ethereum, solana} (aliases eth, sol, case-insensitive), key proof-of-possession over SHA-256(\"SAGE-PoP:\" || DID || \":\" || hex(key)), and the A2A agent-card proof (JCS + Ed25519/secp256k1, base58 proofValue)."
 
-// DID returns the did suite: the cases of 06, which are the published parse,
+// didSuite returns the did suite: the cases of 06, which are the published parse,
 // chain-aliases and pop-* vectors, canonical-compare, the errata §11 parse
 // additions as reject vectors (E06-02, E06-03), and the errata §11 proof and
 // key-selection cases (E06-10, E06-11, §3); and the card cases of 07.
-func DID() (vectors.Suite, error) {
+func didSuite() (vectors.Suite, error) {
 	valid := []any{
 		"did:sage:ethereum:0x1111111111111111111111111111111111111111",
 		"did:sage:ethereum:0x1111111111111111111111111111111111111111:42",
@@ -95,7 +95,7 @@ func DID() (vectors.Suite, error) {
 	if err != nil {
 		return vectors.Suite{}, err
 	}
-	return vectors.Suite{Name: "did", Description: DIDDescription, Cases: slices.Concat(cases, pop, cards)}, nil
+	return vectors.Suite{Name: "did", Description: didDescription, Cases: slices.Concat(cases, pop, cards)}, nil
 }
 
 // rule names the errata item a parse reject vector tests.

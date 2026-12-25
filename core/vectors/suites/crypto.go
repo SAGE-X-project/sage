@@ -38,8 +38,8 @@ import (
 	"github.com/sage-x-project/sage/core/vectors"
 )
 
-// CryptoDescription is the description of the crypto suite file.
-const CryptoDescription = "Signature primitives as used on every SAGE wire path: Ed25519 (pure, no pre-hash), " +
+// cryptoDescription is the description of the crypto suite file.
+const cryptoDescription = "Signature primitives as used on every SAGE wire path: Ed25519 (pure, no pre-hash), " +
 	"secp256k1 over Keccak-256 with RFC 6979 and the Ethereum r||s||v encoding, " +
 	"P-256 over SHA-256 with raw r||s low-S encoding, and the key identifier helper. " +
 	"Reject vectors hold alg, public_key, message and signature; the input is rejected when alg, the key " +
@@ -62,16 +62,16 @@ const (
 // is randomised, so the reject vectors mutate this fixed value.
 const p256SignatureA = "de826013c62f41c0b65a2a7313dfa95954ed9564e6ef8700fef5c56407d72394630efeef7fb6276651ace68880c0235d99ea200e6f1c6459efbde0a53d134902"
 
-// Crypto returns the crypto suite: the four published vectors and the
+// cryptoSuite returns the crypto suite: the four published vectors and the
 // vectors of errata §11 for 01 (E01-02 to E01-06, E01-12, E01-14).
-func Crypto() (vectors.Suite, error) {
+func cryptoSuite() (vectors.Suite, error) {
 	m, err := newMaterial()
 	if err != nil {
 		return vectors.Suite{}, err
 	}
 	return vectors.Suite{
 		Name:        "crypto",
-		Description: CryptoDescription,
+		Description: cryptoDescription,
 		Cases:       append(cryptoPublished(), cryptoNew(m)...),
 	}, nil
 }
