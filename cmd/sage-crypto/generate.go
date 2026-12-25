@@ -228,6 +228,7 @@ func writeOutput(data []byte) error {
 	}
 	_, err = f.Write(data)
 	if err := errors.Join(err, f.Close()); err != nil {
+		_ = os.Remove(outputFile) // this process made it, and half a key is of no use
 		return fmt.Errorf("failed to write output file: %w", err)
 	}
 
