@@ -221,3 +221,38 @@ func TestVerifyRequest_ExpectedAuthoritiesRejectForwarding(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "@authority")
 }
+
+// A peer chooses these headers, and they are parsed before any signature is checked.
+func TestVerifyRequest_RefusesLoneDelimiters(t *testing.T) {
+	pub, _ := newTestKey(t)
+	v := NewHTTPVerifier()
+	defer v.Close()
+
+	const validInput, validSignature = `sig1=("@method");keyid="k"`, `sig1=:AQID:`
+	tests := []struct {
+		name           string
+		signatureInput string
+		signature      string
+		wantErr        string
+	}{
+		{"Signature", validInput, `sig1=:`, "failed to parse Signature: "},
+		{"Signature with a second label", validInput, `sig1=:AQID:, sig2=:`, "failed to parse Signature: "},
+		{"Signature-Input keyid", `sig1=();keyid="`, validSignature, "failed to parse Signature-Input: "},
+		{"Signature-Input nonce", `sig1=("@method");keyid="k";nonce="`, validSignature, "failed to parse Signature-Input: "},
+		{"Signature-Input unknown parameter", `sig1=("@method");other="`, validSignature, "failed to parse Signature-Input: "},
+		{"Signature-Input semicolon in quotes", `sig1=("@method");keyid=";k"`, validSignature, "failed to parse Signature-Input: "},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req, err := http.NewRequest(http.MethodGet, "https://agent.example/v1/a2a", nil)
+			require.NoError(t, err)
+			req.Header.Set("Signature-Input", tt.signatureInput)
+			req.Header.Set("Signature", tt.signature)
+
+			require.NotPanics(t, func() { err = v.VerifyRequest(req, pub, nil) })
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tt.wantErr)
+		})
+	}
+}

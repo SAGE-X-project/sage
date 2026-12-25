@@ -21,6 +21,7 @@ package rfc9421
 import (
 	"fmt"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 )
@@ -38,8 +39,9 @@ func NewCanonicalizer() *Canonicalizer {
 // carrying the ";req" parameter (RFC 9421 Section 2.4) are taken from the
 // request, which binds the response to that exact request.
 type httpMessage struct {
-	req  *http.Request
-	resp *http.Response
+	req   *http.Request
+	resp  *http.Response
+	query url.Values // of req, parsed once for all @query-param components
 }
 
 // BuildSignatureBase creates the signature base string for the given request and components
@@ -66,8 +68,19 @@ func (c *Canonicalizer) BuildResponseSignatureBase(resp *http.Response, req *htt
 func (c *Canonicalizer) buildSignatureBase(m httpMessage, sigName string, params *SignatureInputParams) (string, error) {
 	var lines []string
 
-	// Process each covered component
+	// Process each covered component. A repeated one is an error (RFC 9421,
+	// section 2.5) and would let a sender make the signature base much longer
+	// than the message.
+	seen := make(map[string]bool, len(params.CoveredComponents))
 	for _, component := range params.CoveredComponents {
+		source := componentSource(component)
+		if seen[source] {
+			return "", fmt.Errorf("component %s: covered more than once", component)
+		}
+		seen[source] = true
+		if m.query == nil && m.req != nil && m.req.URL != nil && strings.HasPrefix(source, "@query-param;") {
+			m.query = m.req.URL.Query()
+		}
 		line, err := c.canonicalizeComponent(m, component)
 		if err != nil {
 			return "", err
@@ -99,6 +112,22 @@ func splitComponentIdentifier(component string) (name, paramStr string) {
 	return component, ""
 }
 
+// componentSource names what the value of a component is taken from: its name
+// with the parameters that this package uses. Components that differ only in
+// other parameters or in spelling have the same source.
+func componentSource(component string) string {
+	name, paramStr := splitComponentIdentifier(component)
+	source := strings.ToLower(name)
+	if source == "@query-param" {
+		param, _ := parseQueryParam(component) // canonicalizeComponent returns the error
+		source += ";" + strconv.Quote(param)
+	}
+	if hasComponentParam(paramStr, "req") {
+		source += ";req"
+	}
+	return source
+}
+
 // hasComponentParam reports whether the raw parameter suffix carries the
 // given flag parameter (for example "req").
 func hasComponentParam(paramStr, flag string) bool {
@@ -115,13 +144,14 @@ func hasComponentParam(paramStr, flag string) bool {
 // surrounding whitespace removed. Used to compare identifiers.
 func normalizeComponentIdentifier(component string) string {
 	name, paramStr := splitComponentIdentifier(component)
-	out := `"` + strings.ToLower(strings.TrimSpace(name)) + `"`
+	var out strings.Builder
+	out.WriteString(`"` + strings.ToLower(strings.TrimSpace(name)) + `"`)
 	for _, p := range strings.Split(paramStr, ";") {
 		if p = strings.TrimSpace(p); p != "" {
-			out += ";" + p
+			out.WriteString(";" + p)
 		}
 	}
-	return out
+	return out.String()
 }
 
 // canonicalizeComponent processes a single component
@@ -154,7 +184,7 @@ func (c *Canonicalizer) canonicalizeComponent(m httpMessage, component string) (
 		if req == nil {
 			return "", fmt.Errorf("component not found: @query-param (only available from the request)")
 		}
-		value, err := c.queryParamValue(req, component)
+		value, err := queryParamValue(m.query, component)
 		if err != nil {
 			return "", err
 		}
@@ -278,15 +308,13 @@ func headerValue(h http.Header, headerName string) (string, error) {
 
 // queryParamValue returns the value of the query parameter named in an
 // @query-param component.
-func (c *Canonicalizer) queryParamValue(req *http.Request, component string) (string, error) {
+func queryParamValue(query url.Values, component string) (string, error) {
 	// Parse the parameter name
 	paramName, err := parseQueryParam(component)
 	if err != nil {
 		return "", fmt.Errorf("invalid @query-param component: %w", err)
 	}
 
-	// Get query parameters
-	query := req.URL.Query()
 	values, exists := query[paramName]
 	if !exists || len(values) == 0 {
 		return "", fmt.Errorf("component not found: query parameter %s", paramName)

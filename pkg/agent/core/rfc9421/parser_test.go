@@ -19,6 +19,9 @@
 package rfc9421
 
 import (
+	"fmt"
+	"net/http"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -312,4 +315,161 @@ func TestParseQueryParam(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A lone delimiter is both the first and the last character of its value.
+func TestParseSignature_LoneDelimiter(t *testing.T) {
+	tests := []struct {
+		name    string
+		input   string
+		wantErr string // empty: the input is accepted
+	}{
+		{"lone colon", `sig1=:`, "invalid byte sequence format for signature 'sig1'"},
+		{"lone colon in spaces", `sig1 = : `, "invalid byte sequence format for signature 'sig1'"},
+		{"lone colon first", `sig1=:, sig2=:AQID:`, "invalid byte sequence format for signature 'sig1'"},
+		{"lone colon last", `sig1=:AQID:, sig2=:`, "invalid byte sequence format for signature 'sig2'"},
+		{"no value", `sig1=`, "invalid byte sequence format for signature 'sig1'"},
+		{"no closing colon", `sig1=:AQID`, "invalid byte sequence format for signature 'sig1'"},
+		{"three colons", `sig1=:::`, "failed to decode base64 for signature 'sig1'"},
+		{"empty byte sequence", `sig1=::`, ""},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var err error
+			require.NotPanics(t, func() { _, err = ParseSignature(tt.input) })
+			if tt.wantErr == "" {
+				require.NoError(t, err)
+				return
+			}
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tt.wantErr)
+		})
+	}
+}
+
+func TestParseSignatureInput_LoneQuote(t *testing.T) {
+	refused := []struct {
+		name  string
+		input string
+		param string
+	}{
+		{"keyid", `sig1=();keyid="`, "keyid"},
+		{"alg", `sig1=("@method");alg="`, "alg"},
+		{"created", `sig1=("@method");created="`, "created"},
+		{"expires", `sig1=("@method");expires="`, "expires"},
+		{"nonce", `sig1=("@method");nonce="`, "nonce"},
+		{"tag", `sig1=("@method");tag="`, "tag"},
+		{"unknown parameter", `sig1=("@method");other="`, "other"},
+		{"surrounded by spaces", `sig1=("@method"); keyid = " `, "keyid"},
+		{"after a valid parameter", `sig1=("@method");keyid="k";nonce="`, "nonce"},
+		{"second signature", `sig1=("@method");keyid="k", sig2=();keyid="`, "keyid"},
+		// Parameters are split at every semicolon, also inside quotes.
+		{"semicolon after the opening quote", `sig1=("@method");keyid=";k"`, "keyid"},
+		{"parameter text in quotes", `sig1=("@method");keyid="k;nonce="`, "nonce"},
+	}
+	for _, tt := range refused {
+		t.Run(tt.name, func(t *testing.T) {
+			var err error
+			require.NotPanics(t, func() { _, err = ParseSignatureInput(tt.input) })
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "invalid quoted string format for parameter '"+tt.param+"'")
+		})
+	}
+
+	// Values next to the refused ones keep their result.
+	accepted := []struct {
+		name  string
+		input string
+		keyID string
+	}{
+		{"empty string", `sig1=();keyid=""`, ``},
+		{"no value", `sig1=();keyid=`, ``},
+		{"no quotes", `sig1=();keyid=k`, `k`},
+		{"no closing quote", `sig1=();keyid="k`, `"k`},
+		{"no opening quote", `sig1=();keyid=k"`, `k"`},
+	}
+	for _, tt := range accepted {
+		t.Run(tt.name, func(t *testing.T) {
+			result, err := ParseSignatureInput(tt.input)
+			require.NoError(t, err)
+			require.Contains(t, result, "sig1")
+			assert.Equal(t, tt.keyID, result["sig1"].KeyID)
+		})
+	}
+}
+
+// Four times the input must not take much more than four times the memory;
+// copying the text collected so far for every character takes sixteen times.
+func TestParse_MemoryIsLinear(t *testing.T) {
+	const size = 16 << 10
+
+	allocated := func(run func()) uint64 {
+		var least uint64
+		for i := 0; i < 3; i++ {
+			var before, after runtime.MemStats
+			runtime.ReadMemStats(&before)
+			run()
+			runtime.ReadMemStats(&after)
+			if n := after.TotalAlloc - before.TotalAlloc; i == 0 || n < least {
+				least = n
+			}
+		}
+		return least
+	}
+
+	tests := []struct {
+		name  string
+		parse func(t *testing.T, n int) func()
+	}{
+		{"Signature-Input", func(t *testing.T, n int) func() {
+			input := `sig1=("` + strings.Repeat("a", n) + `");keyid="k"`
+			return func() {
+				_, err := ParseSignatureInput(input)
+				require.NoError(t, err)
+			}
+		}},
+		{"Signature", func(t *testing.T, n int) func() {
+			input := `sig1=:` + strings.Repeat("AQID", n/4) + `:`
+			return func() {
+				_, err := ParseSignature(input)
+				require.NoError(t, err)
+			}
+		}},
+		{"query parameters", func(t *testing.T, n int) func() {
+			var query, covered []string
+			for i := 0; len(query)*8 < n; i++ {
+				query = append(query, fmt.Sprintf("k%05d=1", i))
+				covered = append(covered, fmt.Sprintf(`"@query-param";name="k%05d"`, i))
+			}
+			req, err := http.NewRequest(http.MethodGet, "https://example.com/?"+strings.Join(query, "&"), nil)
+			require.NoError(t, err)
+			return func() {
+				_, err := NewCanonicalizer().BuildSignatureBase(req, "sig1", &SignatureInputParams{CoveredComponents: covered})
+				require.NoError(t, err)
+			}
+		}},
+		{"component parameters", func(t *testing.T, n int) func() {
+			covered := []string{`"@method"` + strings.Repeat(";a", n/2)}
+			return func() {
+				require.False(t, IsComponentCovered(covered, "@method"))
+			}
+		}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			small := allocated(tt.parse(t, size))
+			large := allocated(tt.parse(t, 4*size))
+			assert.Less(t, large, 8*small, "%d bytes allocated for n, %d for 4n", small, large)
+		})
+	}
+}
+
+func TestParseSignatureInput_KeepsQuotedText(t *testing.T) {
+	inputs, err := ParseSignatureInput(`sig1=("@query-param";name="é, (b");keyid="é, k"`)
+	require.NoError(t, err)
+	assert.Equal(t, []string{`"@query-param";name="é, (b"`}, inputs["sig1"].CoveredComponents)
+	assert.Equal(t, "é, k", inputs["sig1"].KeyID)
+	assert.True(t, IsComponentCovered([]string{`"@method";`}, "@method"), "an empty parameter is not a difference")
 }
