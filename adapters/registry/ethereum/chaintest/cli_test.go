@@ -43,6 +43,13 @@ type tools struct {
 
 func newTools(t *testing.T, c *chain) *tools {
 	t.Helper()
+	w := buildTools(t)
+	w.write(".sage/network.json", fmt.Sprintf(`{"chainId": %d, "registry": %q, "endpoints": [%q], "singleTrustedNode": true}`, chainID, c.registry.Hex(), c.serve()))
+	return w
+}
+
+func buildTools(t *testing.T) *tools {
+	t.Helper()
 	dir := t.TempDir()
 	w := &tools{t: t, bin: filepath.Join(dir, "bin"), home: filepath.Join(dir, "home")}
 	// The tools have the dependencies of the root module, not of this one.
@@ -54,7 +61,6 @@ func newTools(t *testing.T, c *chain) *tools {
 	if err := os.MkdirAll(filepath.Join(w.home, ".sage"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	w.write(".sage/network.json", fmt.Sprintf(`{"chainId": %d, "registry": %q, "endpoints": [%q], "singleTrustedNode": true}`, chainID, c.registry.Hex(), c.serve()))
 	w.write("passphrase", "correct horse battery staple\n")
 	return w
 }
@@ -90,6 +96,15 @@ func (w *tools) fails(want, name string, args ...string) {
 	w.t.Helper()
 	if _, errOut, err := w.try("", name, args...); err == nil || !strings.Contains(errOut, want) {
 		w.t.Errorf("%s %v: got %v and %q, want an error with %q", name, args, err, errOut, want)
+	}
+}
+
+// importAccount stores the key of the account that has money on the chain.
+func (w *tools) importAccount(d string) {
+	w.t.Helper()
+	seed := sha256.Sum256([]byte("sage/adapters/registry/ethereum/chaintest/account"))
+	if _, errOut, err := w.try(hex.EncodeToString(seed[:])+"\n", "sage-crypto", "import", d, "--role", "account", "--in", "-"); err != nil {
+		w.t.Fatalf("import: %s", errOut)
 	}
 }
 
@@ -131,10 +146,7 @@ func TestTools(t *testing.T) {
 	c.live = true
 	w := newTools(t, c)
 	const d = "did:sage:ethereum:tool-test"
-	seed := sha256.Sum256([]byte("sage/adapters/registry/ethereum/chaintest/account"))
-	if _, errOut, err := w.try(hex.EncodeToString(seed[:])+"\n", "sage-crypto", "import", d, "--role", "account", "--in", "-"); err != nil {
-		t.Fatalf("import: %s", errOut)
-	}
+	w.importAccount(d)
 	w.run("sage-crypto", "generate", d)
 	w.run("sage-crypto", "generate", d, "--name", "next", "--type", "secp256k1")
 	w.run("sage-crypto", "generate", d, "--role", "kem")
@@ -240,4 +252,20 @@ func TestTools(t *testing.T) {
 	w.run("sage-did", "close", d, "--yes")
 	w.fails("Agent already closed", "sage-did", "activate", d)
 	applications(0)
+}
+
+// The refusal of one node is a warning, and the tools wait for the transaction
+// that the other one took.
+func TestToolsWithOneNodeThatRefuses(t *testing.T) {
+	c := newChain(t)
+	c.live = true
+	w := buildTools(t)
+	w.write(".sage/network.json", fmt.Sprintf(`{"chainId": %d, "registry": %q, "endpoints": [%q, %q]}`, chainID, c.registry.Hex(), c.serve(), c.serveExcept(refuse("eth_estimateGas", "Reveal too soon"))))
+	const d = "did:sage:ethereum:tool-test"
+	w.importAccount(d)
+	w.run("sage-crypto", "generate", d)
+	out, errOut, err := w.try("", "sage-did", "commit", d, "--name", "agent", "--endpoint", "https://agent.example", "--no-kem", "--yes")
+	if err != nil || !strings.HasPrefix(out, "committed") || !strings.Contains(errOut, `warning: `) || !strings.Contains(errOut, "Reveal too soon") {
+		t.Errorf("%v\n%s%s", err, out, errOut)
+	}
 }
