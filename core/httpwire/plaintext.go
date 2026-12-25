@@ -33,11 +33,15 @@ import (
 type Plaintext uint8
 
 const (
-	// PlaintextRefused refuses all of them.
+	// PlaintextRefused refuses all of them. That includes a request with TLS
+	// that net/http does not see, because its net.Listener is a wrapper around
+	// that of crypto/tls. Wrap the listener for TCP instead, and call
+	// http.Server.ServeTLS.
 	PlaintextRefused Plaintext = iota
 	// PlaintextLoopback takes those from a program on the same machine: both
-	// ends of the connection have a loopback address. A Unix socket has none.
-	// A proxy on the same machine is such a program too, and what is said at
+	// ends of the connection have a loopback address. A Unix socket has none,
+	// and in a container a request to its published port has another one. A
+	// proxy on the same machine is such a program too, and what is said at
 	// PlaintextBehindProxy then holds for it.
 	PlaintextLoopback
 	// PlaintextBehindProxy takes all of them, for a server behind a proxy that

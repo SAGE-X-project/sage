@@ -77,8 +77,11 @@ type Config struct {
 // Timeouts bound how long a connection may wait. Each must be positive;
 // DefaultTimeouts returns usable ones.
 type Timeouts struct {
-	// Handshake bounds the opening of a connection: TLS and the HTTP request
-	// and response that make it a WebSocket.
+	// Handshake bounds, for a Client, the opening of a connection: TLS and
+	// the HTTP request and response that make it a WebSocket. For a Server it
+	// bounds only the sending of that response: TLS and the request come
+	// before the Server, so the host must set ReadHeaderTimeout of its
+	// http.Server.
 	Handshake time.Duration
 	// Read bounds, for a Server, the time from an answer until the whole next
 	// message has arrived, and for a Client the time from a message until its

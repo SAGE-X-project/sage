@@ -61,17 +61,26 @@ type ServerOptions struct {
 // Server is the WebSocket endpoint of one agent, an http.Handler; 08 names no
 // path for it. It answers each message with a signed WireResponse, or with
 // wire.FailureBody, the same for every reason, and then ends the connection.
-// The reason goes to the tracer. A request that asks for no WebSocket, or
-// comes from a web page of another origin, gets an HTTP error.
+// The reason goes to the tracer. Only a peer that breaks the framing of
+// WebSocket itself, so that there is no message, gets a close frame that names
+// its mistake.
+//
+// A request that asks for no WebSocket, or comes from a web page of another
+// origin, gets an HTTP error. Middleware in front of the Server must pass on
+// http.Hijacker, or every request gets one.
 //
 // When a response cannot be signed after the handler has run, the Server ends
 // the connection without an answer. It does not recover a panic of the
 // handler; net/http does, and the connection ends.
 //
-// The Server bounds the time and the size of what it reads, not the number of
-// connections: limit that in the net.Listener. The http.Server forgets a
-// connection once it is a WebSocket, so its Shutdown does not end those; Close
-// does.
+// The Server bounds the time and the size of the messages that it reads. The
+// host bounds what comes before, with ReadHeaderTimeout of its http.Server, and
+// the number of connections, in the net.Listener. It must wrap the listener for
+// TCP and then call http.Server.ServeTLS: net/http does not see TLS in a
+// wrapped tls.Listener, and Plaintext then refuses every request.
+//
+// The http.Server forgets a connection once it is a WebSocket, so neither its
+// Shutdown nor its Close ends those. Close of this Server does.
 type Server struct {
 	agent     *agent
 	responder *wire.Responder
@@ -123,7 +132,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	conn, err := s.upgrader.Upgrade(w, r, nil)
 	if err != nil {
-		return // Upgrade has answered
+		return // Upgrade has answered or closed the connection
 	}
 	defer func() { _ = conn.Close() }()
 	ctx, cancel := context.WithCancel(r.Context())
@@ -141,6 +150,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // serve answers the next message and reports whether the connection goes on.
 func (s *Server) serve(ctx context.Context, conn *websocket.Conn) bool {
 	data, err := s.agent.read(conn)
+	if err != nil && ctx.Err() != nil {
+		return false // Close has ended the connection, not the peer
+	}
 	if errors.Is(err, errPartial) {
 		err = reject(obs.ReasonMalformed, "the message could not be read")
 	}

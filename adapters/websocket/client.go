@@ -41,8 +41,13 @@ import (
 // errors.Is and errors.As find it, for the host's own use.
 var ErrConnection = errors.New("websocket: the connection failed")
 
-// ErrClosed is returned by Send for a connection that has ended.
+// ErrClosed is returned by Send after Close, and after a Send that ended the
+// connection. When the peer has ended it, the next Send returns ErrConnection.
 var ErrClosed = errors.New("websocket: the connection is closed")
+
+// errUnoffered is the cause of an ErrConnection. With an extension such as
+// compression a message could take more than its limit on the way.
+var errUnoffered = errors.New("websocket: the server chose an extension or a subprotocol that was not offered")
 
 type connectionError struct{ cause error }
 
@@ -104,14 +109,18 @@ func (c *Client) Dial(ctx context.Context, rawURL string) (*Conn, error) {
 		return nil, err
 	}
 	h := &handshake{client: c, ctx: ctx, stop: func() bool { return true }}
-	d := websocket.Dialer{NetDialContext: h.dial, NetDialTLSContext: h.dialTLS, HandshakeTimeout: c.agent.timeouts.Handshake}
-	ws, resp, err := d.DialContext(ctx, u.String(), nil)
+	ws, resp, err := h.dialer().DialContext(ctx, u.String(), nil)
 	if resp != nil {
 		_ = resp.Body.Close()
 	}
 	alive := h.stop()
 	if err != nil {
 		return nil, connectionError{errors.Join(ctx.Err(), err)}
+	}
+	// RFC 6455 §4.1 wants this check, which the library does not make.
+	if resp.Header["Sec-Websocket-Extensions"] != nil || resp.Header["Sec-Websocket-Protocol"] != nil {
+		_ = ws.Close()
+		return nil, connectionError{errUnoffered}
 	}
 	if !alive {
 		_ = ws.Close()
@@ -129,6 +138,11 @@ type handshake struct {
 	ctx    context.Context
 	conn   *bounded
 	stop   func() bool
+}
+
+// dialer offers no extension and no subprotocol, and uses no proxy.
+func (h *handshake) dialer() *websocket.Dialer {
+	return &websocket.Dialer{NetDialContext: h.dial, NetDialTLSContext: h.dialTLS, HandshakeTimeout: h.client.agent.timeouts.Handshake}
 }
 
 func (h *handshake) dial(ctx context.Context, network, addr string) (net.Conn, error) {
@@ -185,7 +199,7 @@ type Conn struct {
 	agent *agent
 	ws    *websocket.Conn
 	turn  chan struct{} // holds an element while a message is under way
-	over  bool          // guarded by turn
+	over  atomic.Bool
 }
 
 // Send signs m, sends it and returns the verified response of m.Recipient. The
@@ -203,6 +217,10 @@ type Conn struct {
 // connection is closed, because a later answer could not be told from this
 // one; Dial another. After wire.ErrMessage or an error of the signer, nothing
 // was sent and the connection stays open.
+//
+// A server may end a connection that is idle; a Server of this package does so
+// after its Timeouts.Read. The next Send then returns ErrConnection. Send
+// cannot know whether that message was handled, so it does not send it again.
 func (c *Conn) Send(ctx context.Context, m wire.Message) (wire.VerifiedResponse, error) {
 	var none wire.VerifiedResponse
 	if c == nil || c.ws == nil {
@@ -214,7 +232,7 @@ func (c *Conn) Send(ctx context.Context, m wire.Message) (wire.VerifiedResponse,
 	case <-ctx.Done():
 		return none, ctx.Err()
 	}
-	if c.over {
+	if c.over.Load() {
 		return none, ErrClosed
 	}
 	if err := ctx.Err(); err != nil {
@@ -230,12 +248,12 @@ func (c *Conn) Send(ctx context.Context, m wire.Message) (wire.VerifiedResponse,
 	}
 	data, err := c.exchange(ctx, sent.Bytes())
 	if err != nil {
-		c.end()
+		c.Close()
 		return none, err
 	}
 	resp, err := c.agent.verifier.VerifyResponse(ctx, sent, data)
 	if err != nil {
-		c.end()
+		c.Close()
 		return none, err
 	}
 	return resp, nil
@@ -256,15 +274,11 @@ func (c *Conn) exchange(ctx context.Context, message []byte) ([]byte, error) {
 	return nil, c.agent.refuse(ctx, err)
 }
 
-func (c *Conn) end() {
-	c.over = true
-	c.Close()
-}
-
 // Close ends the connection. A Send that is waiting for its answer returns an
 // error.
 func (c *Conn) Close() {
 	if c != nil && c.ws != nil {
+		c.over.Store(true)
 		_ = c.ws.Close()
 	}
 }

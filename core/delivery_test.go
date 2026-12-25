@@ -20,21 +20,24 @@ package core
 
 import (
 	"go/ast"
-	"go/parser"
 	"go/token"
-	"io/fs"
-	"path/filepath"
+	"go/types"
 	"slices"
 	"strings"
 	"testing"
 )
 
-// deliveries lists every function of the core that makes or hands out what a
-// host may take for authenticated: a value of a type whose name begins with
-// Verified, or a Provenance. "makes" stands before the functions that fill in
-// such a value; each of them does it after the last check of its chapter.
-// "gives" stands before the exported functions that return one; those that make
-// none pass on what a verifier made. A new entry needs a review (DP-2.5, D24).
+// deliveries lists every function of the core that makes or gives what a host
+// may take for authenticated: a value of a type whose name begins with
+// Verified, the unexported content of one, or a Provenance.
+//
+// "makes" stands before the functions that fill in such a value or write to
+// it; each of them does it after the last check of its chapter. "gives" stands
+// before the exported functions with a result that is or holds one; those that
+// make none pass on what a verifier made.
+//
+// A new entry needs a review (DP-2.5, D24). The check does not see what a
+// function in the list does wrong, so every change of one needs a review too.
 var deliveries = []string{
 	"gives httpsig.Verifier.VerifyRequest VerifiedRequest",
 	"gives httpsig.Verifier.VerifyResponse VerifiedResponse",
@@ -46,93 +49,202 @@ var deliveries = []string{
 	"makes httpsig.Verifier.VerifyRequest VerifiedRequest",
 	"makes httpsig.Verifier.VerifyResponse VerifiedResponse",
 	"makes httpsig.Verifier.verify Provenance",
+	"makes httpsig.Verifier.verify verified",
+	"makes seal.New Provenance",
+	"makes wire.VerifiedMessage.get verified",          // the zero value
+	"makes wire.VerifiedResponse.get verifiedResponse", // the zero value
 	"makes wire.Verifier.VerifyMessage VerifiedMessage",
 	"makes wire.Verifier.VerifyResponse VerifiedResponse",
 	"makes wire.Verifier.verify Provenance",
+	"makes wire.Verifier.verify verified",
 	"makes wire.Verifier.verifyResponse Provenance",
+	"makes wire.Verifier.verifyResponse verifiedResponse",
 }
 
-// typeName returns the name of the type that e denotes, without its package.
-func typeName(e ast.Expr) string {
-	switch e := e.(type) {
-	case *ast.Ident:
-		return e.Name
-	case *ast.SelectorExpr:
-		return e.Sel.Name
-	case *ast.StarExpr:
-		return typeName(e.X)
+const provenance = modulePath + "/internal/seal.Provenance"
+
+// deliveryCheck knows the types to look for.
+type deliveryCheck struct {
+	content map[string]bool // the unexported types that a Verified type holds
+	found   []string
+	faults  []string
+}
+
+func newDeliveryCheck(all []*source) *deliveryCheck {
+	c := &deliveryCheck{content: map[string]bool{}}
+	for _, p := range all {
+		scope := p.pkg.Scope()
+		for _, name := range scope.Names() {
+			tn, ok := scope.Lookup(name).(*types.TypeName)
+			if ok && !tn.IsAlias() && strings.HasPrefix(name, "Verified") {
+				c.addContent(p, tn)
+			}
+		}
+	}
+	return c
+}
+
+// addContent looks at the fields of a type whose name begins with Verified.
+func (c *deliveryCheck) addContent(p *source, tn *types.TypeName) {
+	where := p.pkg.Name() + "." + tn.Name()
+	st, ok := tn.Type().Underlying().(*types.Struct)
+	if !ok {
+		c.faults = append(c.faults, where+" is not a struct")
+		return
+	}
+	for i := range st.NumFields() {
+		f := st.Field(i)
+		if f.Exported() || f.Embedded() {
+			c.faults = append(c.faults, where+" has an exported or embedded field")
+		}
+		if n := named(f.Type()); n != nil && n.Obj().Pkg() == p.pkg && !n.Obj().Exported() {
+			c.content[typeKey(n)] = true
+		}
+	}
+}
+
+// named returns the named type that t is or points to, or nil.
+func named(t types.Type) *types.Named {
+	for {
+		switch u := types.Unalias(t).(type) {
+		case *types.Pointer:
+			t = u.Elem()
+		case *types.Named:
+			return u
+		default:
+			return nil
+		}
+	}
+}
+
+func inCore(n *types.Named) bool {
+	return n.Obj().Pkg() != nil && strings.HasPrefix(n.Obj().Pkg().Path(), modulePath)
+}
+
+// mark returns the name of the type that t is or points to if it is one to
+// look for, or "".
+func (c *deliveryCheck) mark(t types.Type) string {
+	n := named(t)
+	if n == nil || !inCore(n) {
+		return ""
+	}
+	if name := n.Obj().Name(); strings.HasPrefix(name, "Verified") || typeKey(n) == provenance || c.content[typeKey(n)] {
+		return name
 	}
 	return ""
 }
 
-func delivers(name string) bool { return strings.HasPrefix(name, "Verified") }
+// holds returns the marks of everything that a host can reach from a value of
+// type t, and of everything that is only stored in it.
+func (c *deliveryCheck) holds(t types.Type, seen map[types.Type]bool) (out []string) {
+	t = types.Unalias(t)
+	if seen[t] {
+		return nil
+	}
+	seen[t] = true
+	if m := c.mark(t); m != "" {
+		return []string{m}
+	}
+	switch t := t.(type) {
+	case *types.Named:
+		for i := range t.TypeArgs().Len() {
+			out = append(out, c.holds(t.TypeArgs().At(i), seen)...)
+		}
+		if inCore(t) {
+			out = append(out, c.holds(t.Underlying(), seen)...)
+		}
+	case interface{ Elem() types.Type }: // pointer, slice, array, map, channel
+		out = c.holds(t.Elem(), seen)
+		if m, ok := t.(*types.Map); ok {
+			out = append(out, c.holds(m.Key(), seen)...)
+		}
+	case *types.Struct:
+		for i := range t.NumFields() {
+			out = append(out, c.holds(t.Field(i).Type(), seen)...)
+		}
+	case *types.Interface:
+		for i := range t.NumMethods() {
+			out = append(out, c.holds(t.Method(i).Type(), seen)...)
+		}
+	case *types.Signature:
+		for i := range t.Results().Len() {
+			out = append(out, c.holds(t.Results().At(i).Type(), seen)...)
+		}
+	}
+	return out
+}
 
-// deliveriesOf returns the entries of f, and faults that no entry can excuse.
-func deliveriesOf(f *ast.File) (found, faults []string) {
-	pkg := f.Name.Name + "."
-	for _, d := range f.Decls {
-		switch d := d.(type) {
-		case *ast.GenDecl:
-			for _, s := range d.Specs {
-				if v, ok := s.(*ast.ValueSpec); ok {
-					for _, m := range made(v) {
-						faults = append(faults, pkg+m+" is made outside a function")
-					}
+// makes returns the marks of the values that n fills in or writes to: a
+// literal with content, a conversion of another type, a use of seal.New, or an
+// assignment to a field, however deep, or its address.
+func (c *deliveryCheck) makes(p *source, n ast.Node) (out []string) {
+	add := func(mark string) {
+		if mark != "" {
+			out = append(out, mark)
+		}
+	}
+	typeOf := func(e ast.Expr) string {
+		if t := p.info.TypeOf(e); t != nil {
+			return c.mark(t)
+		}
+		return ""
+	}
+	written := func(e ast.Expr) {
+		for e != nil {
+			switch x := e.(type) {
+			case *ast.ParenExpr:
+				e = x.X
+			case *ast.IndexExpr:
+				e = x.X
+			case *ast.SliceExpr:
+				e = x.X
+			case *ast.StarExpr:
+				e = x.X
+			case *ast.SelectorExpr:
+				if s := p.info.Selections[x]; s != nil && s.Kind() == types.FieldVal {
+					add(typeOf(x.X))
 				}
-				t, ok := s.(*ast.TypeSpec)
-				if !ok || !delivers(t.Name.Name) {
-					continue
-				}
-				st, ok := t.Type.(*ast.StructType)
-				if !ok {
-					faults = append(faults, pkg+t.Name.Name+" is not a struct")
-					continue
-				}
-				for _, field := range st.Fields.List {
-					if len(field.Names) == 0 || slices.ContainsFunc(field.Names, func(n *ast.Ident) bool { return n.IsExported() }) {
-						faults = append(faults, pkg+t.Name.Name+" has an exported or embedded field")
-					}
-				}
-			}
-		case *ast.FuncDecl:
-			name, recv := d.Name.Name, ""
-			if d.Recv != nil {
-				recv = typeName(d.Recv.List[0].Type)
-				name = recv + "." + name
-			}
-			for _, m := range made(d) {
-				found = append(found, "makes "+pkg+name+" "+m)
-			}
-			if d.Type.Results == nil || !d.Name.IsExported() || delivers(recv) {
-				continue
-			}
-			for _, r := range d.Type.Results.List {
-				if t := typeName(r.Type); delivers(t) || t == "Provenance" {
-					found = append(found, "gives "+pkg+name+" "+t)
-				}
+				e = x.X
+			default:
+				return
 			}
 		}
 	}
-	return found, faults
-}
-
-// made returns what n fills in: a literal with content, a conversion to such a
-// type, or a call of seal.New.
-func made(n ast.Node) (out []string) {
 	ast.Inspect(n, func(n ast.Node) bool {
 		switch n := n.(type) {
 		case *ast.CompositeLit:
-			if t := typeName(n.Type); delivers(t) && len(n.Elts) > 0 {
-				out = append(out, t)
+			if len(n.Elts) > 0 {
+				add(typeOf(n))
+			}
+		case *ast.Ident:
+			if f, ok := p.info.Uses[n].(*types.Func); ok && f.FullName() == modulePath+"/internal/seal.New" {
+				add("Provenance")
 			}
 		case *ast.CallExpr:
-			if t := typeName(n.Fun); delivers(t) {
-				if _, ok := n.Fun.(*ast.Ident); ok {
-					out = append(out, t)
+			switch f := p.info.Types[n.Fun]; {
+			case f.IsType() && len(n.Args) == 1 && typeOf(n.Args[0]) != c.mark(f.Type):
+				add(c.mark(f.Type))
+			case f.IsBuiltin() && len(n.Args) > 0:
+				if id, ok := n.Fun.(*ast.Ident); ok && slices.Contains([]string{"append", "clear", "copy"}, id.Name) {
+					written(n.Args[0])
 				}
 			}
-			if s, ok := n.Fun.(*ast.SelectorExpr); ok && s.Sel.Name == "New" && typeName(s.X) == "seal" {
-				out = append(out, "Provenance")
+		case *ast.AssignStmt:
+			if n.Tok != token.DEFINE {
+				for _, e := range n.Lhs {
+					written(e)
+				}
+			}
+		case *ast.RangeStmt:
+			if n.Tok == token.ASSIGN {
+				written(n.Key)
+				written(n.Value)
+			}
+		case *ast.IncDecStmt:
+			written(n.X)
+		case *ast.UnaryExpr:
+			if n.Op == token.AND {
+				written(n.X)
 			}
 		}
 		return true
@@ -140,31 +252,91 @@ func made(n ast.Node) (out []string) {
 	return out
 }
 
+func (c *deliveryCheck) run(p *source) {
+	pkg := p.pkg.Name() + "."
+	for _, f := range p.files {
+		for _, d := range f.Decls {
+			switch d := d.(type) {
+			case *ast.GenDecl:
+				for _, m := range c.makes(p, d) {
+					c.faults = append(c.faults, pkg+m+" is made outside a function")
+				}
+				for _, s := range d.Specs {
+					c.declares(p, s)
+				}
+			case *ast.FuncDecl:
+				c.function(p, d)
+			}
+		}
+	}
+}
+
+// declares finds the declarations that no entry of the list can excuse.
+func (c *deliveryCheck) declares(p *source, s ast.Spec) {
+	switch s := s.(type) {
+	case *ast.TypeSpec:
+		if m := c.mark(p.info.TypeOf(s.Type)); m != "" && !s.Assign.IsValid() {
+			c.faults = append(c.faults, p.pkg.Name()+"."+s.Name.Name+" is another name for "+m)
+		}
+	case *ast.ValueSpec:
+		for _, name := range s.Names {
+			if o := p.info.Defs[name]; o != nil && len(c.holds(o.Type(), map[types.Type]bool{})) > 0 {
+				c.faults = append(c.faults, p.pkg.Name()+"."+name.Name+" is a variable that holds one")
+			}
+		}
+	case *ast.ImportSpec:
+		if path := strings.Trim(s.Path.Value, `"`); (path == "unsafe" || path == "reflect") && c.declaresMark(p) {
+			c.faults = append(c.faults, p.pkg.Name()+" imports "+path)
+		}
+	}
+}
+
+func (c *deliveryCheck) declaresMark(p *source) bool {
+	return slices.ContainsFunc(p.pkg.Scope().Names(), func(name string) bool {
+		tn, ok := p.pkg.Scope().Lookup(name).(*types.TypeName)
+		return ok && c.mark(tn.Type()) != ""
+	})
+}
+
+func (c *deliveryCheck) function(p *source, d *ast.FuncDecl) {
+	sig := p.info.Defs[d.Name].Type().(*types.Signature)
+	name, ofMarked := p.pkg.Name()+"."+d.Name.Name, false
+	if r := sig.Recv(); r != nil {
+		if n := named(r.Type()); n != nil {
+			name = p.pkg.Name() + "." + n.Obj().Name() + "." + d.Name.Name
+			ofMarked = c.mark(n) != ""
+		}
+	}
+	for _, m := range c.makes(p, d) {
+		c.found = append(c.found, "makes "+name+" "+m)
+	}
+	if !d.Name.IsExported() || ofMarked {
+		return
+	}
+	for _, m := range c.holds(sig, map[types.Type]bool{}) {
+		c.found = append(c.found, "gives "+name+" "+m)
+	}
+}
+
+func (c *deliveryCheck) results() (found, faults []string) {
+	slices.Sort(c.found)
+	slices.Sort(c.faults)
+	return slices.Compact(c.found), slices.Compact(c.faults)
+}
+
 // TestDeliveries: no path but a verification makes a value that says who sent
 // it, in the whole module.
 func TestDeliveries(t *testing.T) {
-	var found []string
-	fset := token.NewFileSet()
-	err := filepath.WalkDir(".", func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
-			return err
-		}
-		f, err := parser.ParseFile(fset, path, nil, parser.SkipObjectResolution)
-		if err != nil {
-			return err
-		}
-		names, faults := deliveriesOf(f)
-		found = append(found, names...)
-		for _, fault := range faults {
-			t.Errorf("%s: %s", path, fault)
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
+	all := loadCore(t)
+	c := newDeliveryCheck(all)
+	for _, p := range all {
+		c.run(p)
 	}
-	slices.Sort(found)
-	for _, f := range slices.Compact(found) {
+	found, faults := c.results()
+	for _, f := range faults {
+		t.Error(f)
+	}
+	for _, f := range found {
 		if !slices.Contains(deliveries, f) {
 			t.Errorf("not reviewed: %s", f)
 		}
@@ -176,35 +348,71 @@ func TestDeliveries(t *testing.T) {
 	}
 }
 
-// TestDeliveriesOf: the check finds each way around a verifier.
-func TestDeliveriesOf(t *testing.T) {
-	const src = `package a
-type VerifiedA struct{ m *int }
-type VerifiedB struct{ M *int }
-type VerifiedC struct{ d }
-type VerifiedD int
-var x = VerifiedA{m: new(int)}
-func Make() any { return VerifiedA{m: new(int)} }
-func (r *T) point() any { return &b.VerifiedA{m: nil} }
-func convert(o other) any { return VerifiedA(o) }
-func stamp() any { return seal.New(seal.Claims{}) }
-func Give() (*b.VerifiedA, error) { return nil, nil }
-func Origin() Provenance { return Provenance{} }
-func (v VerifiedA) Copy() VerifiedA { return v }
-func zero() VerifiedA { return VerifiedA{} }
-func use(v VerifiedA) { v.Get(); b.VerifiedAt() }
-`
-	f, err := parser.ParseFile(token.NewFileSet(), "a.go", src, parser.SkipObjectResolution)
-	if err != nil {
-		t.Fatal(err)
+// TestDeliveryCheck: the check finds each way around a verifier that the
+// fixture has.
+func TestDeliveryCheck(t *testing.T) {
+	p := loadFixture(t, "testdata/delivery")
+	c := newDeliveryCheck([]*source{p})
+	c.run(p)
+	found, faults := c.results()
+	compare(t, "found", found, []string{
+		"gives delivery.Give VerifiedA",
+		"gives delivery.GiveAlias VerifiedA",
+		"gives delivery.GiveFunc VerifiedA",
+		"gives delivery.GiveHeld VerifiedA",
+		"gives delivery.GiveInterface VerifiedA",
+		"gives delivery.GiveMap VerifiedA",
+		"gives delivery.GiveOther a",
+		"gives delivery.GivePointer VerifiedA",
+		"gives delivery.GiveProvenance Provenance",
+		"makes delivery.T.method VerifiedA",
+		"makes delivery.VerifiedA.change VerifiedA",
+		"makes delivery.VerifiedA.change a",
+		"makes delivery.address VerifiedA",
+		"makes delivery.address a",
+		"makes delivery.appends VerifiedA",
+		"makes delivery.appends a",
+		"makes delivery.assign VerifiedA",
+		"makes delivery.assignContent VerifiedA",
+		"makes delivery.assignContent a",
+		"makes delivery.closure VerifiedA",
+		"makes delivery.convert VerifiedA",
+		"makes delivery.copies VerifiedA",
+		"makes delivery.copies a",
+		"makes delivery.count VerifiedA",
+		"makes delivery.count a",
+		"makes delivery.elided VerifiedA",
+		"makes delivery.elidedPointer VerifiedA",
+		"makes delivery.literal VerifiedA",
+		"makes delivery.literalContent a",
+		"makes delivery.ranges VerifiedA",
+		"makes delivery.ranges a",
+		"makes delivery.stamp Provenance",
+		"makes delivery.stampLater Provenance",
+		"makes delivery.throughAlias VerifiedA",
+	})
+	compare(t, "faults", faults, []string{
+		"delivery imports unsafe",
+		"delivery.Renamed is another name for VerifiedA",
+		"delivery.VerifiedA is made outside a function",
+		"delivery.VerifiedEmbeds has an exported or embedded field",
+		"delivery.VerifiedExports has an exported or embedded field",
+		"delivery.VerifiedNumber is not a struct",
+		"delivery.made is a variable that holds one",
+		"delivery.stored is a variable that holds one",
+	})
+}
+
+func compare(t *testing.T, what string, got, want []string) {
+	t.Helper()
+	for _, g := range got {
+		if !slices.Contains(want, g) {
+			t.Errorf("%s, but not wanted: %s", what, g)
+		}
 	}
-	found, faults := deliveriesOf(f)
-	want := []string{"makes a.Make VerifiedA", "makes a.T.point VerifiedA", "makes a.convert VerifiedA", "makes a.stamp Provenance",
-		"gives a.Give VerifiedA", "gives a.Origin Provenance"}
-	if !slices.Equal(found, want) {
-		t.Errorf("found %q", found)
-	}
-	if len(faults) != 4 {
-		t.Errorf("faults %q", faults)
+	for _, w := range want {
+		if !slices.Contains(got, w) {
+			t.Errorf("not in %s: %s", what, w)
+		}
 	}
 }

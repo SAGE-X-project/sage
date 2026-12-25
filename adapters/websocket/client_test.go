@@ -27,8 +27,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"log"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
@@ -197,8 +200,6 @@ func TestRefusedByPeer(t *testing.T) {
 // repeats what the peer sent.
 func TestDialErrors(t *testing.T) {
 	w := newWorld(t, setup{client: func(_ *Config, o *ClientOptions) { o.Timeouts.Handshake = 400 * time.Millisecond }})
-	t.Setenv("HTTP_PROXY", "http://192.0.2.1:1")
-	t.Setenv("HTTPS_PROXY", "http://192.0.2.1:1")
 	if _, err := w.client.Dial(ctx, w.url); err != nil {
 		t.Fatal(err)
 	}
@@ -273,6 +274,64 @@ func TestDialErrors(t *testing.T) {
 	w.quiet(t)
 }
 
+// TestUnoffered: the client offers no extension and no subprotocol, and takes
+// none. A server that switches compression on could send any amount of data in a
+// small message, and could read messages that are over the limit.
+func TestUnoffered(t *testing.T) {
+	w := newWorld(t, setup{})
+	for name, value := range map[string]string{
+		"Sec-Websocket-Extensions": "permessage-deflate; server_no_context_takeover; client_no_context_takeover",
+		"Sec-Websocket-Protocol":   "x",
+	} {
+		ended := make(chan error, 1)
+		w.answerWith(func(rw http.ResponseWriter, r *http.Request) {
+			if h := r.Header; h["Sec-Websocket-Extensions"] != nil || h["Sec-Websocket-Protocol"] != nil {
+				t.Errorf("the client offers %v", h)
+			}
+			r.Header.Set(name, value)
+			c, err := (&websocket.Upgrader{EnableCompression: true, Subprotocols: []string{"x"}}).Upgrade(rw, r, nil)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			defer func() { _ = c.Close() }()
+			_ = c.SetReadDeadline(time.Now().Add(5 * time.Second))
+			_, _, err = c.ReadMessage()
+			ended <- err
+		})
+		if c, err := w.client.Dial(ctx, w.url); c != nil || !errors.Is(err, ErrConnection) || !errors.Is(err, errUnoffered) {
+			t.Errorf("%s: %v", name, err)
+		}
+		var timeout net.Error
+		if err := <-ended; err == nil || errors.As(err, &timeout) && timeout.Timeout() {
+			t.Errorf("%s: the connection stays open: %v", name, err)
+		}
+	}
+}
+
+// TestDialer: every connection goes through the policy of the fetch.Client,
+// which looks at the address that a name has, and through no proxy.
+func TestDialer(t *testing.T) {
+	w := newWorld(t, setup{})
+	f, err := fetch.NewRegistry(fetch.RegistryOptions{Options: fetch.DefaultOptions()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := NewClient(w.alice, f, ClientOptions{Timeouts: short()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := (&handshake{client: c, ctx: ctx}).dialer()
+	if d.Proxy != nil {
+		t.Error("the client uses a proxy")
+	}
+	for i, dial := range []func(context.Context, string, string) (net.Conn, error){d.NetDialContext, d.NetDialTLSContext} {
+		if conn, err := dial(ctx, "tcp", w.addr); conn != nil || !errors.Is(err, fetch.ErrAddress) {
+			t.Errorf("%d: %v", i, err)
+		}
+	}
+}
+
 // TestHeaderLimit: the header of the answer has the limit of the settings, and
 // the messages after it do not count.
 func TestHeaderLimit(t *testing.T) {
@@ -330,6 +389,55 @@ func TestTLS(t *testing.T) {
 	if _, err := w.client.Dial(ctx, strings.Replace(w.url, "127.0.0.1", "localhost", 1)); !errors.Is(err, ErrConnection) || !isCertificateError(err) {
 		t.Errorf("a certificate for another host: %v", err)
 	}
+}
+
+// TestTLSFailures: the client takes no version of TLS before 1.2, and leaves no
+// connection open when the handshake fails.
+func TestTLSFailures(t *testing.T) {
+	w := newWorld(t, setup{tls: true})
+	old := httptest.NewUnstartedServer(w.server)
+	old.TLS = &tls.Config{MinVersion: tls.VersionTLS10, MaxVersion: tls.VersionTLS11}
+	old.Config.ErrorLog = log.New(io.Discard, "", 0)
+	old.StartTLS()
+	defer old.Close()
+	if _, err := w.client.Dial(ctx, "wss://"+old.Listener.Addr().String()+"/ws"); !errors.Is(err, ErrConnection) || !strings.Contains(fmt.Sprint(cause(err)), "protocol version") {
+		t.Errorf("TLS 1.1: %v", cause(err))
+	}
+
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = l.Close() }()
+	ended := make(chan error, 1)
+	go func() {
+		conn, err := l.Accept()
+		if err != nil {
+			ended <- err
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		_, _ = io.WriteString(conn, "HTTP/1.1 400 no TLS\r\n\r\n")
+		_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+		_, err = io.Copy(io.Discard, conn)
+		ended <- err
+	}()
+	if _, err := w.client.Dial(ctx, "wss://"+l.Addr().String()+"/ws"); !errors.Is(err, ErrConnection) {
+		t.Errorf("no TLS: %v", err)
+	}
+	var timeout net.Error
+	if err := <-ended; errors.As(err, &timeout) && timeout.Timeout() {
+		t.Error("the connection stays open")
+	}
+}
+
+// cause returns what an ErrConnection hides.
+func cause(err error) error {
+	var e connectionError
+	if errors.As(err, &e) {
+		return e.cause
+	}
+	return nil
 }
 
 func isCertificateError(err error) bool {

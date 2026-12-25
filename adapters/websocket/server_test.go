@@ -74,8 +74,13 @@ func TestRoundTrip(t *testing.T) {
 			}
 			w.quiet(t)
 			c.Close()
-			if _, err := c.Send(ctx, message(t, "late")); !errors.Is(err, ErrConnection) || err.Error() != ErrConnection.Error() {
+			if _, err := c.Send(ctx, message(t, "late")); !errors.Is(err, ErrClosed) {
 				t.Errorf("after Close: %v", err)
+			}
+			c = w.dial(t)
+			w.server.Close()
+			if _, err := c.Send(ctx, message(t, "late")); !errors.Is(err, ErrConnection) || err.Error() != ErrConnection.Error() {
+				t.Errorf("after the end of the server: %v", err)
 			}
 			if _, err := c.Send(ctx, message(t, "later")); !errors.Is(err, ErrClosed) {
 				t.Errorf("after a failure: %v", err)
@@ -455,6 +460,39 @@ func TestServerClose(t *testing.T) {
 	}
 }
 
+// TestCloseInMessage: a message that Close cuts off is no refusal.
+func TestCloseInMessage(t *testing.T) {
+	w := newWorld(t, setup{})
+	done := make(chan struct{})
+	w.answerWith(func(rw http.ResponseWriter, r *http.Request) {
+		defer close(done)
+		w.server.ServeHTTP(rw, r)
+	})
+	c := w.peer(t)
+	if _, err := c.NetConn().Write([]byte{0x81, 0x80 | 100, 1, 2, 3, 4, 'x'}); err != nil { // a text frame of 100 bytes
+		t.Fatal(err)
+	}
+	time.Sleep(50 * time.Millisecond) // for the server to read it
+	w.server.Close()
+	<-done
+	w.quiet(t)
+}
+
+// TestNoCompression: the server takes no extension and no subprotocol that a
+// peer offers. A compressed message could be small and exceed the limit.
+func TestNoCompression(t *testing.T) {
+	w := newWorld(t, setup{})
+	c, resp, err := (&websocket.Dialer{EnableCompression: true, Subprotocols: []string{"x"}}).Dial(w.url, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	_ = c.Close()
+	if h := resp.Header; h["Sec-Websocket-Extensions"] != nil || h["Sec-Websocket-Protocol"] != nil {
+		t.Errorf("answer %v", h)
+	}
+}
+
 // TestHandshakeRequests: what is no WebSocket request, or comes from a page of
 // another origin, reaches nothing.
 func TestHandshakeRequests(t *testing.T) {
@@ -521,6 +559,9 @@ func TestServerConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.Close()
+	if s.upgrader.HandshakeTimeout != o.Timeouts.Handshake {
+		t.Error("the handshake has no timeout")
+	}
 	for name, change := range map[string]func(*Config, *ServerOptions){
 		"no clock":             func(c *Config, _ *ServerOptions) { c.Clock = nil },
 		"no settings":          func(c *Config, _ *ServerOptions) { c.Settings = core.Settings{} },

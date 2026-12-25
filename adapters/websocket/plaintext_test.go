@@ -62,7 +62,9 @@ func TestPlaintext(t *testing.T) {
 				if !errors.Is(err, ErrConnection) || w.handled.Load() != 0 {
 					t.Errorf("%v", err)
 				}
-				one(t, w.got, obs.OutcomeRejected, obs.ReasonPlaintext)
+				if ev := w.got.take(); len(ev) != 1 || ev[0].Outcome != obs.OutcomeRejected || ev[0].Reason != obs.ReasonPlaintext || ev[0].Stage != obs.StageRead {
+					t.Errorf("events %+v", ev)
+				}
 				return
 			}
 			if err != nil {
