@@ -1469,4 +1469,5 @@ jobs:
         # grep fails when the test did not run.
         run: |
           set -o pipefail
-          go test -count=1 -v -run '^TestPublished$' ./pkg/vectors | tee /dev/stderr | grep -q '^--- PASS: TestPublished '
+          go test -count=1 -v -run '^TestPublished$' ./pkg/vectors | tee "$RUNNER_TEMP/published.log"
+          grep '^--- PASS: TestPublished ' "$RUNNER_TEMP/published.log"
