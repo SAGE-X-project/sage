@@ -159,9 +159,7 @@ func TestStake(t *testing.T) {
 // the time that it needs to register the DID itself.
 func TestOneNodeRefusesARegistration(t *testing.T) {
 	c := newChain(t)
-	reason := map[string]any{"code": 3, "message": "execution reverted: Reveal too soon", "data": "0x08c379a0" +
-		fmt.Sprintf("%064x%064x%x", 32, 15, "Reveal too soon") + strings.Repeat("00", 17)}
-	cfg := ethereum.DefaultConfig(chainID, c.registry.Hex(), c.serve(), c.serveExcept(map[string]map[string]any{"eth_estimateGas": reason}))
+	cfg := ethereum.DefaultConfig(chainID, c.registry.Hex(), c.serve(), c.serveExcept(refuse("eth_estimateGas", "Reveal too soon")))
 	w, err := ethereum.NewRegistrar(cfg, c.account, big.NewInt(params.Ether/10))
 	if err != nil {
 		t.Fatal(err)
