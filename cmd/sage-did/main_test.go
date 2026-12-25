@@ -223,8 +223,8 @@ func TestArguments(t *testing.T) {
 
 func TestApplicationFile(t *testing.T) {
 	c := newCmd(t)
-	d, w := mustDID(t), &writer{}
-	path, err := applicationPath("", d)
+	d, w := mustDID(t), &writer{chain: ethereum.Config{ChainID: 31337, Registry: registry}}
+	path, err := w.homeFile("applications", d)
 	if err != nil {
 		t.Fatal(err)
 	}

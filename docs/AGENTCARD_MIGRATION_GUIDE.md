@@ -420,7 +420,7 @@ sage-did deactivate did:sage:ethereum:my-agent
 
 ### Q: How do I handle the commitment status file?
 
-**A:** `sage-did commit` writes an application to `~/.sage/applications/`, or to the file named with `--application`. It holds no private key. `sage-did register` needs it, and removes it when the agent is registered. Without the file, a commitment cannot be used any more. `sage-did withdraw DID` then ends it and returns the stake.
+**A:** `sage-did commit` writes an application to `~/.sage/applications/`. It holds no private key. `sage-did register` needs it, and removes it when the agent is registered. Without the file, a commitment cannot be used any more. `sage-did withdraw DID` then ends it and returns the stake.
 
 For the Go API, store `CommitmentStatus` yourself.
 

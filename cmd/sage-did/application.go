@@ -33,68 +33,57 @@ import (
 	"strings"
 
 	"github.com/ethereum/go-ethereum/common"
+	"github.com/spf13/pflag"
 
 	"github.com/sage-x-project/sage/adapters/registry/ethereum"
 	"github.com/sage-x-project/sage/core/did"
 	"github.com/sage-x-project/sage/internal/cli"
 )
 
-// step returns the command that goes on with the registration of d. It has the
-// flags that this run got: without them the next command would not find the
-// application, or would act on another network or account.
+// step returns the command that comes next for d. It repeats the flags that the
+// user gave to this one, if it knows them: without them it could act on another
+// network or account, or refuse the fee.
 func (w *writer) step(verb string, d did.DID) string {
-	flags := [][2]string{{"network", w.network}}
-	if verb != "resolve" {
-		flags = append(flags, [2]string{"keys", w.keys.Dir}, [2]string{"account", w.account})
-	}
-	if verb != "resolve" && verb != "activate" {
-		flags = append(flags, [2]string{"application", w.application})
-	}
 	s := fmt.Sprintf("sage-did %s %s", verb, d)
-	for _, f := range flags {
-		if f[1] != "" {
-			s += " --" + f[0] + " '" + strings.ReplaceAll(f[1], "'", `'\''`) + "'"
+	next, _, err := w.cmd.Root().Find([]string{verb})
+	w.cmd.Flags().Visit(func(f *pflag.Flag) {
+		if err == nil && next.Flag(f.Name) != nil {
+			s += " --" + f.Name + " '" + strings.ReplaceAll(f.Value.String(), "'", `'\''`) + "'"
 		}
-	}
+	})
 	return s
 }
 
-// sameFlags adds to err what to do if the application is for another registry
-// or account.
+// sameFlags adds to err what to do if the application is for another account.
 func sameFlags(err error) error {
 	if !errors.Is(err, ethereum.ErrApplication) {
 		return err
 	}
-	return fmt.Errorf("%w\nIf \"commit\" had --network, --keys or --account, name the same ones here", err)
+	return fmt.Errorf("%w\nIf \"commit\" had --keys or --account, name the same ones here", err)
 }
 
-// applicationPath returns path, or the default one for d. The name is a hash,
-// because a DID can hold characters that a file name cannot.
-func applicationPath(path string, d did.DID) (string, error) {
-	if path != "" {
-		return path, nil
-	}
-	return homeFile("applications", d.String())
-}
-
-func homeFile(dir, name string) (string, error) {
+// homeFile returns the path of the file in dir for d in the registry of the
+// network. There is only one, so that no run of the tool overlooks what another
+// one did for the same agent. The name is a hash, because a DID can hold
+// characters that a file name cannot.
+func (w *writer) homeFile(dir string, d did.DID) (string, error) {
 	home, err := cli.Home()
 	if err != nil {
 		return "", err
 	}
-	sum := sha256.Sum256([]byte(name))
+	registry := common.HexToAddress(w.chain.Registry).Hex()
+	sum := sha256.Sum256(fmt.Appendf(nil, "%d %s %s", w.chain.ChainID, registry, d))
 	return filepath.Join(home, dir, hex.EncodeToString(sum[:])+".json"), nil
 }
 
 // loadApplication reads the application for d.
-func loadApplication(path string, d did.DID) (ethereum.Application, string, error) {
-	path, err := applicationPath(path, d)
+func (w *writer) loadApplication(d did.DID) (ethereum.Application, string, error) {
+	path, err := w.homeFile("applications", d)
 	if err != nil {
 		return ethereum.Application{}, "", err
 	}
 	a, err := readApplication(path)
-	// A key file is JSON with the DID and a salt as well, but has no owner.
-	if err == nil && (a.DID != d.String() || a.Owner == "") {
+	if err == nil && a.DID != d.String() {
 		err = fmt.Errorf("%s is not an application for %s", path, d)
 	}
 	return a, path, err
@@ -105,25 +94,14 @@ func (w *writer) missing(err error, d did.DID) error {
 	if !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	return fmt.Errorf("no application for %s: %w\nIf \"commit\" wrote it to another file, name that with --application. If the file is lost, take the stake back with \"%s\"", d, err, w.step("withdraw", d))
+	return fmt.Errorf("no application for %s: %w\nIf \"commit\" had --network, name the same one here. If the file is lost, take the stake back with \"%s\"", d, err, w.step("withdraw", d))
 }
 
 // expired returns the path for a new application, and the one that is there if
 // the registry does not take it any more. It refuses any other: with a new one
 // in its place the first registration could not go on.
-//
-// If the user names a file, the default one must not hold a registration for
-// the same registry that goes on: the stake would be paid for one of the two
-// in vain.
 func (w *writer) expired(ctx context.Context, r *ethereum.Registrar, d did.DID) (string, *ethereum.Application, error) {
-	if w.application != "" {
-		other := *w
-		other.application = ""
-		if _, _, err := other.expired(ctx, r, d); err != nil && !errors.Is(err, ethereum.ErrApplication) {
-			return "", nil, err
-		}
-	}
-	a, path, err := loadApplication(w.application, d)
+	a, path, err := w.loadApplication(d)
 	if errors.Is(err, fs.ErrNotExist) {
 		return path, nil, nil
 	}
@@ -133,6 +111,13 @@ func (w *writer) expired(ctx context.Context, r *ethereum.Registrar, d did.DID) 
 	p, err := r.Progress(ctx, a)
 	if err != nil {
 		return "", nil, fmt.Errorf("%s exists, and it is not known how far that registration got: %w", path, sameFlags(err))
+	}
+	if p.Stage == ethereum.Registered {
+		// "register" ended before it saw that.
+		if err := w.remember(d); err != nil {
+			return "", nil, err
+		}
+		return "", nil, w.checkNew(d)
 	}
 	if p.Stage != ethereum.Expired {
 		return "", nil, fmt.Errorf("%s exists: \"%s\" says how to go on with that registration", path, w.step("status", d))
@@ -200,7 +185,7 @@ type registration struct {
 
 func (w *writer) registration(d did.DID) (registration, string, error) {
 	r := registration{ChainID: w.chain.ChainID, Registry: common.HexToAddress(w.chain.Registry).Hex(), DID: d.String()}
-	path, err := homeFile("registered", fmt.Sprintf("%d %s %s", r.ChainID, r.Registry, r.DID))
+	path, err := w.homeFile("registered", d)
 	return r, path, err
 }
 
@@ -233,6 +218,13 @@ func (w *writer) remember(d did.DID) error {
 		return err
 	}
 	return locked(func() error { return writeJSON(path, r) })
+}
+
+// tryRemember is remember for a command that has done its work already.
+func (w *writer) tryRemember(d did.DID) {
+	if err := w.remember(d); err != nil {
+		_, _ = fmt.Fprintf(w.errOut, "warning: \"commit\" will not know that %s is registered: %v\n", d, err)
+	}
 }
 
 // locked calls f while no other run of the tool is in locked.

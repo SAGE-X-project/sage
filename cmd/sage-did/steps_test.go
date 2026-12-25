@@ -49,6 +49,18 @@ func (c *cmd) ok(args ...string) string {
 	return out
 }
 
+// account adds an account key with a name to the key store.
+func (c *cmd) account(name string) {
+	c.t.Helper()
+	s, err := (&cli.Keys{}).Store()
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	if err := s.Create(file.ID{DID: mustDID(c.t), Role: file.RoleRegistryTx, Name: name}, file.KeyTypeSecp256k1, secret.From([]byte("p")), file.WriteOptions{}); err != nil {
+		c.t.Fatal(err)
+	}
+}
+
 // applications returns the files where the applications are, all of them.
 func (c *cmd) applications() []string {
 	c.t.Helper()
@@ -125,7 +137,7 @@ func TestOutcomes(t *testing.T) {
 		"commit that is open":          {minutes, mines, append(commitArgs, "--yes"), []string{"exists", "sage-did status " + testDID}, "", true, 0},
 		"commit that closes":           {56 * time.Minute, mines, append(commitArgs, "--yes"), []string{"exists", "sage-did status " + testDID}, "", true, 0},
 		"register":                     {minutes, mines, []string{"register", testDID}, nil, "", false, 1},
-		"register without an answer":   {minutes, loses, []string{"register", testDID, "--wait", "100ms"}, []string{"not certain", "may still succeed", "sage-did status " + testDID}, "new keys", true, 1},
+		"register without an answer":   {minutes, loses, []string{"register", testDID, "--wait", "100ms"}, []string{"not certain", "may still do so", "sage-did status " + testDID}, "new keys", true, 1},
 		"register that fails":          {minutes, reverts, []string{"register", testDID}, []string{"in a block and failed", "application is spent", "new DID and new keys", "sage-did withdraw " + testDID}, "", true, 1},
 		"register that nodes refuse":   {minutes, refuses, []string{"register", testDID}, []string{"Not today", "application is spent", "new DID and new keys", "sage-did withdraw " + testDID}, "", true, 0},
 		"register too early":           {time.Second, mines, []string{"register", testDID}, []string{"less than a minute", "sage-did status " + testDID}, "", true, 0},
@@ -224,7 +236,7 @@ func TestCommitTakesEverything(t *testing.T) {
 		t.Errorf("asked %q", errOut)
 	}
 	path := c.applications()[0]
-	if !strings.Contains(out, path) || !strings.Contains(out, "sage-did register "+testDID+"\n") {
+	if !strings.Contains(out, path) || !strings.Contains(out, "sage-did register "+testDID+" --passphrase-file ") {
 		t.Errorf("printed %q", out)
 	}
 	a, err := readApplication(path)
@@ -260,7 +272,7 @@ func TestUpdateSendsBoth(t *testing.T) {
 
 func TestStatus(t *testing.T) {
 	c := newCmd(t)
-	if out, _, err := c.exec("", "status", testDID); !has(err, "no application for "+testDID, "--application", "sage-did withdraw "+testDID) || out != "" {
+	if out, _, err := c.exec("", "status", testDID); !has(err, "no application for "+testDID, "--network", "sage-did withdraw "+testDID) || out != "" {
 		t.Errorf("no application: %v, %q", err, out)
 	}
 	c.committed(5 * time.Minute)
@@ -329,21 +341,66 @@ func TestCommitWaitsForTheEnd(t *testing.T) {
 	}
 }
 
-// commit with another file than before does not pay for the DID again.
-func TestCommitKnowsTheDefaultFile(t *testing.T) {
+// Another account does not pay for the DID while the first one can still get it,
+// also when the first commitment is over: only its account can end it.
+func TestCommitWithAnotherAccount(t *testing.T) {
+	c := newCmd(t)
+	c.account("second")
+	for _, age := range []time.Duration{5 * time.Minute, 2 * time.Hour} {
+		c.committed(age)
+		if err := c.run(append(commitArgs, "--yes", "--account", "second")...); !has(err, c.applications()[0]+" exists", "another registry or account", "--keys or --account") {
+			t.Errorf("%s: %v", age, err)
+		}
+		if got := c.node.calls(); len(got) != 1 {
+			t.Errorf("%s: sent %v", age, got)
+		}
+		c.ok("withdraw", testDID)
+		c.node.edit(func(n *node) { n.sent = nil })
+	}
+}
+
+// One DID can go into two registries at the same time.
+func TestTwoNetworks(t *testing.T) {
 	c := newCmd(t)
 	c.committed(5 * time.Minute)
-	other := []string{"--yes", "--application", filepath.Join(c.home, "a.json")}
-	if err := c.run(slices.Concat(commitArgs, other)...); !has(err, c.applications()[0]+" exists", "sage-did status "+testDID+"\"") {
-		t.Errorf("%v", err)
+	first := c.applications()
+	var made time.Time
+	var hash []byte
+	var deposit *big.Int
+	c.node.edit(func(n *node) { made, hash, deposit = n.made, n.hash, n.deposit })
+	other := []string{"--network", c.network("other.json", "0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512")}
+	if err := c.run(append(other, "register", testDID)...); !has(err, "no application for "+testDID, "--network") {
+		t.Errorf("register: %v", err)
 	}
-	if got := c.node.calls(); len(got) != 1 {
-		t.Errorf("sent %v", got)
-	}
-	// The one for another registry has nothing to do with it.
-	network := c.network("other.json", "0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512")
 	c.node.edit((*node).forget)
-	c.ok(slices.Concat(commitArgs, other, []string{"--network", network})...)
+	c.ok(slices.Concat(commitArgs, []string{"--yes"}, other)...)
+	if left := c.applications(); len(left) != 2 {
+		t.Errorf("applications %v, the first was %v", left, first)
+	}
+	c.node.edit(func(n *node) { n.made, n.hash, n.deposit = made, hash, deposit })
+	if out := c.ok("register", testDID); !strings.HasPrefix(out, "registered") || len(c.applications()) != 1 {
+		t.Errorf("register: %q, left %v", out, c.applications())
+	}
+}
+
+// register ended before it saw its transaction. The registry forgets which
+// application it was when the account commits to another one.
+func TestStatusAndCommitRemember(t *testing.T) {
+	for _, args := range [][]string{{"status", testDID}, append(commitArgs, "--yes")} {
+		c := newCmd(t)
+		c.committed(5 * time.Minute)
+		c.node.edit(func(n *node) { n.revealed = true })
+		if out, _, err := c.exec("", args...); args[0] == "status" && !strings.HasPrefix(out, "registered") || args[0] == "commit" && !has(err, "registered already") {
+			t.Errorf("%v: %q, %v", args[0], out, err)
+		}
+		c.node.edit(func(n *node) { n.hash, n.revealed = bytes.Repeat([]byte{1}, 32), false })
+		if out := c.ok("status", testDID); !strings.HasPrefix(out, "registered") {
+			t.Errorf("after %s: status printed %q", args[0], out)
+		}
+		if err := c.run(append(commitArgs, "--yes")...); !has(err, "registered already") || len(c.node.calls()) != 1 {
+			t.Errorf("after %s: %v, sent %v", args[0], err, c.node.calls())
+		}
+	}
 }
 
 // The file is lost, or belongs to another DID of the account.
@@ -370,14 +427,23 @@ func TestWithdrawOnlyThisApplication(t *testing.T) {
 	c := newCmd(t)
 	c.committed(5 * time.Minute)
 	mine := c.applications()[0]
-	foreign := c.write("foreign.json", `{"DID": "did:sage:ethereum:other", "Owner": "0x1"}`)
-	for _, path := range []string{c.keyFiles()[0], foreign, filepath.Join(c.home, "passphrase"), c.home} {
-		if err := c.run("withdraw", testDID, "--application", path); !has(err, "nothing was sent", "name the right file") {
-			t.Errorf("%s: %v", path, err)
+	application, err := os.ReadFile(mine)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, foreign := range []string{`{"DID": "did:sage:ethereum:other", "Owner": "0x1"}`, `{}`, `{`, ``} {
+		if err := os.WriteFile(mine, []byte(foreign), 0o600); err != nil {
+			t.Fatal(err)
 		}
-		if _, err := os.Stat(path); err != nil {
-			t.Error(err)
+		if err := c.run("withdraw", testDID); !has(err, "nothing was sent", mine, "move the file away") {
+			t.Errorf("%q: %v", foreign, err)
 		}
+		if raw, err := os.ReadFile(mine); err != nil || string(raw) != foreign {
+			t.Errorf("%q became %q, %v", foreign, raw, err)
+		}
+	}
+	if err := os.WriteFile(mine, application, 0o600); err != nil {
+		t.Fatal(err)
 	}
 	c.node.edit(func(n *node) { n.hash = bytes.Repeat([]byte{1}, 32) })
 	if err := c.run("withdraw", testDID); !has(err, "nothing was sent", "not committed to the application in "+mine) {
@@ -391,6 +457,7 @@ func TestWithdrawOnlyThisApplication(t *testing.T) {
 // After the registration the tool knows the DID, but not the salt.
 func TestRegisteredOnce(t *testing.T) {
 	c := newCmd(t)
+	c.account("second")
 	c.committed(5 * time.Minute)
 	c.ok("register", testDID)
 	again := func(when string) {
@@ -399,8 +466,8 @@ func TestRegisteredOnce(t *testing.T) {
 		if err := c.run(append(commitArgs, "--yes")...); !has(err, "registered already", "nothing was sent") {
 			t.Errorf("%s: commit: %v", when, err)
 		}
-		if err := c.run(append(commitArgs, "--yes", "--application", filepath.Join(c.home, "a.json"))...); !has(err, "registered already") {
-			t.Errorf("%s: commit with another file: %v", when, err)
+		if err := c.run(append(commitArgs, "--yes", "--account", "second")...); !has(err, "registered already") {
+			t.Errorf("%s: commit with another account: %v", when, err)
 		}
 		if out := c.ok("register", testDID); !strings.HasPrefix(out, "registered\nNext") {
 			t.Errorf("%s: register printed %q", when, out)
@@ -460,79 +527,66 @@ func TestRegisteredOnce(t *testing.T) {
 // activate.
 func TestActivateRemembersToo(t *testing.T) {
 	c := newCmd(t)
-	c.committed(5*time.Minute, "--application", filepath.Join(c.home, "a.json"))
+	c.committed(5 * time.Minute)
 	c.ok("activate", testDID)
 	if err := c.run(append(commitArgs, "--yes")...); !has(err, "registered already") {
 		t.Errorf("commit: %v", err)
 	}
 }
 
-// Every command that a text names finds the application again.
-func TestHintsNameTheApplication(t *testing.T) {
-	c := newCmd(t)
-	path := filepath.Join(c.home, "it's mine.json")
-	option := " --application '" + filepath.Join(c.home, `it'\''s mine.json`) + "'"
-	more := []string{"--application", path}
-	if out := c.ok(append(commitArgs, "--yes", "--application", path)...); !strings.HasSuffix(out, "sage-did register "+testDID+option+"\n") {
-		t.Errorf("commit printed %q", out)
-	}
-	if out := c.ok(append(more, "status", testDID)...); !strings.Contains(out, "sage-did register "+testDID+option) {
-		t.Errorf("status printed %q", out)
-	}
-	if err := c.run(append(commitArgs, "--yes", "--application", path)...); !has(err, "sage-did status "+testDID+option) {
-		t.Errorf("commit: %v", err)
-	}
-	if err := c.run(append(more, "register", testDID)...); !has(err, "sage-did status "+testDID+option) {
-		t.Errorf("register: %v", err)
-	}
-	c.node.edit(func(n *node) { n.made, n.down = n.made.Add(-5*time.Minute), true })
-	if err := c.run(append(more, "register", testDID)...); !has(err, "endpoint 0", "sent nothing", "sage-did register "+testDID+option) {
-		t.Errorf("register: %v", err)
-	}
-	c.node.edit(func(n *node) { n.does, n.down = reverts, false })
-	if err := c.run(append(more, "register", testDID)...); !has(err, "sage-did withdraw "+testDID+option) {
-		t.Errorf("register: %v", err)
-	}
-	c.node.edit(func(n *node) { n.made = n.made.Add(-time.Hour) })
-	if out := c.ok(append(more, "status", testDID)...); !strings.Contains(out, "sage-did withdraw "+testDID+option) {
-		t.Errorf("status printed %q", out)
-	}
-	c.node.edit(func(n *node) { n.made, n.does = n.made.Add(time.Hour), mines })
-	if out := c.ok(append(more, "register", testDID)...); !strings.HasSuffix(out, "sage-did activate "+testDID+"\n") { // it has no --application
-		t.Errorf("register printed %q", out)
-	}
-}
-
-// They have the other flags too: without them the next command would act on
-// another network or account.
+// Every command that a text names has the flags that the user gave, if it knows
+// them. Without them it would act on another network or account, or refuse the
+// fee.
 func TestHintsHaveTheFlags(t *testing.T) {
 	c := newCmd(t)
-	s, err := (&cli.Keys{}).Store()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := s.Create(file.ID{DID: mustDID(t), Role: file.RoleRegistryTx, Name: "second"}, file.KeyTypeSecp256k1, secret.From([]byte("p")), file.WriteOptions{}); err != nil {
-		t.Fatal(err)
-	}
-	network, keys := c.network("other.json", "0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512"), filepath.Join(c.home, ".sage", "keys")
-	more := []string{"--network", network, "--account", "second", "--keys", keys}
-	flags := " --network '" + network + "' --keys '" + keys + "' --account 'second'"
-	if out := c.ok(slices.Concat(commitArgs, []string{"--yes"}, more)...); !strings.HasSuffix(out, "sage-did register "+testDID+flags+"\n") {
+	c.account("second")
+	network, keys := c.network("it's mine.json", "0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512"), filepath.Join(c.home, ".sage", "keys")
+	name := " --network '" + filepath.Join(c.home, `it'\''s mine.json`) + "' --passphrase-file '" + filepath.Join(c.home, "passphrase") + "'"
+	reads := []string{"--network", network, "--account", "second", "--keys", keys}
+	writes := append(reads, "--max-fee", "0.03")
+	account, fee := " --account 'second' --keys '"+keys+"'", " --account 'second' --keys '"+keys+"' --max-fee '0.03'"
+	commit := slices.Concat(commitArgs, []string{"--yes"}, writes)
+	const register, withdraw, status = "sage-did register " + testDID, "sage-did withdraw " + testDID, "sage-did status " + testDID
+
+	if out := c.ok(commit...); !strings.HasSuffix(out, register+fee+name+"\n") {
 		t.Errorf("commit printed %q", out)
 	}
-	c.node.edit(func(n *node) { n.made = n.made.Add(-5 * time.Minute) })
+	if out := c.ok(append(reads, "status", testDID)...); !strings.HasSuffix(out, register+account+name+"\n") {
+		t.Errorf("status printed %q", out)
+	}
+	if err := c.run(commit...); !has(err, status+account+name+`"`) {
+		t.Errorf("commit: %v", err)
+	}
+	if err := c.run(append(writes, "register", testDID)...); !has(err, status+account+name+`"`) {
+		t.Errorf("register: %v", err)
+	}
+	// Without the flags the tool says which ones are missing, and sends nothing.
 	for _, args := range [][]string{{"register", testDID}, {"status", testDID}, {"withdraw", testDID}} {
-		if err := c.run(args...); !has(err, "another registry or account", "--network, --keys or --account") || has(err, "you can repeat") {
-			t.Errorf("%v without the flags: %v", args, err)
+		if err := c.run(append(args, "--network", network)...); !has(err, "another registry or account", "--keys or --account") || has(err, "you can repeat") {
+			t.Errorf("%v without the account: %v", args, err)
 		}
 	}
 	if got := c.node.calls(); len(got) != 1 {
 		t.Errorf("sent %v", got)
 	}
-	if out := c.ok(append(more, "register", testDID)...); !strings.HasSuffix(out, "sage-did activate "+testDID+flags+"\n") {
+
+	c.node.edit(func(n *node) { n.made, n.down = n.made.Add(-5*time.Minute), true })
+	if err := c.run(append(writes, "register", testDID)...); !has(err, "endpoint 0", "sent nothing", register+fee+name+`"`) {
+		t.Errorf("register: %v", err)
+	}
+	c.node.edit(func(n *node) { n.does, n.down = reverts, false })
+	if err := c.run(append(writes, "register", testDID)...); !has(err, withdraw+fee+name+`"`) {
+		t.Errorf("register: %v", err)
+	}
+	c.node.edit(func(n *node) { n.made = n.made.Add(-time.Hour) })
+	if out := c.ok(append(reads, "status", testDID)...); !strings.HasSuffix(out, withdraw+account+name+"\n") {
+		t.Errorf("status printed %q", out)
+	}
+	c.node.edit(func(n *node) { n.made, n.does = n.made.Add(time.Hour), mines })
+	if out := c.ok(append(writes, "register", testDID)...); !strings.HasSuffix(out, "sage-did activate "+testDID+fee+name+"\n") {
 		t.Errorf("register printed %q", out)
 	}
-	if out := c.ok(append(more, "status", testDID)...); !strings.Contains(out, "\"sage-did resolve "+testDID+" --network '"+network+"'\"") {
+	if out := c.ok(append(reads, "status", testDID)...); !strings.Contains(out, "\"sage-did resolve "+testDID+strings.TrimPrefix(account, " --account 'second'")+name+"\"") {
 		t.Errorf("status printed %q", out)
 	}
 }

@@ -49,9 +49,9 @@ The registry sees only a hash, so nobody can register the DID first unless they
 can guess it. A DID that is made from the address of the account can be guessed,
 because the transaction shows the address.
 
-The command writes the application to a file, by default below
-~/.sage/applications, which "register" needs. It holds no private key. If the
-file is lost, "sage-did withdraw" returns the stake.`,
+The command writes the application to a file below ~/.sage/applications, which
+"register" needs. It holds no private key. If the file is lost, "sage-did
+withdraw" returns the stake.`,
 		Example: `  sage-did commit did:sage:ethereum:my-agent --name "My agent" --endpoint https://agent.example
   sage-did commit did:sage:ethereum:my-agent --name "My agent" --endpoint https://agent.example \
     --key "" --key backup --capabilities capabilities.json`,
@@ -66,7 +66,6 @@ file is lost, "sage-did withdraw" returns the stake.`,
 	c.Flags().StringArrayVar(&keys, "key", []string{""}, "name of a signing key in the store; repeat it for several")
 	c.Flags().StringVar(&kem, "kem-key", "", "name of the kem key in the store")
 	c.Flags().BoolVar(&noKEM, "no-kem", false, "register without a kem key; the agent then cannot receive encrypted messages")
-	w.addApplicationFlag(c, "file for the application; name it in the next commands too")
 	_ = c.MarkFlagRequired("name")
 	_ = c.MarkFlagRequired("endpoint")
 	c.RunE = func(c *cobra.Command, args []string) error {
@@ -154,7 +153,6 @@ now, to get in the way of this one.`,
 		Args: cobra.ExactArgs(1),
 	}
 	w.addFlags(c)
-	w.addApplicationFlag(c, "file that commit wrote")
 	c.RunE = func(c *cobra.Command, args []string) error {
 		r, d, err := w.open(c.Context(), args[0])
 		if err != nil {
@@ -178,7 +176,7 @@ now, to get in the way of this one.`,
 // finish registers the application for d and replaces it by the note that this
 // is done.
 func (w *writer) finish(ctx context.Context, r *ethereum.Registrar, d did.DID) error {
-	a, path, err := loadApplication(w.application, d)
+	a, path, err := w.loadApplication(d)
 	if err != nil {
 		return w.missing(err, d)
 	}
@@ -186,8 +184,8 @@ func (w *writer) finish(ctx context.Context, r *ethereum.Registrar, d did.DID) e
 	switch err := w.enroll(ctx, r, a); {
 	case err == nil:
 	case errors.Is(err, errUnclear):
-		return fmt.Errorf("%w\nA transaction may still succeed, and others may know the DID by now. \"%s\" shows the state of the registration, and you can repeat \"register\" as long as the commitment is open", err, w.step("status", d))
-	case errors.Is(err, ethereum.ErrRefused):
+		return fmt.Errorf("%w\nThe transaction may have succeeded, or may still do so, and others may know the DID by now. \"%s\" says how far the registration got and what to do next", err, w.step("status", d))
+	case errors.Is(err, ethereum.ErrRefused), errors.Is(err, errTooLate):
 		return fmt.Errorf("%w\nThis application is spent: the nodes know the DID and the keys now, so somebody else can register them first. Take the stake back with \"%s\", then start again with a new DID and new keys", err, w.step("withdraw", d))
 	case errors.Is(err, ethereum.ErrStep):
 		return fmt.Errorf("%w; \"%s\" says what to do next", err, w.step("status", d))

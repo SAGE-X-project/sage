@@ -77,7 +77,7 @@ func (p publicKey) fits(want publicKey) bool {
 // the {"data": "..."} that earlier versions of sage-crypto wrote; or "pem".
 //
 // It refuses a key of another length or outside the range of its type, one that
-// does not belong to the public key in the file, and a file with two private
+// does not belong to the public key in the file, and a PEM file with two private
 // keys. Other tools cut, reduce or ignore such values, and the store would then
 // hold another key than the file.
 func DecodeKey(data []byte, format string, want file.KeyType) (secret.Bytes, error) {
@@ -258,7 +258,8 @@ func decodePEM(data []byte) (keyFile, error) {
 		k.public = append(k.public, one.public...)
 	}
 	switch {
-	case blocks != bytes.Count(data, []byte("-----BEGIN ")): // pem.Decode goes on after a damaged one
+	case blocks != bytes.Count(data, []byte("-----BEGIN ")), blocks != bytes.Count(data, []byte("-----END ")):
+		// pem.Decode goes on after a damaged one.
 		clear(k.private)
 		return keyFile{}, badKey("a part of the PEM file is damaged")
 	case len(k.private) == 0:
@@ -270,6 +271,8 @@ func decodePEM(data []byte) (keyFile, error) {
 func decodeBlock(block *pem.Block) (keyFile, error) {
 	curve := block.Headers["Curve"]
 	switch {
+	case block.Headers["Proc-Type"] != "":
+		return keyFile{}, badKey("the PEM file is encrypted")
 	case block.Type == "EC PRIVATE KEY" && curve == "secp256k1":
 		return keyFile{kind: file.KeyTypeSecp256k1, private: block.Bytes}, nil
 	case block.Type == "PUBLIC KEY" && curve == "secp256k1":

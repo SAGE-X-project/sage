@@ -43,7 +43,6 @@ nothing. For an agent that is registered, see "resolve".`,
 		Args: cobra.ExactArgs(1),
 	}
 	w.addAccountFlag(c)
-	w.addApplicationFlag(c, "file that commit wrote")
 	c.RunE = func(c *cobra.Command, args []string) error {
 		r, d, err := w.open(c.Context(), args[0])
 		if err != nil {
@@ -56,11 +55,16 @@ nothing. For an agent that is registered, see "resolve".`,
 		p, path := ethereum.Progress{Stage: ethereum.Registered}, ""
 		if note == "" {
 			var a ethereum.Application
-			if a, path, err = loadApplication(w.application, d); err != nil {
+			if a, path, err = w.loadApplication(d); err != nil {
 				return w.missing(err, d)
 			}
 			if p, err = r.Progress(c.Context(), a); err != nil {
 				return sameFlags(err)
+			}
+			if p.Stage == ethereum.Registered {
+				// The registry forgets that this was the application when
+				// the account commits to another one.
+				w.tryRemember(d)
 			}
 		}
 		_, err = fmt.Fprintln(t.out, w.describe(p, d, path))
@@ -102,17 +106,16 @@ it was for, and also when no stake was paid for it.`,
 		Args: cobra.ExactArgs(1),
 	}
 	w.addFlags(c)
-	w.addApplicationFlag(c, "file that commit wrote")
 	c.RunE = func(c *cobra.Command, args []string) error {
 		ctx := c.Context()
 		r, d, err := w.open(ctx, args[0])
 		if err != nil {
 			return err
 		}
-		a, path, err := loadApplication(w.application, d)
+		a, path, err := w.loadApplication(d)
 		lost := errors.Is(err, fs.ErrNotExist)
 		if err != nil && !lost {
-			return fmt.Errorf("nothing was sent: %w\nThe stake comes back without an application too: name the right file, or move this one away", err)
+			return fmt.Errorf("nothing was sent: %w\nThe stake comes back without an application too: move the file away and repeat the command", err)
 		}
 		if !lost {
 			p, err := r.Progress(ctx, a)

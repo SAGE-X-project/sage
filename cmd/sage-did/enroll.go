@@ -44,6 +44,10 @@ const commitmentTime = time.Hour
 // errUnclear is returned when a transaction of Register may be on its way.
 var errUnclear = errors.New("it is not certain whether the agent is registered")
 
+// errTooLate is returned when the commitment ended before a transaction came
+// into a block.
+var errTooLate = errors.New("the agent is not registered")
+
 // enroll registers a. When Register returns a hash with an error, maybe no
 // honest node has the transaction, but the nodes know the DID, and the
 // commitment protects it for only about a minute more. So enroll calls Register
@@ -83,9 +87,12 @@ func (w *writer) enroll(ctx context.Context, r registrar, a ethereum.Application
 		if errors.Is(err, ethereum.ErrStep) {
 			p, unknown := r.Progress(ctx, a)
 			switch {
-			case unknown == nil && p.Stage == ethereum.Registered:
+			case unknown != nil || len(sent) == 0 && p.Stage != ethereum.Registered:
+			case p.Stage == ethereum.Registered:
 				return nil
-			case unknown == nil && p.Stage != ethereum.Committed && len(sent) > 0:
+			case p.Stage == ethereum.Expired:
+				return fmt.Errorf("%w: %w", errTooLate, err)
+			case p.Stage == ethereum.NotCommitted:
 				return fmt.Errorf("%w: %w", errUnclear, err)
 			}
 		}
