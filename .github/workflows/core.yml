@@ -71,6 +71,8 @@ jobs:
         run: go test -run='^$' -fuzz='^FuzzParse$' -fuzztime=2000000x ./did
       - name: Fuzz the transport envelope parser
         run: go test -run='^$' -fuzz='^FuzzParse$' -fuzztime=1000000x ./wire
+      - name: Fuzz the transport response parser
+        run: go test -run='^$' -fuzz='^FuzzParseResponse$' -fuzztime=1000000x ./wire
       - name: Fuzz the HTTP signature field parser
         run: go test -run='^$' -fuzz='^FuzzParse$' -fuzztime=1000000x ./httpsig
       # A session sets a timer, so the coverage of one input varies and the

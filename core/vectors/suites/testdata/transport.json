@@ -2,7 +2,7 @@
   "suite": "transport",
   "spec_version": "0.9.0-draft.1.1",
   "generator": "sage-core-vectors 0.9.0-draft.1.1",
-  "description": "Transport envelope (08): the signed WireMessage. The signature is over \"sage-wire-request|0.9\\n\" || JCS(envelope without signature). In the reject vectors, envelope is the JSON text as received by the agent recipient at verify_at (Unix seconds); every DID resolves to an active record that lists the key of key_label.",
+  "description": "Transport envelope (08): the signed WireMessage and WireResponse. The signature is over \"sage-wire-request|0.9\\n\" or \"sage-wire-response|0.9\\n\" || JCS(envelope without signature). In the reject vectors of a message, envelope is the JSON text as received by the agent recipient at verify_at (Unix seconds). In those of a response, response is the JSON text that the sender of request receives at verify_at. Every DID resolves to an active record that lists the key of key_label.",
   "vectors": [
     {
       "name": "labels",
@@ -398,6 +398,169 @@
       },
       "output": {
         "code": "unknown_member",
+        "reject": true
+      }
+    },
+    {
+      "name": "wire-response-ed25519",
+      "mode": "deterministic",
+      "description": "E08-02 (SN-4): the WireResponse of agent B to the envelope of wire-message-ed25519 (request), its request_hash, signing input, signature and text (JCS). created is given in Unix seconds and data as text.",
+      "input": {
+        "created": 1788609601,
+        "data_text": "hello from agent B",
+        "did": "did:sage:ethereum:0x2222222222222222222222222222222222222222",
+        "key_label": "sage-spec/vectors/ed25519/agent-b",
+        "request": "{\"context_id\":\"ctx-7d2f0c1e\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-0001\",\"metadata\":{\"trace-id\":\"0af7651916cd43dd\"},\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"aGVsbG8gZnJvbSBhZ2VudCBB\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"role\":\"agent\",\"signature\":\"GMaWOjjV+gsSJthnyGmEzq2T4sURX/AY56oZ5qtAFlS+zKPYmXAvBUwCJ+nFahSYjKxzMjGv7W71txXWws3SAQ==\",\"task_id\":\"task-0001\"}",
+        "request_key_label": "sage-spec/vectors/ed25519/agent-a",
+        "success": true,
+        "task_id": "task-0001"
+      },
+      "output": {
+        "request_hash": "ESdplfDVxg5ELAUEgdtH0UVs4rU3RJTwQukVxUDz0v8",
+        "response": "{\"created\":\"2026-09-05T12:00:01Z\",\"data\":\"aGVsbG8gZnJvbSBhZ2VudCBC\",\"did\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"message_id\":\"msg-0001\",\"request_hash\":\"ESdplfDVxg5ELAUEgdtH0UVs4rU3RJTwQukVxUDz0v8\",\"signature\":\"whLCw9iNHurv2wfXSAySHqvuC36PajBhaXYKPQnHXlnhFQGwWnKXLEY4Q6WYAyDfQP3hLCEDGURHyXV1WVdgCg==\",\"success\":true,\"task_id\":\"task-0001\"}",
+        "signature": "whLCw9iNHurv2wfXSAySHqvuC36PajBhaXYKPQnHXlnhFQGwWnKXLEY4Q6WYAyDfQP3hLCEDGURHyXV1WVdgCg==",
+        "signing_input": "sage-wire-response|0.9\n{\"created\":\"2026-09-05T12:00:01Z\",\"data\":\"aGVsbG8gZnJvbSBhZ2VudCBC\",\"did\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"message_id\":\"msg-0001\",\"request_hash\":\"ESdplfDVxg5ELAUEgdtH0UVs4rU3RJTwQukVxUDz0v8\",\"success\":true,\"task_id\":\"task-0001\"}"
+      }
+    },
+    {
+      "name": "pre-handler-failure-body",
+      "mode": "deterministic",
+      "description": "E08-09 (SN-7): the exact body, unsigned, of the answer to every message that was not accepted, here one that is recipient-other. The requester treats it as a failure.",
+      "input": {
+        "envelope": "{\"context_id\":\"ctx-7d2f0c1e\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-0001\",\"metadata\":{\"trace-id\":\"0af7651916cd43dd\"},\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"aGVsbG8gZnJvbSBhZ2VudCBB\",\"recipient\":\"did:sage:ethereum:0x3333333333333333333333333333333333333333\",\"role\":\"agent\",\"signature\":\"EDeXbRR0341sRwcDRAGi6/JhHz69BkSa84RmKKqByVr9YdVAQM99vPE+90r8fZH3WGkK+7mQkpB4CEMOOGo/AA==\",\"task_id\":\"task-0001\"}",
+        "key_label": "sage-spec/vectors/ed25519/agent-a",
+        "recipient": "did:sage:ethereum:0x2222222222222222222222222222222222222222",
+        "verify_at": 1788609600
+      },
+      "output": {
+        "body": "{\"success\":false,\"error\":\"authentication failed\"}"
+      }
+    },
+    {
+      "name": "response-member-changed-success",
+      "mode": "reject",
+      "description": "E08-02: success of wire-response-ed25519 changed after signing",
+      "input": {
+        "key_label": "sage-spec/vectors/ed25519/agent-b",
+        "request": "{\"context_id\":\"ctx-7d2f0c1e\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-0001\",\"metadata\":{\"trace-id\":\"0af7651916cd43dd\"},\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"aGVsbG8gZnJvbSBhZ2VudCBB\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"role\":\"agent\",\"signature\":\"GMaWOjjV+gsSJthnyGmEzq2T4sURX/AY56oZ5qtAFlS+zKPYmXAvBUwCJ+nFahSYjKxzMjGv7W71txXWws3SAQ==\",\"task_id\":\"task-0001\"}",
+        "request_key_label": "sage-spec/vectors/ed25519/agent-a",
+        "response": "{\"created\":\"2026-09-05T12:00:01Z\",\"data\":\"aGVsbG8gZnJvbSBhZ2VudCBC\",\"did\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"message_id\":\"msg-0001\",\"request_hash\":\"ESdplfDVxg5ELAUEgdtH0UVs4rU3RJTwQukVxUDz0v8\",\"signature\":\"whLCw9iNHurv2wfXSAySHqvuC36PajBhaXYKPQnHXlnhFQGwWnKXLEY4Q6WYAyDfQP3hLCEDGURHyXV1WVdgCg==\",\"success\":false,\"task_id\":\"task-0001\"}",
+        "verify_at": 1788609601
+      },
+      "output": {
+        "code": "signature",
+        "reject": true
+      }
+    },
+    {
+      "name": "response-member-changed-data",
+      "mode": "reject",
+      "description": "E08-02: data of wire-response-ed25519 changed after signing",
+      "input": {
+        "key_label": "sage-spec/vectors/ed25519/agent-b",
+        "request": "{\"context_id\":\"ctx-7d2f0c1e\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-0001\",\"metadata\":{\"trace-id\":\"0af7651916cd43dd\"},\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"aGVsbG8gZnJvbSBhZ2VudCBB\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"role\":\"agent\",\"signature\":\"GMaWOjjV+gsSJthnyGmEzq2T4sURX/AY56oZ5qtAFlS+zKPYmXAvBUwCJ+nFahSYjKxzMjGv7W71txXWws3SAQ==\",\"task_id\":\"task-0001\"}",
+        "request_key_label": "sage-spec/vectors/ed25519/agent-a",
+        "response": "{\"created\":\"2026-09-05T12:00:01Z\",\"data\":\"aGVsbG8gZnJvbSBhZ2VudCBD\",\"did\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"message_id\":\"msg-0001\",\"request_hash\":\"ESdplfDVxg5ELAUEgdtH0UVs4rU3RJTwQukVxUDz0v8\",\"signature\":\"whLCw9iNHurv2wfXSAySHqvuC36PajBhaXYKPQnHXlnhFQGwWnKXLEY4Q6WYAyDfQP3hLCEDGURHyXV1WVdgCg==\",\"success\":true,\"task_id\":\"task-0001\"}",
+        "verify_at": 1788609601
+      },
+      "output": {
+        "code": "signature",
+        "reject": true
+      }
+    },
+    {
+      "name": "response-member-changed-task-id",
+      "mode": "reject",
+      "description": "E08-02: task_id of wire-response-ed25519 changed after signing",
+      "input": {
+        "key_label": "sage-spec/vectors/ed25519/agent-b",
+        "request": "{\"context_id\":\"ctx-7d2f0c1e\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-0001\",\"metadata\":{\"trace-id\":\"0af7651916cd43dd\"},\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"aGVsbG8gZnJvbSBhZ2VudCBB\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"role\":\"agent\",\"signature\":\"GMaWOjjV+gsSJthnyGmEzq2T4sURX/AY56oZ5qtAFlS+zKPYmXAvBUwCJ+nFahSYjKxzMjGv7W71txXWws3SAQ==\",\"task_id\":\"task-0001\"}",
+        "request_key_label": "sage-spec/vectors/ed25519/agent-a",
+        "response": "{\"created\":\"2026-09-05T12:00:01Z\",\"data\":\"aGVsbG8gZnJvbSBhZ2VudCBC\",\"did\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"message_id\":\"msg-0001\",\"request_hash\":\"ESdplfDVxg5ELAUEgdtH0UVs4rU3RJTwQukVxUDz0v8\",\"signature\":\"whLCw9iNHurv2wfXSAySHqvuC36PajBhaXYKPQnHXlnhFQGwWnKXLEY4Q6WYAyDfQP3hLCEDGURHyXV1WVdgCg==\",\"success\":true,\"task_id\":\"task-9999\"}",
+        "verify_at": 1788609601
+      },
+      "output": {
+        "code": "signature",
+        "reject": true
+      }
+    },
+    {
+      "name": "response-member-changed-error",
+      "mode": "reject",
+      "description": "E08-02: error \"internal error\" added after signing to a response with success false",
+      "input": {
+        "key_label": "sage-spec/vectors/ed25519/agent-b",
+        "request": "{\"context_id\":\"ctx-7d2f0c1e\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-0001\",\"metadata\":{\"trace-id\":\"0af7651916cd43dd\"},\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"aGVsbG8gZnJvbSBhZ2VudCBB\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"role\":\"agent\",\"signature\":\"GMaWOjjV+gsSJthnyGmEzq2T4sURX/AY56oZ5qtAFlS+zKPYmXAvBUwCJ+nFahSYjKxzMjGv7W71txXWws3SAQ==\",\"task_id\":\"task-0001\"}",
+        "request_key_label": "sage-spec/vectors/ed25519/agent-a",
+        "response": "{\"created\":\"2026-09-05T12:00:01Z\",\"data\":\"aGVsbG8gZnJvbSBhZ2VudCBC\",\"did\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"error\":\"internal error\",\"message_id\":\"msg-0001\",\"request_hash\":\"ESdplfDVxg5ELAUEgdtH0UVs4rU3RJTwQukVxUDz0v8\",\"signature\":\"vWzTx4rJ56bSj2RahaMA5qHDRFovyIzLS8pUoBH58FshwxHJemvic69l41T6ipETGsDHoi7we5J13WfFx94qBg==\",\"success\":false,\"task_id\":\"task-0001\"}",
+        "verify_at": 1788609601
+      },
+      "output": {
+        "code": "signature",
+        "reject": true
+      }
+    },
+    {
+      "name": "response-signed-with-request-label",
+      "mode": "reject",
+      "description": "E08-03 (SN-5): the signing input starts with REQUEST_LABEL",
+      "input": {
+        "key_label": "sage-spec/vectors/ed25519/agent-b",
+        "request": "{\"context_id\":\"ctx-7d2f0c1e\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-0001\",\"metadata\":{\"trace-id\":\"0af7651916cd43dd\"},\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"aGVsbG8gZnJvbSBhZ2VudCBB\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"role\":\"agent\",\"signature\":\"GMaWOjjV+gsSJthnyGmEzq2T4sURX/AY56oZ5qtAFlS+zKPYmXAvBUwCJ+nFahSYjKxzMjGv7W71txXWws3SAQ==\",\"task_id\":\"task-0001\"}",
+        "request_key_label": "sage-spec/vectors/ed25519/agent-a",
+        "response": "{\"created\":\"2026-09-05T12:00:01Z\",\"data\":\"aGVsbG8gZnJvbSBhZ2VudCBC\",\"did\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"message_id\":\"msg-0001\",\"request_hash\":\"ESdplfDVxg5ELAUEgdtH0UVs4rU3RJTwQukVxUDz0v8\",\"signature\":\"VlA+Hu2nRHjt7OpV4DbZvu+BGAOzsvfthMSspCdUAkuOh32UgVPJHce3LCYCW9RQogkN9J0TKmH9hUl4NRfmBA==\",\"success\":true,\"task_id\":\"task-0001\"}",
+        "verify_at": 1788609601
+      },
+      "output": {
+        "code": "signature",
+        "reject": true
+      }
+    },
+    {
+      "name": "request-hash-over-body",
+      "mode": "reject",
+      "description": "E08-02 (SN-4): request_hash is over the text of the request with its signature, not over its signing input; the response is signed as it is",
+      "input": {
+        "key_label": "sage-spec/vectors/ed25519/agent-b",
+        "request": "{\"context_id\":\"ctx-7d2f0c1e\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-0001\",\"metadata\":{\"trace-id\":\"0af7651916cd43dd\"},\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"aGVsbG8gZnJvbSBhZ2VudCBB\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"role\":\"agent\",\"signature\":\"GMaWOjjV+gsSJthnyGmEzq2T4sURX/AY56oZ5qtAFlS+zKPYmXAvBUwCJ+nFahSYjKxzMjGv7W71txXWws3SAQ==\",\"task_id\":\"task-0001\"}",
+        "request_key_label": "sage-spec/vectors/ed25519/agent-a",
+        "response": "{\"created\":\"2026-09-05T12:00:01Z\",\"data\":\"aGVsbG8gZnJvbSBhZ2VudCBC\",\"did\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"message_id\":\"msg-0001\",\"request_hash\":\"vYIoFANrx5WsclXSiOpUL2XKN2OLR_s1CNI8qm6FV58\",\"signature\":\"2rEMgjcrxP0+Gxo1okSghHf44R5jRxvQUD/96m/CKV0KY1rZYDxmhZ27etywGDnd2LDUIoXqJ5MhDCyDwBJeCg==\",\"success\":true,\"task_id\":\"task-0001\"}",
+        "verify_at": 1788609601
+      },
+      "output": {
+        "code": "peer_mismatch",
+        "reject": true
+      }
+    },
+    {
+      "name": "response-unsigned-success",
+      "mode": "reject",
+      "description": "E08-02: wire-response-ed25519 without its signature",
+      "input": {
+        "key_label": "sage-spec/vectors/ed25519/agent-b",
+        "request": "{\"context_id\":\"ctx-7d2f0c1e\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-0001\",\"metadata\":{\"trace-id\":\"0af7651916cd43dd\"},\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"aGVsbG8gZnJvbSBhZ2VudCBB\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"role\":\"agent\",\"signature\":\"GMaWOjjV+gsSJthnyGmEzq2T4sURX/AY56oZ5qtAFlS+zKPYmXAvBUwCJ+nFahSYjKxzMjGv7W71txXWws3SAQ==\",\"task_id\":\"task-0001\"}",
+        "request_key_label": "sage-spec/vectors/ed25519/agent-a",
+        "response": "{\"created\":\"2026-09-05T12:00:01Z\",\"data\":\"aGVsbG8gZnJvbSBhZ2VudCBC\",\"did\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"message_id\":\"msg-0001\",\"request_hash\":\"ESdplfDVxg5ELAUEgdtH0UVs4rU3RJTwQukVxUDz0v8\",\"success\":true,\"task_id\":\"task-0001\"}",
+        "verify_at": 1788609601
+      },
+      "output": {
+        "code": "signature",
+        "reject": true
+      }
+    },
+    {
+      "name": "response-other-agent",
+      "mode": "reject",
+      "description": "E08-02: a correctly signed response whose did is another registered agent than the recipient of the request",
+      "input": {
+        "key_label": "sage-spec/vectors/ed25519/agent-b",
+        "request": "{\"context_id\":\"ctx-7d2f0c1e\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-0001\",\"metadata\":{\"trace-id\":\"0af7651916cd43dd\"},\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"aGVsbG8gZnJvbSBhZ2VudCBB\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"role\":\"agent\",\"signature\":\"GMaWOjjV+gsSJthnyGmEzq2T4sURX/AY56oZ5qtAFlS+zKPYmXAvBUwCJ+nFahSYjKxzMjGv7W71txXWws3SAQ==\",\"task_id\":\"task-0001\"}",
+        "request_key_label": "sage-spec/vectors/ed25519/agent-a",
+        "response": "{\"created\":\"2026-09-05T12:00:01Z\",\"data\":\"aGVsbG8gZnJvbSBhZ2VudCBC\",\"did\":\"did:sage:ethereum:0x3333333333333333333333333333333333333333\",\"message_id\":\"msg-0001\",\"request_hash\":\"ESdplfDVxg5ELAUEgdtH0UVs4rU3RJTwQukVxUDz0v8\",\"signature\":\"8bY0+yygkEXm1khNrj7F0sP8HW7x3lO8cPT0HGjFhax5aRmow3vOqfJYC9ZXNd6rHPvtMf24PHJfmmW6RsBiBw==\",\"success\":true,\"task_id\":\"task-0001\"}",
+        "verify_at": 1788609601
+      },
+      "output": {
+        "code": "peer_mismatch",
         "reject": true
       }
     }

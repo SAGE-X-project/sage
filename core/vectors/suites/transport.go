@@ -42,7 +42,7 @@ import (
 )
 
 // TransportDescription is the description of the transport suite file.
-const TransportDescription = "Transport envelope (08): the signed WireMessage. The signature is over \"sage-wire-request|0.9\\n\" || JCS(envelope without signature). In the reject vectors, envelope is the JSON text as received by the agent recipient at verify_at (Unix seconds); every DID resolves to an active record that lists the key of key_label."
+const TransportDescription = "Transport envelope (08): the signed WireMessage and WireResponse. The signature is over \"sage-wire-request|0.9\\n\" or \"sage-wire-response|0.9\\n\" || JCS(envelope without signature). In the reject vectors of a message, envelope is the JSON text as received by the agent recipient at verify_at (Unix seconds). In those of a response, response is the JSON text that the sender of request receives at verify_at. Every DID resolves to an active record that lists the key of key_label."
 
 const (
 	wireCreated  = int64(1788609600)
@@ -86,9 +86,11 @@ func (e wireEnvelope) canonical() string {
 	return strings.TrimSuffix(b.String(), "\n")
 }
 
-// signedOver returns e with the signature of the vector key over input.
-func (e wireEnvelope) signedOver(input string) wireEnvelope {
-	sig := ed25519.Sign(ed25519.NewKeyFromSeed(labelSeed(labelEd25519A)), []byte(input))
+// signedOver returns e with the signature of agent A's key over input.
+func (e wireEnvelope) signedOver(input string) wireEnvelope { return e.signedBy(labelEd25519A, input) }
+
+func (e wireEnvelope) signedBy(label, input string) wireEnvelope {
+	sig := ed25519.Sign(ed25519.NewKeyFromSeed(labelSeed(label)), []byte(input))
 	return e.with("signature", base64.StdEncoding.EncodeToString(sig))
 }
 
@@ -96,8 +98,9 @@ func (e wireEnvelope) signedOver(input string) wireEnvelope {
 func (e wireEnvelope) signed() wireEnvelope { return e.signedOver(requestLabel + e.canonical()) }
 
 // Transport returns the transport suite: the errata §11 cases for 08 that
-// concern the WireMessage (E08-01, E08-03, E08-11, E02-01, E02-03, 00 §7.2).
-// The cases of the WireResponse and of the HTTP binding are added with them.
+// concern the WireMessage (E08-01, E08-03, E08-11, E02-01, E02-03, 00 §7.2)
+// and the WireResponse (E08-02, E08-03, E08-09). The cases of the HTTP
+// binding are added with it.
 func Transport() vectors.Suite {
 	base := baseEnvelope()
 	input := map[string]any{"key_label": labelEd25519A}
@@ -195,7 +198,7 @@ func Transport() vectors.Suite {
 	}
 	reject("envelope-unknown-member", "E02-03: a member that 08 §1 does not define; the message is signed as it is",
 		obs.ReasonUnknownMember, base.with("version", "0.9.0").signed(), wireCreated)
-	return vectors.Suite{Name: "transport", Description: TransportDescription, Cases: cases}
+	return vectors.Suite{Name: "transport", Description: TransportDescription, Cases: append(cases, responseCases()...)}
 }
 
 func text(in map[string]any, name string) (string, error) {

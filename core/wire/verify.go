@@ -43,8 +43,9 @@ var ErrVerifier = errors.New("wire: invalid verifier configuration")
 // Provenance says who signed a verified message, with which key and when.
 type Provenance = seal.Provenance
 
-// Verifier verifies the envelopes addressed to one agent, with every check
-// of 08 §1 in the order given there: size and syntax, recipient, the sender
+// Verifier verifies the envelopes addressed to one agent and the responses to
+// the envelopes it sent. VerifyMessage makes every check of 08 §1 in the
+// order given there: size and syntax, recipient, the sender
 // is an active agent, created, signature, and the replay reservation last,
 // so a message that fails any other check keeps its nonce.
 //
@@ -97,7 +98,10 @@ func (v *Verifier) VerifyMessage(ctx context.Context, data []byte) (VerifiedMess
 	}
 	m, p, err := v.verify(ctx, data)
 	if err != nil {
-		v.trace(ctx, p, err)
+		if p == nil {
+			p = &envelope{}
+		}
+		v.trace(ctx, p.did, p.id, err)
 		return VerifiedMessage{}, err
 	}
 	return VerifiedMessage{v: &m}, nil
@@ -115,19 +119,19 @@ func (v *Verifier) verify(ctx context.Context, data []byte) (*verified, *envelop
 	if err != nil {
 		return nil, p, err
 	}
-	now, err := v.fresh(p)
+	now, err := v.fresh(p.created)
 	if err != nil {
 		return nil, p, err
 	}
 	key := agent.SigningKey().PublicKey()
-	if err := verifySignature(p, key); err != nil {
+	if err := verifySignature(p.input, p.signature, key); err != nil {
 		return nil, p, err
 	}
 	signer := agent.DID().String()
 	err = reservation.Do(ctx, v.store, replay.Reservation{
 		Scope: replay.ScopeWireEnvelope, Owner: signer, ID: signer, Nonce: p.nonce,
 		Created: p.created, Skew: v.settings.Limits().MaxClockSkew,
-	}, func() error { _, err := v.fresh(p); return err })
+	}, func() error { _, err := v.fresh(p.created); return err })
 	if err != nil {
 		return nil, p, err
 	}
@@ -145,24 +149,24 @@ func (v *Verifier) verify(ctx context.Context, data []byte) (*verified, *envelop
 
 // fresh returns the current time when created is in
 // [now - 300 s, now + MaxClockSkew] (08 §1).
-func (v *Verifier) fresh(p *envelope) (time.Time, error) {
+func (v *Verifier) fresh(created time.Time) (time.Time, error) {
 	now, err := clock.Read(v.clock)
 	if err != nil {
 		return time.Time{}, reject(obs.ReasonClock, "the clock failed")
 	}
-	if now.Sub(p.created) > replay.TransportWindow {
+	if now.Sub(created) > replay.TransportWindow {
 		return time.Time{}, reject(obs.ReasonStale, "created is older than 300 s")
 	}
-	if p.created.Sub(now) > v.settings.Limits().MaxClockSkew {
+	if created.Sub(now) > v.settings.Limits().MaxClockSkew {
 		return time.Time{}, reject(obs.ReasonFuture, "created is further in the future than MaxClockSkew")
 	}
 	return now, nil
 }
 
-// verifySignature checks the signature of p over its signing input with key,
-// in the one encoding key's algorithm has (E08-16, 01 §2).
-func verifySignature(p *envelope, key crypto.PublicKey) error {
-	raw, ok := syntax.DecodeBase64(p.signature)
+// verifySignature checks signature, in base64, over input with key, in the
+// one encoding key's algorithm has (E08-16, 01 §2).
+func verifySignature(input []byte, signature string, key crypto.PublicKey) error {
+	raw, ok := syntax.DecodeBase64(signature)
 	if !ok || key == nil {
 		return reject(obs.ReasonSignature, "no signature or key")
 	}
@@ -170,20 +174,20 @@ func verifySignature(p *envelope, key crypto.PublicKey) error {
 	if err != nil {
 		return reject(obs.ReasonSignature, "signature is not the one encoding of the key's algorithm")
 	}
-	return crypto.Verify(key, sig, p.input)
+	return crypto.Verify(key, sig, input)
 }
 
-// trace reports a refused message once. What the message says about itself
-// is marked as unverified (00 §7.6).
-func (v *Verifier) trace(ctx context.Context, p *envelope, err error) {
+// trace reports a refused message or response once. from and id are what it
+// says about itself, if it got that far, and marked as unverified (00 §7.6).
+func (v *Verifier) trace(ctx context.Context, from did.DID, id string, err error) {
 	e := obs.Event{Outcome: obs.OutcomeRejected, Stage: obs.StageReplay, Detail: obs.Known("the replay store failed")}
 	var r *core.Rejection
 	if errors.As(err, &r) {
 		e = r.Event(v.settings.Spec())
 	}
-	if p != nil {
-		e.Subject = obs.Unverified(p.did.AsSent())
-		e.MessageID = obs.Unverified(p.id)
+	if id != "" {
+		e.Subject = obs.Unverified(from.AsSent())
+		e.MessageID = obs.Unverified(id)
 	}
 	v.settings.Trace(ctx, e)
 }

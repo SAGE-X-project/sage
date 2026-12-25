@@ -44,7 +44,8 @@ import (
 // secp256k1).
 var ErrSigner = errors.New("wire: a signer needs a DID and an Ed25519 or secp256k1 crypto.Signer")
 
-// ErrMessage is returned for a message a receiver would have to reject.
+// ErrMessage is returned for a message or a response a receiver would have to
+// reject.
 var ErrMessage = errors.New("wire: message cannot be signed")
 
 // Message is what an application sends. ContextID, TaskID, Role and Metadata
@@ -136,9 +137,9 @@ func (s *Signer) SignMessage(ctx context.Context, m Message, p Params) (SignedMe
 	if s == nil || s.signer == nil {
 		return SignedMessage{}, ErrSigner
 	}
-	created := p.Created.UTC().Truncate(time.Second)
-	if p.Created.IsZero() || created.Year() < 0 || created.Year() > 9999 {
-		return SignedMessage{}, fmt.Errorf("%w: created", ErrMessage)
+	created, err := formatCreated(p.Created)
+	if err != nil {
+		return SignedMessage{}, err
 	}
 	if !syntax.Nonce(p.Nonce) {
 		return SignedMessage{}, fmt.Errorf("%w: nonce is not 16 to 64 characters of ALPHA, DIGIT, - and _", ErrMessage)
@@ -152,7 +153,7 @@ func (s *Signer) SignMessage(ctx context.Context, m Message, p Params) (SignedMe
 	env := map[string]any{
 		memberID: m.ID, memberPayload: base64.StdEncoding.EncodeToString(m.Payload),
 		memberDID: s.did.String(), memberRecipient: m.Recipient.String(),
-		memberCreated: created.Format(createdLayout), memberNonce: p.Nonce,
+		memberCreated: created, memberNonce: p.Nonce,
 	}
 	for name, v := range map[string]string{memberContextID: m.ContextID, memberTaskID: m.TaskID, memberRole: m.Role} {
 		if v != "" {
@@ -169,32 +170,58 @@ func (s *Signer) SignMessage(ctx context.Context, m Message, p Params) (SignedMe
 		}
 		env[memberMetadata] = meta
 	}
-	// The envelope goes through a receiver's Parse before the key is used,
-	// with a placeholder as long as the signature, so nothing out of its
-	// limit is ever signed. 64 and 65 bytes have base64 of the same length.
+	var parsed *envelope
+	data, signature, err := s.sign(ctx, crypto.PurposeWireRequest, env, func(data []byte) (input []byte, err error) {
+		if parsed, err = parse(data, core.DefaultLimits()); err != nil {
+			return nil, err
+		}
+		return parsed.input, nil
+	})
+	if err != nil {
+		return SignedMessage{}, err
+	}
+	parsed.signature = signature
+	out := &signed{data: data, p: parsed}
+	return SignedMessage{s: &out}, nil
+}
+
+// sign adds the signature to env and returns its text and the signature. env
+// first goes through parse, the parser of its receiver, which returns the
+// signing input. It then has a placeholder as long as the signature, so
+// nothing out of its limit is ever signed. 64 and 65 bytes have base64 of the
+// same length.
+func (s *Signer) sign(ctx context.Context, purpose crypto.Purpose, env map[string]any, parse func([]byte) ([]byte, error)) ([]byte, string, error) {
 	env[memberSignature] = base64.StdEncoding.EncodeToString(make([]byte, 64))
 	data, err := canonical(env)
 	if err != nil {
-		return SignedMessage{}, err
+		return nil, "", err
 	}
-	parsed, err := parse(data, core.DefaultLimits())
+	input, err := parse(data)
 	if err != nil {
-		return SignedMessage{}, fmt.Errorf("%w: %s", ErrMessage, detail(err))
+		return nil, "", fmt.Errorf("%w: %s", ErrMessage, detail(err))
 	}
-	sig, err := s.signer.Sign(ctx, crypto.PurposeWireRequest, bytes.Clone(parsed.input))
+	sig, err := s.signer.Sign(ctx, purpose, bytes.Clone(input))
 	if err != nil {
-		return SignedMessage{}, err
+		return nil, "", err
 	}
-	parsed.signature = base64.StdEncoding.EncodeToString(sig.Bytes())
-	if err := verifySignature(parsed, s.signer.Public()); err != nil {
-		return SignedMessage{}, fmt.Errorf("%w: the signer's signature does not verify", ErrMessage)
+	signature := base64.StdEncoding.EncodeToString(sig.Bytes())
+	if err := verifySignature(input, signature, s.signer.Public()); err != nil {
+		return nil, "", fmt.Errorf("%w: the signer's signature does not verify", ErrMessage)
 	}
-	env[memberSignature] = parsed.signature
+	env[memberSignature] = signature
 	if data, err = canonical(env); err != nil {
-		return SignedMessage{}, err
+		return nil, "", err
 	}
-	out := &signed{data: data, p: parsed}
-	return SignedMessage{s: &out}, nil
+	return data, signature, nil
+}
+
+// formatCreated returns t in the one form of created, in whole seconds.
+func formatCreated(t time.Time) (string, error) {
+	created := t.UTC().Truncate(time.Second)
+	if t.IsZero() || created.Year() < 0 || created.Year() > 9999 {
+		return "", fmt.Errorf("%w: created", ErrMessage)
+	}
+	return created.Format(createdLayout), nil
 }
 
 // canonical returns the JCS form of an envelope the sender builds.

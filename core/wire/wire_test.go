@@ -747,6 +747,12 @@ func TestPrintsNoContent(t *testing.T) {
 		t.Fatal(err)
 	}
 	vm := accepted(t, bob(t, record(t, k, aliceDID, true)), sm.Bytes())
+	e := newExchange(t, edKey(t, 2), edKey(t, 3))
+	sr, err := e.bob.SignResponse(ctx, e.req, Response{Outcome: Success, Data: m.Payload}, t0())
+	if err != nil {
+		t.Fatal(err)
+	}
+	vr := acceptedResponse(t, e, sr.Bytes())
 	var out strings.Builder
 	text, js := slog.New(slog.NewTextHandler(&out, nil)), slog.New(slog.NewJSONHandler(&out, nil))
 	// A host's own struct with unexported fields.
@@ -754,22 +760,25 @@ func TestPrintsNoContent(t *testing.T) {
 		p  Parsed
 		sm SignedMessage
 		vm VerifiedMessage
+		sr SignedResponse
+		vr VerifiedResponse
 	}
 	for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%q", "%x", "%X", "%d", "%t", "%c"} {
-		fmt.Fprintf(&out, verb+"\n"+verb+"\n", host{p, sm, vm}, &host{p, sm, vm})
+		fmt.Fprintf(&out, verb+"\n"+verb+"\n", host{p, sm, vm, sr, vr}, &host{p, sm, vm, sr, vr})
 	}
-	text.Info("m", "v", host{p, sm, vm})
-	for _, v := range []any{p, &p, sm, &sm, vm, &vm, []any{p, sm, vm}, struct{ P Parsed }{p}} {
+	text.Info("m", "v", host{p, sm, vm, sr, vr})
+	for _, v := range []any{p, &p, sm, &sm, vm, &vm, sr, &sr, vr, &vr, []any{p, sm, vm, sr, vr}, struct{ P Parsed }{p}} {
 		for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%q", "%x", "%d"} {
 			fmt.Fprintf(&out, verb+"\n", v)
 		}
 		text.Info("m", "v", v)
 		js.Info("m", "v", v)
 	}
-	for _, s := range []string{"c00k1e", "hello, bob", base64.StdEncoding.EncodeToString(m.Payload), hex.EncodeToString([]byte("c00k1e")), hex.EncodeToString(m.Payload),
-		strings.Trim(fmt.Sprintf("%d", []byte("c00k1e")), "[]"), strings.Trim(fmt.Sprintf("%d", m.Payload), "[]")} {
-		if strings.Contains(out.String(), s) {
-			t.Fatalf("%q is printed:\n%s", s, out.String())
+	for _, s := range []string{"c00k1e", string(m.Payload), base64.StdEncoding.EncodeToString(m.Payload)} {
+		for _, form := range []string{s, hex.EncodeToString([]byte(s)), strings.ToUpper(hex.EncodeToString([]byte(s))), strings.Trim(fmt.Sprintf("%d", []byte(s)), "[]")} {
+			if strings.Contains(out.String(), form) {
+				t.Fatalf("%q is printed as %q:\n%s", s, form, out.String())
+			}
 		}
 	}
 }

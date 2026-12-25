@@ -18,12 +18,17 @@
 
 // Package wire is the transport envelope of 08-transport.md (spec
 // 0.9.0-draft.1.1): the signed WireMessage that carries an application
-// payload from one agent to another.
+// payload from one agent to another, and the signed WireResponse that
+// answers it.
 //
 // The whole envelope is signed, not only the payload, so nobody can move a
 // payload to another recipient, context or task, change its metadata, or send
 // it a second time (E08-01). A Verifier hands out the payload only after every
 // check of 08 §1 has passed, in the order given there.
+//
+// A response names the request it answers by the hash of the bytes that were
+// signed, so nobody can change it, drop its signature or pass off the answer
+// to another request (E08-02).
 package wire
 
 import (
@@ -129,52 +134,24 @@ func Parse(data []byte, lim core.Limits) (Parsed, error) {
 }
 
 func parse(data []byte, lim core.Limits) (*envelope, error) {
-	if err := lim.Validate(); err != nil {
-		return nil, err
-	}
-	if int64(len(data)) > lim.MaxBodyBytes {
-		return nil, reject(obs.ReasonTooLarge, "envelope exceeds the transport limit")
-	}
-	root, err := jcs.Parse(data, jcs.TransportLimits())
+	root, err := parseObject(data, lim)
 	if err != nil {
 		return nil, err
 	}
-	if root.Kind() != jcs.KindObject {
-		return nil, reject(obs.ReasonMalformed, "envelope is not an object")
-	}
 	p := &envelope{}
 	var didText, recipientText, createdText string
-	texts := map[string]*string{
+	err = readMembers(root, map[string]*string{
 		memberID: &p.id, memberContextID: &p.contextID, memberTaskID: &p.taskID, memberPayload: &p.payload,
 		memberDID: &didText, memberRecipient: &recipientText, memberCreated: &createdText, memberNonce: &p.nonce,
 		memberRole: &p.role, memberSignature: &p.signature,
+	}, memberMetadata, memberPayload,
+		memberID, memberPayload, memberDID, memberRecipient, memberCreated, memberNonce, memberSignature)
+	if err != nil {
+		return nil, err
 	}
-	for _, name := range root.Names() {
-		v, _ := root.Get(name)
-		if name == memberMetadata {
-			if p.metadata, err = parseMetadata(v); err != nil {
-				return nil, err
-			}
-			continue
-		}
-		dst, known := texts[name]
-		if !known {
-			return nil, reject(obs.ReasonUnknownMember, "unknown envelope member")
-		}
-		s, ok := v.Str()
-		if !ok {
-			return nil, reject(obs.ReasonMalformed, "envelope member is not a string")
-		}
-		// An absent optional member is omitted, never "". An empty payload is
-		// a payload of no bytes.
-		if s == "" && name != memberPayload {
-			return nil, reject(obs.ReasonMalformed, "empty envelope member")
-		}
-		*dst = s
-	}
-	for _, name := range []string{memberID, memberPayload, memberDID, memberRecipient, memberCreated, memberNonce, memberSignature} {
-		if _, ok := root.Get(name); !ok {
-			return nil, reject(obs.ReasonMalformed, "missing envelope member")
+	if v, ok := root.Get(memberMetadata); ok {
+		if p.metadata, err = parseMetadata(v); err != nil {
+			return nil, err
 		}
 	}
 	for _, id := range []string{p.id, p.contextID, p.taskID} {
@@ -200,14 +177,71 @@ func parse(data []byte, lim core.Limits) (*envelope, error) {
 	if p.created, err = parseCreated(createdText); err != nil {
 		return nil, err
 	}
-	// The input comes from the same parse as the values above (02 §2).
+	if p.input, err = signingInput(RequestLabel, root); err != nil {
+		return nil, err
+	}
+	return p, nil
+}
+
+// parseObject parses the JSON text of an envelope, which is at most
+// lim.MaxBodyBytes long.
+func parseObject(data []byte, lim core.Limits) (jcs.Value, error) {
+	if err := lim.Validate(); err != nil {
+		return jcs.Value{}, err
+	}
+	if int64(len(data)) > lim.MaxBodyBytes {
+		return jcs.Value{}, reject(obs.ReasonTooLarge, "envelope exceeds the transport limit")
+	}
+	root, err := jcs.Parse(data, jcs.TransportLimits())
+	if err != nil {
+		return jcs.Value{}, err
+	}
+	if root.Kind() != jcs.KindObject {
+		return jcs.Value{}, reject(obs.ReasonMalformed, "envelope is not an object")
+	}
+	return root, nil
+}
+
+// readMembers puts the string members of root where dst says. A member that
+// is neither in dst nor other, the one member of another type, is refused. An
+// absent optional member is omitted, never "": only the member bytes, the
+// base64 of what may be no bytes, can be empty.
+func readMembers(root jcs.Value, dst map[string]*string, other, bytes string, required ...string) error {
+	for _, name := range root.Names() {
+		if name == other {
+			continue
+		}
+		to, known := dst[name]
+		if !known {
+			return reject(obs.ReasonUnknownMember, "unknown envelope member")
+		}
+		v, _ := root.Get(name)
+		s, ok := v.Str()
+		if !ok {
+			return reject(obs.ReasonMalformed, "envelope member is not a string")
+		}
+		if s == "" && name != bytes {
+			return reject(obs.ReasonMalformed, "empty envelope member")
+		}
+		*to = s
+	}
+	for _, name := range required {
+		if _, ok := root.Get(name); !ok {
+			return reject(obs.ReasonMalformed, "missing envelope member")
+		}
+	}
+	return nil
+}
+
+// signingInput returns label || JCS(root without its signature). It comes
+// from the same parse as the values the receiver acts on (02 §2).
+func signingInput(label string, root jcs.Value) ([]byte, error) {
 	unsigned, _, _ := root.Without(memberSignature)
 	body, err := jcs.Canonical(unsigned)
 	if err != nil {
 		return nil, err
 	}
-	p.input = append([]byte(RequestLabel), body...)
-	return p, nil
+	return append([]byte(label), body...), nil
 }
 
 func parseMetadata(v jcs.Value) (map[string]string, error) {
