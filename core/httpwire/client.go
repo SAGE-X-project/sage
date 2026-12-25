@@ -56,13 +56,19 @@ func NewClient(c Config, f *fetch.Client) (*Client, error) {
 // "https://agent-b.example", and returns the verified response of m.Recipient.
 // The host sets m.ID; it follows no redirect and sends nothing twice.
 //
+// No error means that the recipient signed the response, not that it did what
+// the message asked: look at VerifiedResponse.Outcome, which can also be Failure
+// and InternalError.
+//
 // An error means that there is no response, not that the message was not
-// handled. It wraps core.ErrAuthentication when an answer came and failed a
+// handled. It wraps core.ErrAuthentication when an HTTP answer came and failed a
 // check. That a peer refused the message looks the same, because a refusal is
 // not signed and anyone can have written it; nothing of such an answer is
-// returned. Other errors come from before the answer: ErrMetadata,
-// wire.ErrMessage, httpsig.ErrOrigin for an origin that is not a scheme and an
-// authority in normal form, and those of package fetch.
+// returned. ErrMetadata, wire.ErrMessage, an error of the signer or the clock,
+// and httpsig.ErrOrigin for an origin that is not a scheme and an authority in
+// normal form come before anything is sent. The errors of package fetch are
+// those of the connection, also when it ends within an answer or carries
+// something else than HTTP; they are not reported to the tracer.
 func (c *Client) Send(ctx context.Context, origin string, m wire.Message) (wire.VerifiedResponse, error) {
 	var none wire.VerifiedResponse
 	if c == nil || c.agent == nil {

@@ -85,12 +85,17 @@ type registry struct {
 	clock clock.Clock
 	recs  map[string]did.Record
 	calls int
+	// seen, if set, gets the context of each call.
+	seen func(context.Context)
 }
 
-func (r *registry) Resolve(_ context.Context, d did.DID) (did.Record, did.Observation, error) {
+func (r *registry) Resolve(ctx context.Context, d did.DID) (did.Record, did.Observation, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.calls++
+	if r.seen != nil {
+		r.seen(ctx)
+	}
 	rec, ok := r.recs[d.String()]
 	if !ok {
 		return did.Record{}, did.Observation{}, errors.New("unknown agent")

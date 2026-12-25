@@ -567,7 +567,7 @@
     {
       "name": "header-did-mismatch",
       "mode": "reject",
-      "description": "E08-06: the request of wire-message-ed25519 with an X-SAGE-DID that is not the did of the envelope; the HTTP signature covers the header as it is",
+      "description": "E08-06: the envelope of wire-message-ed25519 in a request of another agent, whose DID is in X-SAGE-DID and in keyid (03 §3); both signatures are correct",
       "input": {
         "body": "{\"context_id\":\"ctx-7d2f0c1e\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-0001\",\"metadata\":{\"trace-id\":\"0af7651916cd43dd\"},\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"aGVsbG8gZnJvbSBhZ2VudCBB\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"role\":\"agent\",\"signature\":\"GMaWOjjV+gsSJthnyGmEzq2T4sURX/AY56oZ5qtAFlS+zKPYmXAvBUwCJ+nFahSYjKxzMjGv7W71txXWws3SAQ==\",\"task_id\":\"task-0001\"}",
         "fields": [
@@ -605,11 +605,11 @@
           ],
           [
             "signature-input",
-            "sig1=(\"@method\" \"@target-uri\" \"@authority\" \"content-type\" \"content-digest\" \"x-sage-did\" \"date\");keyid=\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-1\";alg=\"ed25519\";created=1788609600;nonce=\"8f0c5b1c-0d1a-4c8e-9a51-6d2e4b7f1a10\""
+            "sig1=(\"@method\" \"@target-uri\" \"@authority\" \"content-type\" \"content-digest\" \"x-sage-did\" \"date\");keyid=\"did:sage:ethereum:0x2222222222222222222222222222222222222222#key-1\";alg=\"ed25519\";created=1788609600;nonce=\"8f0c5b1c-0d1a-4c8e-9a51-6d2e4b7f1a10\""
           ],
           [
             "signature",
-            "sig1=:Glg6xrfeV+3CnvQqmgzxxLNkTKJotnGjJyCouznJiBmEywcLbod11irIhgxoSf8K1g623DNZHhe/SwxCd23WBw==:"
+            "sig1=:5n32KyuV3GunTTMBxOTvdPUnqO2W0PPFgB+1cYwWWmkuzrxGbnOkOPuVUhND1dlfDN/ZBZNuaw88Q8GdJ4DpDA==:"
           ]
         ],
         "key_label": "sage-spec/vectors/ed25519/agent-a",

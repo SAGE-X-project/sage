@@ -64,8 +64,11 @@ type Config struct {
 	// Settings holds the limits and the tracer, which gets one event for
 	// each refused message.
 	Settings core.Settings
-	// Store keeps the nonces of received messages. A store that is lost on a
-	// restart must know when it was restored (replay.Store).
+	// Store keeps the nonces of received messages. All servers of one agent
+	// need the same one, in every process and for every transport: with a
+	// store of its own, each would accept the same message once. A store that
+	// is lost on a restart must know when it was restored (replay.Store). A
+	// Client reserves nothing in it.
 	Store    replay.Store
 	Resolver did.KeyResolver
 	// Self is the DID of this agent, and Signer holds its signing key
