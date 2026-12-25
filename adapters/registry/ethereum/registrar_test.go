@@ -36,6 +36,7 @@ import (
 
 	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/common/hexutil"
 	"github.com/ethereum/go-ethereum/core/types"
 	gethcrypto "github.com/ethereum/go-ethereum/crypto"
 
@@ -52,7 +53,7 @@ func newRegistrar(t testing.TB, nodes ...*node) *Registrar {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r.poll = time.Millisecond
+	r.poll, r.patience = time.Millisecond, 50*time.Millisecond
 	return r
 }
 
@@ -456,26 +457,29 @@ func TestMostGas(t *testing.T) {
 }
 
 func TestMargin(t *testing.T) {
-	for gas, want := range map[uint64]uint64{
-		100: 120, 13_981_013: 16_777_215, 13_981_014: maxTxGas, maxTxGas: maxTxGas,
-		maxTxGas + 1: maxTxGas + 1 + maxTxGas/5, math.MaxUint64/2 + 1: math.MaxUint64, math.MaxUint64: math.MaxUint64,
+	for gas, want := range map[uint64][2]uint64{ // before and since Amsterdam
+		100: {120, 120}, 13_981_013: {16_777_215, 16_777_215}, 13_981_014: {maxTxGas, maxTxGas}, 15_000_000: {maxTxGas, 18_000_000},
+		maxTxGas: {maxTxGas, maxTxGas + maxTxGas/5}, maxTxGas + 1: {maxTxGas + 1 + maxTxGas/5, maxTxGas + 1 + maxTxGas/5},
+		math.MaxUint64/2 + 1: {math.MaxUint64, math.MaxUint64}, math.MaxUint64: {math.MaxUint64, math.MaxUint64},
 	} {
-		if got := margin(gas); got != want {
-			t.Errorf("margin(%d) = %d, want %d", gas, got, want)
+		if got := [2]uint64{margin(gas, false), margin(gas, true)}; got != want {
+			t.Errorf("margin of %d: %d, want %d", gas, got, want)
 		}
 	}
 }
 
-// The tip is paid in full, so one node cannot make it higher than the base fee
-// of the block that all nodes agree on, or 2 gwei.
+// The tip is paid in full, so one node cannot make it higher than all of the
+// base fee of the block that the nodes agree on, 2 gwei, and what the other
+// node suggests.
 func TestTip(t *testing.T) {
-	for _, c := range []struct{ base, tip, want int64 }{
-		{10, 1, 1}, {10, 10, 10}, {10, 11, 10}, {10, 1e9, 10}, {1, 2, 2}, {1, 3, 2}, {0, 1e9, 2},
+	for _, c := range []struct{ base, tip, other, want int64 }{
+		{10, 1, 0, 1}, {10, 10, 0, 10}, {10, 11, 0, 10}, {10, 1e9, 0, 10}, {1, 2, 0, 2}, {1, 3, 0, 2}, {0, 1e9, 0, 2},
+		{1, 8, 8, 8}, {1, 9, 8, 8}, {1, 1e9, 8, 8}, {10, 1e9, 8, 10},
 	} {
 		for liar := range 2 {
 			nodes := []*node{newNode(t, oneAgent(t)), newNode(t, oneAgent(t))}
 			for _, n := range nodes {
-				n.account.tip, n.blocks[8].base = new(big.Int), gwei(c.base)
+				n.account.tip, n.blocks[8].base = gwei(c.other), gwei(c.base)
 			}
 			nodes[liar].account.tip = gwei(c.tip)
 			if _, err := deactivate(t, newRegistrar(t, nodes...)); err != nil {
@@ -531,6 +535,8 @@ func TestNotSent(t *testing.T) {
 		"other nonce":         {func(n *node) { n.account.nonce++; n.account.pending++ }, ErrDisagreement},
 		"other balance":       {func(n *node) { n.account.balance = gwei(2e9) }, ErrDisagreement},
 		"other state":         {func(n *node) { n.blocks[8].hash = common.Hash{1} }, ErrDisagreement},
+		"other base fee":      {func(n *node) { n.blocks[8].base = gwei(11) }, ErrDisagreement},
+		"other rules":         {func(n *node) { n.blocks[8].amsterdam = true }, ErrDisagreement},
 		"other chain":         {func(n *node) { n.chain++ }, ErrNetwork},
 		"no fee market":       {func(n *node) { n.account.base = nil }, ErrNetwork},
 	} {
@@ -571,6 +577,35 @@ func TestReasons(t *testing.T) {
 	}
 }
 
+// Nodes that are older than the rules for the answer report a revert in other
+// forms.
+func TestFormsOfARevert(t *testing.T) {
+	reason := hexutil.Encode(revert("Not agent owner"))
+	for name, c := range map[string]struct {
+		text string
+		data any
+		want string // after ErrRefused; "-": another error
+	}{
+		"word before the data": {"VM execution error.", "Reverted " + reason, `: "Not agent owner"`},
+		"no data":              {"execution reverted: Not agent owner", nil, `: "execution reverted: Not agent owner"`},
+		"data without meaning": {"Execution Reverted", "0xzz", `: "Execution Reverted"`},
+		"data is no text":      {"execution reverted", map[string]any{}, `: "execution reverted"`},
+		"controls a terminal":  {"reverted \x1b[2J", nil, `: "reverted \x1b[2J"`},
+		"another error":        {"header not found", nil, "-"},
+	} {
+		n, o := newNode(t, oneAgent(t)), newNode(t, oneAgent(t))
+		n.hook = func(w http.ResponseWriter, method string) bool {
+			return method == "eth_estimateGas" && json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": 1, "error": map[string]any{
+				"code": -32000, "message": c.text, "data": c.data,
+			}}) == nil
+		}
+		_, err := deactivate(t, newRegistrar(t, n, o))
+		if err == nil || errors.Is(err, ErrRefused) == (c.want == "-") || c.want != "-" && err.Error() != ErrRefused.Error()+c.want {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
 // A node that drops the transaction does not stop it, but one that takes it
 // does not hide that either. That a node has it already is no failure.
 func TestBroadcast(t *testing.T) {
@@ -599,12 +634,39 @@ func TestBroadcast(t *testing.T) {
 			t.Errorf("%s: %s, %v", name, h, err)
 		}
 		for i, n := range nodes {
-			if len(n.account.sent) != 1 {
+			if len(n.account.sent) == 0 {
 				t.Errorf("%s: node %d did not get the transaction", name, i)
 			}
 		}
 		if text := h.String(); len(text) != 66 || !strings.HasPrefix(text, "0x") {
 			t.Errorf("hash %q", text)
+		}
+	}
+}
+
+// A node that fails for a moment gets the transaction again, while another one
+// takes it and says nothing, or does not answer. One that has it does not.
+func TestShortFailure(t *testing.T) {
+	for name, change := range map[string]func(*node){
+		"the other one takes it":        func(*node) {},
+		"the other one does not answer": func(n *node) { n.stall("eth_sendRawTransaction") },
+	} {
+		n, o := newNode(t, oneAgent(t)), newNode(t, oneAgent(t))
+		change(o)
+		left := 2
+		n.hook = func(w http.ResponseWriter, method string) bool {
+			if method != "eth_sendRawTransaction" || left == 0 {
+				return false
+			}
+			n.account.sent = nil // it did not take it
+			left--
+			return replyError(w, "too many requests")
+		}
+		r := newRegistrar(t, n, o)
+		r.reader.timeout, r.patience = 2*time.Second, time.Second
+		h, err := deactivate(t, r)
+		if want := name == "the other one takes it"; h == (TxHash{}) || want != (err == nil) || len(n.account.sent) != 1 || left != 0 {
+			t.Errorf("%s: %s, %v, sent %d", name, h, err, len(n.account.sent))
 		}
 	}
 }
@@ -707,6 +769,13 @@ func TestRegistrarConfig(t *testing.T) {
 			t.Errorf("%T prints the private key", v)
 		}
 	}
+	for timeout, want := range map[time.Duration]time.Duration{time.Minute: 10 * time.Second, 10 * time.Second: 10 * time.Second, time.Second: time.Second} {
+		c := good
+		c.Fetch.Timeout = timeout
+		if r, err := NewRegistrar(c, account, limit); err != nil || r.patience != want {
+			t.Errorf("waits %v with a time limit of %v, %v", r.patience, timeout, err)
+		}
+	}
 	limit.SetInt64(0)
 	if r.maxFee.Cmp(gwei(1)) != 0 {
 		t.Error("the caller can change the limit afterwards")
@@ -749,7 +818,7 @@ func TestSlowAccount(t *testing.T) {
 	n, o := newNode(t, oneAgent(t)), newNode(t, oneAgent(t))
 	account := slow{signer(t, "account", crypto.NewSecp256k1Signer), make(chan struct{}, 2), make(chan struct{})}
 	c := registrarConfig(n, o)
-	c.Fetch.Timeout = 300 * time.Millisecond
+	c.Fetch.Timeout = time.Second
 	r, err := NewRegistrar(c, account, gwei(1e7))
 	if err != nil {
 		t.Fatal(err)
@@ -768,7 +837,7 @@ func TestSlowAccount(t *testing.T) {
 		go func() { _, err := r.Deactivate(t.Context(), d); results <- err }()
 	}
 	<-account.asked
-	time.Sleep(2 * c.Fetch.Timeout)
+	time.Sleep(c.Fetch.Timeout * 3 / 2)
 	close(account.release)
 	err1, err2 := <-results, <-results
 	if err1 != nil || !errors.Is(err2, ErrPending) {

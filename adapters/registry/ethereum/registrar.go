@@ -78,30 +78,33 @@ const (
 // processes that send at the same moment use the same nonce, and only one of
 // the two transactions gets into a block.
 type Registrar struct {
-	reader  *Resolver
-	calls   *abi.ABI
-	address common.Address
-	account crypto.Signer
-	from    common.Address
-	maxFee  *big.Int
-	poll    time.Duration
-	listen  time.Duration // how long Register waits for objections
-	sending chan struct{} // holds one value while a transaction is made
+	reader   *Resolver
+	calls    *abi.ABI
+	address  common.Address
+	account  crypto.Signer
+	from     common.Address
+	maxFee   *big.Int
+	poll     time.Duration
+	patience time.Duration // see maxPatience
+	sending  chan struct{} // holds one value while a transaction is made
 }
 
 // NewRegistrar checks c and returns a Registrar for the registry that c names.
 // It contacts no endpoint. Confirmations and MaxBlockAge have no effect on it:
 // it reads the block before the latest one and returns ErrStale when that is
-// more than two minutes behind the clock or behind what another node offers.
+// more than two minutes behind the clock or behind what another node offers. A
+// chain for development that makes no blocks on its own is too old soon.
 //
 // account is a secp256k1 key that signs with crypto.PurposeRegistryTx. It pays
 // for the transactions and need not be a key of an agent. maxFee is the most
 // in wei that one transaction may cost, apart from the stake that it carries.
 // The nodes suggest the fee, so without this limit one of them could make the
-// account pay any price. Registering costs by far the most: 1.2 million gas for
-// an agent with one Ed25519 key and up to 16.8 million for a large one, and
-// three to five times that where the Amsterdam rules are in force. Commit checks
-// that Register fits into the limit too.
+// account pay any price. Registering costs by far the most. For it the limit has
+// to allow 1.8 million gas for an agent with one Ed25519 key and up to 16.8
+// million for a large one, and where the Amsterdam rules are in force 5.4
+// million and up to about 90 million. It uses less than that.
+// Commit checks that Register fits into the limit too, at the fees of that
+// moment.
 func NewRegistrar(c Config, account crypto.Signer, maxFee *big.Int) (*Registrar, error) {
 	reader, err := NewResolver(c)
 	if err != nil {
@@ -124,7 +127,7 @@ func NewRegistrar(c Config, account crypto.Signer, maxFee *big.Int) (*Registrar,
 	}
 	return &Registrar{
 		reader: reader, calls: calls, address: address, account: account, from: from,
-		maxFee: new(big.Int).Set(maxFee), poll: pollInterval, listen: min(reader.timeout, objectionTime), sending: make(chan struct{}, 1),
+		maxFee: new(big.Int).Set(maxFee), poll: pollInterval, patience: min(reader.timeout, maxPatience), sending: make(chan struct{}, 1),
 	}, nil
 }
 
@@ -184,14 +187,18 @@ const (
 
 // Progress says how far the registration of an application got.
 type Progress struct {
-	Stage       Stage
-	From, Until time.Time // when Register works, for Committed and Expired
+	Stage Stage
+	// From and Until are when Register works, for Committed and Expired. They
+	// are times of the chain. Register reads the block before the latest one,
+	// so it can take half a minute after From until it works.
+	From, Until time.Time
 }
 
 // Progress reads the last commitment of the account. It works without anything
 // but the stored application, for example after a crash, and tells the nodes no
 // DID. When the account commits to another application, the one before becomes
-// NotCommitted, even if it was registered; a Resolver finds the agent then.
+// NotCommitted, even if it was registered. A Resolver finds the agent then, but
+// asking it for one that is not registered shows the DID to the nodes.
 func (r *Registrar) Progress(ctx context.Context, a Application) (Progress, error) {
 	var p Progress
 	if r == nil || r.reader == nil {
@@ -218,7 +225,7 @@ type commitment struct {
 func (c commitment) until() time.Time { return c.made.Add(commitMaxDelay - revealReserve) }
 
 func (c commitment) open(now time.Time) bool {
-	return !c.revealed && c.hash != (common.Hash{}) && !now.After(c.until())
+	return !c.revealed && !now.After(c.until())
 }
 
 func (r *Registrar) commitment(opts *bind.CallOpts) (commitment, error) {
@@ -307,19 +314,21 @@ func (r *Registrar) Commit(ctx context.Context, a Application, stake *big.Int) (
 // The agent is listed afterwards, but not active.
 //
 // It shows the DID, the keys and their proofs to the nodes, but only after it
-// checked the commitment, the fee and the funds and has the signature of the
-// account. From then on the commitment protects the DID for about a minute, the
-// time that somebody else needs to commit to it. So the end of ctx does not
-// stop Register any more at that point; it returns within the time limit of the
-// requests and ten seconds. It returns ErrStale and shows nothing when the
-// signature took so long that the state it was made for is more than two
-// minutes old.
+// has the signature of the account and checked, before and after that, the
+// commitment, the fee and the funds. From then on the commitment protects the
+// DID for about a minute, the time that somebody else needs to commit to it. So
+// the end of ctx does not stop Register any more at that point; it returns
+// within the time limit of the requests and ten seconds.
+//
+// When Register returns a hash with an error, call it again at once and do not
+// wait for the hash first: maybe no honest node has the transaction, and the
+// minute is running. ErrPending then says that a node has it.
 //
 // When Register returns ErrRefused without a hash, every node expects the
-// registry to refuse, and nothing was sent. The nodes know the DID and the keys
-// then. When a transaction of Register was sent and failed, everybody can read
-// them. In both cases somebody else may register the DID with these keys first.
-// Make a new application then, with a new DID and new keys.
+// transaction to fail, and nothing was sent. The nodes know the DID and the
+// keys then. When a transaction of Register was sent and failed, everybody can
+// read them. In both cases somebody else may register the DID with these keys
+// first. Make a new application then, with a new DID and new keys.
 func (r *Registrar) Register(ctx context.Context, a Application) (TxHash, error) {
 	return r.apply(ctx, a, func(opts *bind.CallOpts, now time.Time) (call, error) {
 		p, err := r.progress(opts, now, a)

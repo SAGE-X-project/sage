@@ -161,16 +161,19 @@ func TestOneNodeCannotStopARegistration(t *testing.T) {
 	c := newChain(t)
 	honest := c.serve()
 	w, ctx := c.registrarWith(honest), t.Context()
-	for name, lie := range map[string]map[string]map[string]any{
-		"refuses":                 refuse("eth_estimateGas", "Reveal too soon"),
-		"asks for too much gas":   {"eth_estimateGas": {"result": "0x1036640"}}, // 17 million
-		"asks for too little gas": {"eth_estimateGas": {"result": "0x5208"}},
+	for name, l := range map[string]struct {
+		lie  map[string]map[string]any
+		says string // in the warning
+	}{
+		"refuses":                 {refuse("eth_estimateGas", "Reveal too soon"), "Reveal too soon"},
+		"asks for too much gas":   {map[string]map[string]any{"eth_estimateGas": {"result": "0x1036640"}}, "more gas"}, // 17 million
+		"asks for too little gas": {map[string]map[string]any{"eth_estimateGas": {"result": "0x5208"}}, ""},
 	} {
 		s := signer(t, name, crypto.NewEd25519Signer)
 		a := c.commit(w, registration(parse(t, "did:sage:ethereum:"+strings.ReplaceAll(name, " ", "-")), s))
 		c.pass(time.Minute)
-		h, err := c.registrarWith(honest, c.serveExcept(lie)).Register(ctx, a)
-		if refuses := name == "refuses"; refuses != errors.Is(err, ethereum.ErrRefused) || refuses && !strings.Contains(err.Error(), "Reveal too soon") {
+		h, err := c.registrarWith(honest, c.serveExcept(l.lie)).Register(ctx, a)
+		if warns := l.says != ""; warns != errors.Is(err, ethereum.ErrRefused) || warns && !strings.Contains(err.Error(), l.says) {
 			t.Errorf("%s: %v", name, err)
 		}
 		c.settle(w, h, nil)
@@ -202,6 +205,22 @@ func TestOneNodeHidesTheEndOfACommitment(t *testing.T) {
 	}
 }
 
+// costlySigner returns a secp256k1 key whose proof of possession for d ends with
+// 1. This byte has a word of the storage for itself, and a 0 needs none.
+func costlySigner(t *testing.T, label, d string) crypto.Signer {
+	t.Helper()
+	for i := 0; ; i++ {
+		s := signer(t, fmt.Sprint(label, "-", i), crypto.NewSecp256k1Signer)
+		proof, err := crypto.SignPoP(t.Context(), s, d, s.Public().Bytes())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if b := proof.Bytes(); b[len(b)-1] == 1 {
+			return s
+		}
+	}
+}
+
 // The bound for the gas of a registration holds, and is not so high that a
 // Registrar asks for much more than the account needs.
 func TestGasOfARegistration(t *testing.T) {
@@ -221,6 +240,9 @@ func TestGasOfARegistration(t *testing.T) {
 		{9, 0, true, 256, 256, 0, 64, 512},
 		{0, 10, false, 256, 1, 1, 1, 9},
 		{0, 1, false, 256, 192, 416, 32, 32},
+		{0, 10, false, 64, 32, 64, 64, 64},
+		{0, 4, false, 64, 32, 32, 32, 32},
+		{1, 0, true, 32, 32, 32, 32, 32},
 	}
 	// Larger ones need more than a block has under the rules of Amsterdam, or
 	// more than go-ethereum lets an estimate use.
@@ -251,7 +273,7 @@ func TestGasOfARegistration(t *testing.T) {
 					reg.Keys = append(reg.Keys, signer(t, fmt.Sprint("ed", i, k), crypto.NewEd25519Signer))
 				}
 				for k := range s.secp256k1 {
-					reg.Keys = append(reg.Keys, signer(t, fmt.Sprint("k1", i, k), crypto.NewSecp256k1Signer))
+					reg.Keys = append(reg.Keys, costlySigner(t, fmt.Sprint("k1", i, k), id))
 				}
 				if s.kem {
 					reg.KEMKey = kemKey(t, byte(20+i))

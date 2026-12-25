@@ -93,13 +93,12 @@ type Application struct {
 }
 
 // String names the account and the registry, but neither the DID nor the salt.
-// The other methods make every fmt verb and log/slog print the same.
+// Format and LogValue make fmt and log/slog print the same for an Application.
+// That does not hold for one in an unexported member of another type, nor for
+// one in another value that log/slog writes as JSON.
 func (a Application) String() string {
 	return fmt.Sprintf("application of %q to the registry %q", a.Owner, a.Registry)
 }
-
-// GoString returns String.
-func (a Application) GoString() string { return a.String() }
 
 // Format writes String.
 func (a Application) Format(f fmt.State, _ rune) { _, _ = io.WriteString(f, a.String()) }

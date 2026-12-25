@@ -109,6 +109,7 @@ type account struct {
 	blockGas            uint64
 	revert              []byte // the answer to eth_estimateGas, if not nil
 	revertCode          int
+	behind              bool // does not know the block that a Registrar reads
 	stake, deposit      *big.Int
 	committed           commitment
 	sent                []*types.Transaction
@@ -186,7 +187,7 @@ func (n *node) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if n.hook != nil && n.hook(w, name) {
 		return
 	}
-	if name == "eth_estimateGas" && n.account.revert != nil {
+	if name == "eth_estimateGas" && n.account.revert != nil && (failure == "" || !n.account.behind) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": 1, "error": map[string]any{
 			"code": n.account.revertCode, "message": "execution reverted", "data": hexutil.Bytes(n.account.revert),
 		}})
@@ -267,6 +268,9 @@ func (n *node) answerAccount(method string, params []json.RawMessage) (name stri
 		var call map[string]any
 		_ = json.Unmarshal(params[0], &call)
 		a.estimated = append(a.estimated, call)
+		if len(params) > 1 && (a.behind || !n.names(params[1], 8)) {
+			return method, nil, "header not found"
+		}
 		return method, hexutil.Uint64(a.gas), ""
 	case "eth_sendRawTransaction":
 		var raw hexutil.Bytes
