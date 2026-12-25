@@ -31,8 +31,8 @@ For a complete list of dependencies and their licenses, please see:
 
 Go Module Dependencies
 
-A build of this repository can contain the following packages. Each has its own
-license terms. go.mod names the versions, and
+The commands and modules that this repository releases can contain the following
+packages. Each has its own license terms. go.mod names the versions, and
 https://pkg.go.dev/PACKAGE?tab=licenses shows the text of a license. This list
 is generated: run "make notice" after a change.
 

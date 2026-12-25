@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Generate the list of Go modules in NOTICE with go-licenses.
 
-The list has the code that a build of this repository can contain on Linux,
-macOS and Windows, with and without cgo, but no versions: those are in go.mod and in the SBOM of a
-release, and a list that names them is wrong after every update. Run
-`make notice` when a module is added or removed; the License Compliance job
-fails when the list in NOTICE differs. Needs go-licenses v2 in PATH.
+The list has the code of others that the released commands and modules can
+contain on Linux, macOS and Windows, with and without cgo. It names no versions:
+those are in go.mod and in the SBOM of a release, and a list that has them is
+wrong after every update. Run `make notice` when a module is added or removed;
+the License Compliance job fails when the list in NOTICE differs. Needs
+go-licenses v2 in PATH.
 """
 from __future__ import annotations
 
@@ -19,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[2]
 NOTICE = ROOT / "NOTICE"
 BEGIN = "Go Module Dependencies\n"
 END = "=" * 80 + "\n"
-PLATFORMS = ("linux", "darwin", "windows")
+BUILDS = [(goos, cgo) for goos in ("linux", "darwin", "windows") for cgo in "01"]
 OWN = "github.com/sage-x-project/sage"
 
 # What go-licenses does not list.
@@ -39,23 +40,23 @@ CORRECTIONS = {
 }
 
 TEXT = """
-A build of this repository can contain the following packages. Each has its own
-license terms. go.mod names the versions, and
+The commands and modules that this repository releases can contain the following
+packages. Each has its own license terms. go.mod names the versions, and
 https://pkg.go.dev/PACKAGE?tab=licenses shows the text of a license. This list
 is generated: run "make notice" after a change.
 
 """
 
 
-def report(goos: str) -> dict[str, set[str]]:
-    """The licenses of every package that a build for goos can contain."""
+def report(goos: str, cgo: str) -> dict[str, set[str]]:
+    """The licenses of every package that such a build can contain."""
     goroot = subprocess.run(["go", "env", "GOROOT"], cwd=ROOT, check=True, capture_output=True, text=True).stdout.strip()
     # GOROOT tells go-licenses which packages belong to Go itself.
-    env = {**os.environ, "GOOS": goos, "GOARCH": "amd64", "CGO_ENABLED": "1", "GOROOT": goroot}
+    env = {**os.environ, "GOOS": goos, "GOARCH": "amd64", "CGO_ENABLED": cgo, "GOROOT": goroot}
     run = subprocess.run(["go-licenses", "report", "./...", "--include_tests=false", f"--ignore={OWN}"],
                          cwd=ROOT, env=env, capture_output=True, text=True)
     if run.returncode != 0:
-        sys.exit(f"go-licenses failed for {goos}:\n{run.stderr[-2000:]}")
+        sys.exit(f"go-licenses failed for {goos}, CGO_ENABLED={cgo}:\n{run.stderr[-2000:]}")
     found: dict[str, set[str]] = {}
     for name, _, license_name in csv.reader(run.stdout.splitlines()):
         found.setdefault(name, set()).add(license_name)
@@ -64,8 +65,8 @@ def report(goos: str) -> dict[str, set[str]]:
 
 def packages() -> dict[str, set[str]]:
     merged = dict(ADDITIONS)
-    for goos in PLATFORMS:
-        for name, licenses in report(goos).items():
+    for goos, cgo in BUILDS:
+        for name, licenses in report(goos, cgo).items():
             merged[name] = merged.get(name, set()) | licenses
     for name, (wrong, right) in CORRECTIONS.items():
         if merged.get(name) != {wrong}:
