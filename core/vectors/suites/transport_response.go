@@ -99,8 +99,9 @@ func responseCases() []vectors.Case {
 	body := sha256.Sum256([]byte(request))
 	reject("request-hash-over-body", "E08-02 (SN-4): request_hash is over the text of the request with its signature, not over its signing input; the response is signed as it is", compared,
 		obs.ReasonPeerMismatch, base.with("request_hash", base64.RawURLEncoding.EncodeToString(body[:])).signedResponse())
-	other := sha256.Sum256([]byte(requestLabel + baseEnvelope().with("nonce", "5f0c1a52-7d3e-4b8a-8c64-0e9b2d71f3a6").canonical()))
-	reject("request-hash-other-request", "E08-02: a correctly signed response with the request_hash of another request, which has the same members except for nonce", compared,
+	const otherNonce = "5f0c1a52-7d3e-4b8a-8c64-0e9b2d71f3a6"
+	other := sha256.Sum256([]byte(requestLabel + baseEnvelope().with("nonce", otherNonce).canonical()))
+	reject("request-hash-other-request", "E08-02: a correctly signed response with the request_hash of another request, which has the same members except for its nonce "+otherNonce, compared,
 		obs.ReasonPeerMismatch, base.with("request_hash", base64.RawURLEncoding.EncodeToString(other[:])).signedResponse())
 	reject("response-unsigned-success", "E08-02: wire-response-ed25519 without its signature", signature, obs.ReasonSignature, base)
 	reject("response-other-agent", "E08-02: a correctly signed response whose did is another registered agent than the recipient of the request", compared,

@@ -474,7 +474,7 @@
     {
       "name": "signature-input-too-large",
       "mode": "reject",
-      "description": "E03-21: request-ed25519 as received, with a covered field x-pad-aaa… (present in the request with the value 1) whose name makes Signature-Input 8 KiB + 1 bytes, re-signed; rejected by the field size limit before parsing (E03-21).",
+      "description": "E03-21: request-ed25519 as received, with a covered field x-pad-aaa… (present in the request with the value 1) whose name makes Signature-Input 8 KiB + 1 bytes, re-signed; rejected when the size of the field is checked, before it is parsed (03 §1).",
       "input": {
         "body": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/call\",\"params\":{\"name\":\"echo\",\"arguments\":{\"text\":\"hello\"}}}",
         "fields": [

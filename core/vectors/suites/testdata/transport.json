@@ -535,7 +535,7 @@
     {
       "name": "request-hash-other-request",
       "mode": "reject",
-      "description": "E08-02: a correctly signed response with the request_hash of another request, which has the same members except for nonce; rejected when the response is compared with the request (08 §2).",
+      "description": "E08-02: a correctly signed response with the request_hash of another request, which has the same members except for its nonce 5f0c1a52-7d3e-4b8a-8c64-0e9b2d71f3a6; rejected when the response is compared with the request (08 §2).",
       "input": {
         "key_label": "sage-spec/vectors/ed25519/agent-b",
         "request": "{\"context_id\":\"ctx-7d2f0c1e\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-0001\",\"metadata\":{\"trace-id\":\"0af7651916cd43dd\"},\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"aGVsbG8gZnJvbSBhZ2VudCBB\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"role\":\"agent\",\"signature\":\"GMaWOjjV+gsSJthnyGmEzq2T4sURX/AY56oZ5qtAFlS+zKPYmXAvBUwCJ+nFahSYjKxzMjGv7W71txXWws3SAQ==\",\"task_id\":\"task-0001\"}",

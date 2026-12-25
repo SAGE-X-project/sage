@@ -26,7 +26,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -169,13 +168,6 @@ func TestRejectDescriptionsNameStage(t *testing.T) {
 				continue
 			}
 			rejects++
-			if s.Name == "rfc9421" && c.Name == "signature-input-too-large" {
-				// 03 §5 has no step for the size of a field.
-				if !strings.HasSuffix(c.Description, "; rejected by the field size limit before parsing (E03-21).") {
-					t.Errorf("%s/%s: %q", s.Name, c.Name, c.Description)
-				}
-				continue
-			}
 			if n := len(stage.FindAllString(c.Description, -1)); n != 1 {
 				t.Errorf("%s/%s names %d stages: %q", s.Name, c.Name, n, c.Description)
 			}

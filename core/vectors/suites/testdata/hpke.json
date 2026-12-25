@@ -581,7 +581,7 @@
     {
       "name": "resp-kid-129-characters",
       "mode": "reject",
-      "description": "E04-09: kid has 129 characters, and the ackTag is right for it; signed as it is; rejected when the response envelope is parsed (04 §6). response is the response envelope as the initiator of response-envelope receives it.",
+      "description": "E04-09: kid has 129 characters, and the ackTag is right for it; signed as it is; rejected when the values in the response envelope are checked (04 §6). response is the response envelope as the initiator of response-envelope receives it.",
       "input": {
         "context_id": "ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f",
         "enc_label": "sage-spec/vectors/hpke/enc-private",
@@ -601,7 +601,7 @@
     {
       "name": "resp-ephs-31-bytes",
       "mode": "reject",
-      "description": "E04-09: ephS decodes to 31 bytes; signed as it is; rejected when the response envelope is parsed (04 §6). response is the response envelope as the initiator of response-envelope receives it.",
+      "description": "E04-09: ephS decodes to 31 bytes; signed as it is; rejected when the values in the response envelope are checked (04 §6). response is the response envelope as the initiator of response-envelope receives it.",
       "input": {
         "context_id": "ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f",
         "enc_label": "sage-spec/vectors/hpke/enc-private",
