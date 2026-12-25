@@ -2,7 +2,7 @@
   "suite": "hpke",
   "spec_version": "0.9.0-draft.1.1",
   "generator": "sage-core-vectors 0.9.0-draft.1.1",
-  "description": "HPKE profile (RFC 9180 base mode, X25519-HKDF-SHA256, HKDF-SHA256, ChaCha20-Poly1305, export only): info and export-context strings, the E2E secret combiner, traffic-key derivation and the acknowledgement tag. HPKE encapsulation is randomised and is covered only by `hpke-export-roundtrip`. No vector links the exporter to a session; see the `session` suite for the handshake-path seed.",
+  "description": "HPKE profile (RFC 9180 base mode, X25519-HKDF-SHA256, HKDF-SHA256, ChaCha20-Poly1305, export only): info and export-context strings, the E2E secret combiner, traffic-key derivation and the acknowledgement tag. HPKE encapsulation is randomised and is covered only by `hpke-export-roundtrip`. `response-envelope` answers `init-object` and links its exporter to the seed of a session; see the `session` suite for the session id and the keys that come from a seed.",
   "vectors": [
     {
       "name": "info-and-export-context",
@@ -681,7 +681,7 @@
     {
       "name": "resp-sig-bad",
       "mode": "reject",
-      "description": "E04-09: one bit of sigB64 changed. response is the response envelope as the initiator of response-envelope receives it.",
+      "description": "E04-09: sigB64 is a well-formed signature by the key of key_label, but over the same response with a ts one second later. response is the response envelope as the initiator of response-envelope receives it.",
       "input": {
         "context_id": "ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f",
         "enc_label": "sage-spec/vectors/hpke/enc-private",
@@ -691,7 +691,7 @@
         "key_label": "sage-spec/vectors/ed25519/agent-b",
         "nonce": "9c1d2e3f-4a5b-6c7d-8e9f-0a1b2c3d4e5f",
         "resp_did": "did:sage:ethereum:0x2222222222222222222222222222222222222222",
-        "response": "{\"ackTagB64\":\"euiLWvVT5uvLf4EPnlhz26aGc2q0MZ8ihkOD0SS2hvU\",\"ctx\":\"ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"did\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"enc\":\"8_2kRHSThDMB1mjcHTq2_jCS_jeruaByiHwzwbAEQ0k\",\"ephC\":\"Yqwx2rnrbgOKNfYCKQI9AoUQWd70fMkMwqjAhRNvHVs\",\"ephS\":\"BxQQdi0pdk_m9fkGcVnVjofxyYpfHhJJE7zSDHxLS0I\",\"exportCtxHash\":\"xy1NP5WH1sJS-vw1yYkQBAd-t9b5KnAtPkr0tv8D43I\",\"infoHash\":\"z3XLm5TmQpJZCQPSkjQAgdFZgYIp6i3b3Y0NrIBZMTA\",\"kid\":\"kid-3f6a9c12-8b7e-4d21-a5c4-0e1f2a3b4c5d\",\"sigB64\":\"0t9gZbdEDA7I1d8K-VGfY-vL1ge30J2J-QCLxVl7IuGPdcYudw1KMxOvA36_Q0dnoh2bPqWK2xkuIABEP2ogBg\",\"task\":\"hpke/complete@v1\",\"ts\":\"2026-09-05T12:00:00.000000000Z\",\"v\":\"v1\"}"
+        "response": "{\"ackTagB64\":\"euiLWvVT5uvLf4EPnlhz26aGc2q0MZ8ihkOD0SS2hvU\",\"ctx\":\"ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"did\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"enc\":\"8_2kRHSThDMB1mjcHTq2_jCS_jeruaByiHwzwbAEQ0k\",\"ephC\":\"Yqwx2rnrbgOKNfYCKQI9AoUQWd70fMkMwqjAhRNvHVs\",\"ephS\":\"BxQQdi0pdk_m9fkGcVnVjofxyYpfHhJJE7zSDHxLS0I\",\"exportCtxHash\":\"xy1NP5WH1sJS-vw1yYkQBAd-t9b5KnAtPkr0tv8D43I\",\"infoHash\":\"z3XLm5TmQpJZCQPSkjQAgdFZgYIp6i3b3Y0NrIBZMTA\",\"kid\":\"kid-3f6a9c12-8b7e-4d21-a5c4-0e1f2a3b4c5d\",\"sigB64\":\"uwKRup2jTmZ7CjJwCNpLnWCkPSgerG1dJrdO3D9BROE-skoBgUIlJd-F5BpryLgktGq7ru9QEaZ8-q1rKzKuCg\",\"task\":\"hpke/complete@v1\",\"ts\":\"2026-09-05T12:00:00.000000000Z\",\"v\":\"v1\"}"
       },
       "output": {
         "code": "signature",

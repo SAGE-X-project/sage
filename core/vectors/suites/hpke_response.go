@@ -178,7 +178,7 @@ func hpkeResponseRejects() ([]vectors.Case, error) {
 		return nil, err
 	}
 	other := sha256.Sum256([]byte("another info"))
-	badSig := good.signed()
+	later := good.with("ts", initTime(time.Second)).signed()
 	var cases []vectors.Case
 	add := func(name, desc string, reason obs.Reason, r hpkeReply) {
 		in := hpkeInput()
@@ -201,7 +201,7 @@ func hpkeResponseRejects() ([]vectors.Case, error) {
 	add("resp-ephs-low-order", "E04-10: ephS is a point of order 8, so ssE2E is all zero, and the ackTag is right for that; signed as it is", obs.ReasonSignature, zeroShared.signed())
 	add("resp-unknown-member", "E04-09: a fourteenth member; signed as it is", obs.ReasonUnknownMember, resigned("alg", "ed25519"))
 	add("resp-acktag-bitflip", "E04-09: one bit of ackTagB64 changed; signed as it is", obs.ReasonSignature, resigned("ackTagB64", flip(good["ackTagB64"])))
-	add("resp-sig-bad", "E04-09: one bit of sigB64 changed", obs.ReasonSignature, badSig.with("sigB64", flip(badSig["sigB64"])))
+	add("resp-sig-bad", "E04-09: sigB64 is a well-formed signature by the key of key_label, but over the same response with a ts one second later", obs.ReasonSignature, good.with("sigB64", later["sigB64"]))
 	return cases, nil
 }
 

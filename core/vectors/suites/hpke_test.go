@@ -36,10 +36,15 @@ import (
 	"github.com/sage-x-project/sage/core/vectors"
 )
 
+const publishedHPKEDesc = "HPKE profile (RFC 9180 base mode, X25519-HKDF-SHA256, HKDF-SHA256, ChaCha20-Poly1305, export only): " +
+	"info and export-context strings, the E2E secret combiner, traffic-key derivation and the acknowledgement tag. " +
+	"HPKE encapsulation is randomised and is covered only by `hpke-export-roundtrip`. " +
+	"No vector links the exporter to a session; see the `session` suite for the handshake-path seed."
+
 // TestHPKEReproducesPublished: the six published vectors come out unchanged,
 // the randomised one by its check (04 §2 to §5, E04-15).
 func TestHPKEReproducesPublished(t *testing.T) {
-	s := vectors.Suite{Name: "hpke", Description: HPKEDescription, Cases: hpkePublished()}
+	s := vectors.Suite{Name: "hpke", Description: publishedHPKEDesc, Cases: hpkePublished()}
 	data, err := os.ReadFile(published + "/hpke.json")
 	if err != nil {
 		t.Fatal(err)
@@ -242,9 +247,6 @@ func brokenRules(t *testing.T, response string, good hpkeReply) []string {
 // start from is accepted by the same check and breaks no rule, and each of them
 // breaks exactly the one that it is for. So an initiator that leaves out a
 // check accepts its vector. A missing input is an error of the vector.
-//
-// resp-sig-bad is the exception: the changed bit makes R no point of the curve,
-// so an initiator that checks only the form of a signature refuses it too.
 func TestHPKEResponseRejectsOnlyForTheirRule(t *testing.T) {
 	good, err := baseReply()
 	if err != nil {
@@ -261,7 +263,7 @@ func TestHPKEResponseRejectsOnlyForTheirRule(t *testing.T) {
 		"resp-v2": {"v"}, "resp-task": {"task"}, "resp-ctx": {"ctx"}, "resp-did": {"did"}, "resp-enc-echo": {"enc"}, "resp-ephc-echo": {"ephC"},
 		"resp-infohash": {"infoHash"}, "resp-exportctxhash": {"exportCtxHash"}, "resp-kid-129-characters": {"kid"},
 		"resp-ephs-31-bytes": {"ephS"}, "resp-ephs-low-order": {"ssE2E"}, "resp-unknown-member": {"members"},
-		"resp-acktag-bitflip": {"ackTag"}, "resp-sig-bad": {"form of sigB64", "sigB64"},
+		"resp-acktag-bitflip": {"ackTag"}, "resp-sig-bad": {"sigB64"},
 	}
 	for _, c := range cases {
 		response, _ := c.Input["response"].(string)

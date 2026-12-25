@@ -288,7 +288,7 @@
     {
       "name": "select-secp256k1-first",
       "mode": "deterministic",
-      "description": "E06-11: an Ed25519 key listed before a secp256k1 key, both with valid proofs: the secp256k1 key is the signing key (did.Evaluate, observed at the evaluation time).",
+      "description": "E06-11: an Ed25519 key listed before a secp256k1 key, both with valid proofs: the secp256k1 key is the signing key (observed at the evaluation time).",
       "input": {
         "record": {
           "did": "did:sage:ethereum:0x1111111111111111111111111111111111111111",
@@ -317,7 +317,7 @@
     {
       "name": "select-skips-bad-pop",
       "mode": "deterministic",
-      "description": "E06-11: the first secp256k1 entry carries the deployed registry's EIP-191 registration signature by the same key (no §4 proof; its v is given as 0 or 1, so only the proof check rejects it), the second a valid proof: the second is the signing key (did.Evaluate, observed at the evaluation time).",
+      "description": "E06-11: the first secp256k1 entry carries the deployed registry's EIP-191 registration signature by the same key (no §4 proof; its v is given as 0 or 1, so only the proof check rejects it), the second a valid proof: the second is the signing key (observed at the evaluation time).",
       "input": {
         "record": {
           "did": "did:sage:ethereum:0x1111111111111111111111111111111111111111",
@@ -346,7 +346,7 @@
     {
       "name": "select-ignores-flag",
       "mode": "deterministic",
-      "description": "E06-11: an entry with verified = true and no valid proof (the registry's EIP-191 value with v 27 or 28, as stored) is not eligible; a later entry with a valid proof and verified = false is the signing key (did.Evaluate, observed at the evaluation time).",
+      "description": "E06-11: an entry with verified = true and no valid proof (the registry's EIP-191 value with v 27 or 28, as stored) is not eligible; a later entry with a valid proof and verified = false is the signing key (observed at the evaluation time).",
       "input": {
         "record": {
           "did": "did:sage:ethereum:0x1111111111111111111111111111111111111111",
@@ -375,7 +375,7 @@
     {
       "name": "pop-wrong-did",
       "mode": "reject",
-      "description": "E06-10: the proof is the §4 signature over SHA-256(challenge) for the record's did and key_data as stored; a proof made for another DID (did.Evaluate, observed at the evaluation time).",
+      "description": "E06-10: the proof is the §4 signature over SHA-256(challenge) for the record's did and key_data as stored; a proof made for another DID (observed at the evaluation time).",
       "input": {
         "record": {
           "did": "did:sage:ethereum:0x1111111111111111111111111111111111111111",
@@ -398,7 +398,7 @@
     {
       "name": "pop-wrong-key",
       "mode": "reject",
-      "description": "E06-10: the proof is the §4 signature over SHA-256(challenge) for the record's did and key_data as stored; another key's signature over this key's digest (did.Evaluate, observed at the evaluation time).",
+      "description": "E06-10: the proof is the §4 signature over SHA-256(challenge) for the record's did and key_data as stored; another key's signature over this key's digest (observed at the evaluation time).",
       "input": {
         "record": {
           "did": "did:sage:ethereum:0x1111111111111111111111111111111111111111",
@@ -421,7 +421,7 @@
     {
       "name": "pop-secp256k1-high-s",
       "mode": "reject",
-      "description": "E06-10: the proof is the §4 signature over SHA-256(challenge) for the record's did and key_data as stored; a valid secp256k1 proof re-encoded with high S (E01-05) (did.Evaluate, observed at the evaluation time).",
+      "description": "E06-10: the proof is the §4 signature over SHA-256(challenge) for the record's did and key_data as stored; a valid secp256k1 proof re-encoded with high S (E01-05) (observed at the evaluation time).",
       "input": {
         "record": {
           "did": "did:sage:ethereum:0x1111111111111111111111111111111111111111",
@@ -444,7 +444,7 @@
     {
       "name": "pop-signed-raw-challenge",
       "mode": "reject",
-      "description": "E06-10: the proof is the §4 signature over SHA-256(challenge) for the record's did and key_data as stored; an Ed25519 signature over the challenge itself instead of its SHA-256 (E01-07) (did.Evaluate, observed at the evaluation time).",
+      "description": "E06-10: the proof is the §4 signature over SHA-256(challenge) for the record's did and key_data as stored; an Ed25519 signature over the challenge itself instead of its SHA-256 (E01-07) (observed at the evaluation time).",
       "input": {
         "record": {
           "did": "did:sage:ethereum:0x1111111111111111111111111111111111111111",
@@ -467,7 +467,7 @@
     {
       "name": "select-no-eligible-key",
       "mode": "reject",
-      "description": "E06-11: every signing entry lacks a valid proof, so the record has no signing key (did.Evaluate, observed at the evaluation time).",
+      "description": "E06-11: every signing entry lacks a valid proof, so the record has no signing key (observed at the evaluation time).",
       "input": {
         "record": {
           "did": "did:sage:ethereum:0x1111111111111111111111111111111111111111",
@@ -496,7 +496,7 @@
     {
       "name": "select-malformed-fails",
       "mode": "reject",
-      "description": "E06-11: the first secp256k1 entry's key_data (40 bytes) does not decode; resolution fails and does not fall back to the second entry, which has a valid proof (did.Evaluate, observed at the evaluation time).",
+      "description": "E06-11: the first secp256k1 entry's key_data (40 bytes) does not decode; resolution fails and does not fall back to the second entry, which has a valid proof (observed at the evaluation time).",
       "input": {
         "record": {
           "did": "did:sage:ethereum:0x1111111111111111111111111111111111111111",
@@ -525,7 +525,7 @@
     {
       "name": "inactive-agent",
       "mode": "reject",
-      "description": "06 §3: an inactive agent (is_active false) has no usable keys, although its key has a valid proof (did.Evaluate, observed at the evaluation time).",
+      "description": "06 §3: an inactive agent (is_active false) has no usable keys, although its key has a valid proof (observed at the evaluation time).",
       "input": {
         "record": {
           "did": "did:sage:ethereum:0x1111111111111111111111111111111111111111",

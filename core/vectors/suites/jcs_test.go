@@ -20,9 +20,11 @@ package suites
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"flag"
 	"os"
+	"regexp"
 	"testing"
 	"testing/fstest"
 
@@ -118,6 +120,42 @@ func TestSuiteFiles(t *testing.T) {
 		}
 		if err := r.Check(fstest.MapFS{name: {Data: stored}}); err != nil {
 			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// TestDescriptionsNameNoFunction: the vectors are for every implementation, so
+// their descriptions name no function of a Go package. A published vector keeps
+// the description that it was published with.
+func TestDescriptionsNameNoFunction(t *testing.T) {
+	type file struct {
+		Description string
+		Vectors     []struct{ Name, Description string }
+	}
+	read := func(name string) (f file) {
+		data, err := os.ReadFile(name)
+		if errors.Is(err, os.ErrNotExist) {
+			return f // transport.json has no published file
+		}
+		if err := errors.Join(err, json.Unmarshal(data, &f)); err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+	function := regexp.MustCompile(`\b[a-z][a-z0-9]*\.[A-Z]\w*`)
+	for _, suite := range []string{"jcs", "crypto", "did", "rfc9421", "session", "transport", "hpke"} {
+		old := map[string]string{}
+		for _, v := range read(published + "/" + suite + ".json").Vectors {
+			old[v.Name] = v.Description
+		}
+		f := read("testdata/" + suite + ".json")
+		if len(f.Vectors) == 0 || function.MatchString(f.Description) {
+			t.Errorf("%s: %q", suite, f.Description)
+		}
+		for _, v := range f.Vectors {
+			if got := function.FindString(v.Description); got != "" && v.Description != old[v.Name] {
+				t.Errorf("%s/%s names %s", suite, v.Name, got)
+			}
 		}
 	}
 }
