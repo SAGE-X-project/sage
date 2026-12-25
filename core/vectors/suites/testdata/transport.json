@@ -2,7 +2,7 @@
   "suite": "transport",
   "spec_version": "0.9.0-draft.1.1",
   "generator": "sage-core-vectors 0.9.0-draft.1.1",
-  "description": "Transport envelope (08): the signed WireMessage and WireResponse. The signature is over \"sage-wire-request|0.9\\n\" or \"sage-wire-response|0.9\\n\" || JCS(envelope without signature). In the reject vectors of a message, envelope is the JSON text as received by the agent recipient at verify_at (Unix seconds). In those of a response, response is the JSON text that the sender of request receives at verify_at. Every DID resolves to an active record that lists the key of key_label.",
+  "description": "Transport envelope (08): the signed WireMessage and WireResponse. The signature is over \"sage-wire-request|0.9\\n\" or \"sage-wire-response|0.9\\n\" || JCS(envelope without signature). In the reject vectors of a message, envelope is the JSON text as received by the agent recipient at verify_at (Unix seconds). In those of a response, response is the JSON text that the sender of request receives at verify_at. In those with fields, the input is the HTTP request as the endpoint of the agent recipient receives it at verify_at. Every DID resolves to an active record that lists the key of key_label.",
   "vectors": [
     {
       "name": "labels",
@@ -561,6 +561,294 @@
       },
       "output": {
         "code": "peer_mismatch",
+        "reject": true
+      }
+    },
+    {
+      "name": "header-did-mismatch",
+      "mode": "reject",
+      "description": "E08-06: the request of wire-message-ed25519 with an X-SAGE-DID that is not the did of the envelope; the HTTP signature covers the header as it is",
+      "input": {
+        "body": "{\"context_id\":\"ctx-7d2f0c1e\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-0001\",\"metadata\":{\"trace-id\":\"0af7651916cd43dd\"},\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"aGVsbG8gZnJvbSBhZ2VudCBB\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"role\":\"agent\",\"signature\":\"GMaWOjjV+gsSJthnyGmEzq2T4sURX/AY56oZ5qtAFlS+zKPYmXAvBUwCJ+nFahSYjKxzMjGv7W71txXWws3SAQ==\",\"task_id\":\"task-0001\"}",
+        "fields": [
+          [
+            "content-type",
+            "application/json"
+          ],
+          [
+            "date",
+            "Sat, 05 Sep 2026 12:00:00 GMT"
+          ],
+          [
+            "x-sage-did",
+            "did:sage:ethereum:0x2222222222222222222222222222222222222222"
+          ],
+          [
+            "x-sage-message-id",
+            "msg-0001"
+          ],
+          [
+            "x-sage-context-id",
+            "ctx-7d2f0c1e"
+          ],
+          [
+            "x-sage-task-id",
+            "task-0001"
+          ],
+          [
+            "x-sage-meta-trace-id",
+            "0af7651916cd43dd"
+          ],
+          [
+            "content-digest",
+            "sha-256=:vYIoFANrx5WsclXSiOpUL2XKN2OLR/s1CNI8qm6FV58=:"
+          ],
+          [
+            "signature-input",
+            "sig1=(\"@method\" \"@target-uri\" \"@authority\" \"content-type\" \"content-digest\" \"x-sage-did\" \"date\");keyid=\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-1\";alg=\"ed25519\";created=1788609600;nonce=\"8f0c5b1c-0d1a-4c8e-9a51-6d2e4b7f1a10\""
+          ],
+          [
+            "signature",
+            "sig1=:Glg6xrfeV+3CnvQqmgzxxLNkTKJotnGjJyCouznJiBmEywcLbod11irIhgxoSf8K1g623DNZHhe/SwxCd23WBw==:"
+          ]
+        ],
+        "key_label": "sage-spec/vectors/ed25519/agent-a",
+        "method": "POST",
+        "recipient": "did:sage:ethereum:0x2222222222222222222222222222222222222222",
+        "url": "https://agent-b.example/messages",
+        "verify_at": 1788609600
+      },
+      "output": {
+        "code": "header_mismatch",
+        "reject": true
+      }
+    },
+    {
+      "name": "header-did-missing",
+      "mode": "reject",
+      "description": "E08-06, 03 §3: the same request without X-SAGE-DID, which the HTTP signature does not cover either",
+      "input": {
+        "body": "{\"context_id\":\"ctx-7d2f0c1e\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-0001\",\"metadata\":{\"trace-id\":\"0af7651916cd43dd\"},\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"aGVsbG8gZnJvbSBhZ2VudCBB\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"role\":\"agent\",\"signature\":\"GMaWOjjV+gsSJthnyGmEzq2T4sURX/AY56oZ5qtAFlS+zKPYmXAvBUwCJ+nFahSYjKxzMjGv7W71txXWws3SAQ==\",\"task_id\":\"task-0001\"}",
+        "fields": [
+          [
+            "content-type",
+            "application/json"
+          ],
+          [
+            "date",
+            "Sat, 05 Sep 2026 12:00:00 GMT"
+          ],
+          [
+            "x-sage-message-id",
+            "msg-0001"
+          ],
+          [
+            "x-sage-context-id",
+            "ctx-7d2f0c1e"
+          ],
+          [
+            "x-sage-task-id",
+            "task-0001"
+          ],
+          [
+            "x-sage-meta-trace-id",
+            "0af7651916cd43dd"
+          ],
+          [
+            "content-digest",
+            "sha-256=:vYIoFANrx5WsclXSiOpUL2XKN2OLR/s1CNI8qm6FV58=:"
+          ],
+          [
+            "signature-input",
+            "sig1=(\"@method\" \"@target-uri\" \"@authority\" \"content-type\" \"content-digest\" \"date\");keyid=\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-1\";alg=\"ed25519\";created=1788609600;nonce=\"8f0c5b1c-0d1a-4c8e-9a51-6d2e4b7f1a10\""
+          ],
+          [
+            "signature",
+            "sig1=:Ba2G1k4aLFSQbBb4BLBWsGm2D+jZEVxJSZP+woZspqGi0ZGZCJ7e6/N7h7JeOEQp1JCrGBTKCEZoRapJSjgZCQ==:"
+          ]
+        ],
+        "key_label": "sage-spec/vectors/ed25519/agent-a",
+        "method": "POST",
+        "recipient": "did:sage:ethereum:0x2222222222222222222222222222222222222222",
+        "url": "https://agent-b.example/messages",
+        "verify_at": 1788609600
+      },
+      "output": {
+        "code": "coverage",
+        "reject": true
+      }
+    },
+    {
+      "name": "meta-header-not-in-body",
+      "mode": "reject",
+      "description": "E08-07: the same request with an X-SAGE-Meta-x header for which the metadata has no key",
+      "input": {
+        "body": "{\"context_id\":\"ctx-7d2f0c1e\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-0001\",\"metadata\":{\"trace-id\":\"0af7651916cd43dd\"},\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"aGVsbG8gZnJvbSBhZ2VudCBB\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"role\":\"agent\",\"signature\":\"GMaWOjjV+gsSJthnyGmEzq2T4sURX/AY56oZ5qtAFlS+zKPYmXAvBUwCJ+nFahSYjKxzMjGv7W71txXWws3SAQ==\",\"task_id\":\"task-0001\"}",
+        "fields": [
+          [
+            "content-type",
+            "application/json"
+          ],
+          [
+            "date",
+            "Sat, 05 Sep 2026 12:00:00 GMT"
+          ],
+          [
+            "x-sage-did",
+            "did:sage:ethereum:0x1111111111111111111111111111111111111111"
+          ],
+          [
+            "x-sage-message-id",
+            "msg-0001"
+          ],
+          [
+            "x-sage-context-id",
+            "ctx-7d2f0c1e"
+          ],
+          [
+            "x-sage-task-id",
+            "task-0001"
+          ],
+          [
+            "x-sage-meta-trace-id",
+            "0af7651916cd43dd"
+          ],
+          [
+            "content-digest",
+            "sha-256=:vYIoFANrx5WsclXSiOpUL2XKN2OLR/s1CNI8qm6FV58=:"
+          ],
+          [
+            "x-sage-meta-x",
+            "1"
+          ],
+          [
+            "signature-input",
+            "sig1=(\"@method\" \"@target-uri\" \"@authority\" \"content-type\" \"content-digest\" \"x-sage-did\" \"date\");keyid=\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-1\";alg=\"ed25519\";created=1788609600;nonce=\"8f0c5b1c-0d1a-4c8e-9a51-6d2e4b7f1a10\""
+          ],
+          [
+            "signature",
+            "sig1=:7BN8ztE5LjXxElCJN8OkfYGgozCtS7HGZr66fexyq5PXodqjUhOwXdspw++kiP+zF4q+Jmml5fNs1r+2ussfDA==:"
+          ]
+        ],
+        "key_label": "sage-spec/vectors/ed25519/agent-a",
+        "method": "POST",
+        "recipient": "did:sage:ethereum:0x2222222222222222222222222222222222222222",
+        "url": "https://agent-b.example/messages",
+        "verify_at": 1788609600
+      },
+      "output": {
+        "code": "header_mismatch",
+        "reject": true
+      }
+    },
+    {
+      "name": "body-over-1mib",
+      "mode": "reject",
+      "description": "E08-10: the same request with a body of 1 MiB + 1 byte. The body is the text body followed by spaces (0x20) up to body_size bytes; the HTTP signature and Content-Digest are correct for it",
+      "input": {
+        "body": "{\"context_id\":\"ctx-7d2f0c1e\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-0001\",\"metadata\":{\"trace-id\":\"0af7651916cd43dd\"},\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"aGVsbG8gZnJvbSBhZ2VudCBB\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"role\":\"agent\",\"signature\":\"GMaWOjjV+gsSJthnyGmEzq2T4sURX/AY56oZ5qtAFlS+zKPYmXAvBUwCJ+nFahSYjKxzMjGv7W71txXWws3SAQ==\",\"task_id\":\"task-0001\"}",
+        "body_size": 1048577,
+        "fields": [
+          [
+            "content-type",
+            "application/json"
+          ],
+          [
+            "date",
+            "Sat, 05 Sep 2026 12:00:00 GMT"
+          ],
+          [
+            "x-sage-did",
+            "did:sage:ethereum:0x1111111111111111111111111111111111111111"
+          ],
+          [
+            "x-sage-message-id",
+            "msg-0001"
+          ],
+          [
+            "x-sage-context-id",
+            "ctx-7d2f0c1e"
+          ],
+          [
+            "x-sage-task-id",
+            "task-0001"
+          ],
+          [
+            "x-sage-meta-trace-id",
+            "0af7651916cd43dd"
+          ],
+          [
+            "content-digest",
+            "sha-256=:mLT+lYjvF/zh33DodGWeoig5Lfz7TW3TK/KNXbCBRkg=:"
+          ],
+          [
+            "signature-input",
+            "sig1=(\"@method\" \"@target-uri\" \"@authority\" \"content-type\" \"content-digest\" \"x-sage-did\" \"date\");keyid=\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-1\";alg=\"ed25519\";created=1788609600;nonce=\"8f0c5b1c-0d1a-4c8e-9a51-6d2e4b7f1a10\""
+          ],
+          [
+            "signature",
+            "sig1=:LBaAwXjdLhX/VuldLTSK/dFufGsWmHQMsTn1JrPgo8WUR6dzDRhFAfIuKzwnc4AcZy29zC4lR1llwq/5tX/8DA==:"
+          ]
+        ],
+        "key_label": "sage-spec/vectors/ed25519/agent-a",
+        "method": "POST",
+        "recipient": "did:sage:ethereum:0x2222222222222222222222222222222222222222",
+        "url": "https://agent-b.example/messages",
+        "verify_at": 1788609600
+      },
+      "output": {
+        "code": "too_large",
+        "reject": true
+      }
+    },
+    {
+      "name": "http-unsigned",
+      "mode": "reject",
+      "description": "E08-05: the same request without an RFC 9421 signature; the envelope signature is correct",
+      "input": {
+        "body": "{\"context_id\":\"ctx-7d2f0c1e\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-0001\",\"metadata\":{\"trace-id\":\"0af7651916cd43dd\"},\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"aGVsbG8gZnJvbSBhZ2VudCBB\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"role\":\"agent\",\"signature\":\"GMaWOjjV+gsSJthnyGmEzq2T4sURX/AY56oZ5qtAFlS+zKPYmXAvBUwCJ+nFahSYjKxzMjGv7W71txXWws3SAQ==\",\"task_id\":\"task-0001\"}",
+        "fields": [
+          [
+            "content-type",
+            "application/json"
+          ],
+          [
+            "date",
+            "Sat, 05 Sep 2026 12:00:00 GMT"
+          ],
+          [
+            "x-sage-did",
+            "did:sage:ethereum:0x1111111111111111111111111111111111111111"
+          ],
+          [
+            "x-sage-message-id",
+            "msg-0001"
+          ],
+          [
+            "x-sage-context-id",
+            "ctx-7d2f0c1e"
+          ],
+          [
+            "x-sage-task-id",
+            "task-0001"
+          ],
+          [
+            "x-sage-meta-trace-id",
+            "0af7651916cd43dd"
+          ],
+          [
+            "content-digest",
+            "sha-256=:vYIoFANrx5WsclXSiOpUL2XKN2OLR/s1CNI8qm6FV58=:"
+          ]
+        ],
+        "key_label": "sage-spec/vectors/ed25519/agent-a",
+        "method": "POST",
+        "recipient": "did:sage:ethereum:0x2222222222222222222222222222222222222222",
+        "url": "https://agent-b.example/messages",
+        "verify_at": 1788609600
+      },
+      "output": {
+        "code": "malformed",
         "reject": true
       }
     }
