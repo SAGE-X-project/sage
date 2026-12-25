@@ -1,0 +1,334 @@
+// SAGE - Secure Agent Guarantee Engine
+// Copyright (C) 2025 SAGE-X-project
+//
+// This file is part of SAGE.
+//
+// SAGE is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Lesser General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// SAGE is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU Lesser General Public License for more details.
+//
+// You should have received a copy of the GNU Lesser General Public License
+// along with SAGE. If not, see <https://www.gnu.org/licenses/>.
+
+package ethereum
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"math/big"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/ethereum/go-ethereum/accounts/abi"
+	"github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/common/hexutil"
+	gethcrypto "github.com/ethereum/go-ethereum/crypto"
+
+	"github.com/sage-x-project/sage/adapters/registry/ethereum/internal/agentcardregistry"
+	"github.com/sage-x-project/sage/core/clock"
+	"github.com/sage-x-project/sage/core/crypto"
+	"github.com/sage-x-project/sage/core/did"
+	"github.com/sage-x-project/sage/core/secret"
+)
+
+const (
+	testChain    = 31337
+	testRegistry = "0x5FbDB2315678afecb367f032d93F642f64180aa3"
+	testDID      = "did:sage:ethereum:0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+)
+
+var testNow = time.Date(2026, 12, 25, 3, 0, 0, 0, time.UTC)
+
+type (
+	agentEntry = agentcardregistry.AgentCardStorageAgentMetadata
+	keyEntry   = agentcardregistry.AgentCardStorageAgentKey
+)
+
+// state is what the fake registry holds in one block.
+type state struct {
+	agents map[string]agentEntry
+	keys   map[[32]byte]keyEntry
+}
+
+// clone returns a copy whose maps can be changed.
+func (s state) clone() state {
+	c := state{agents: map[string]agentEntry{}, keys: map[[32]byte]keyEntry{}}
+	for k, v := range s.agents {
+		c.agents[k] = v
+	}
+	for k, v := range s.keys {
+		c.keys[k] = v
+	}
+	return c
+}
+
+type fakeBlock struct {
+	hash  common.Hash
+	time  time.Time
+	state state
+}
+
+// node is a JSON-RPC server that answers the calls a Resolver makes from
+// blocks that the test puts there.
+type node struct {
+	url string
+
+	mu        sync.Mutex
+	chain     uint64
+	finalized uint64
+	blocks    []fakeBlock
+	requests  []string // methods, and for eth_call the contract function
+	// hook replaces the answer to a request; ok false leaves it as it is.
+	hook func(w http.ResponseWriter, name string) (ok bool)
+}
+
+func blockHash(fork string, number int) common.Hash {
+	return sha256.Sum256(append([]byte(fork), byte(number>>8), byte(number)))
+}
+
+// newNode returns a node with blocks 0 to 9, each with state s, that calls
+// block 7 finalized. Block 7 is 15 minutes old.
+func newNode(t testing.TB, s state) *node {
+	t.Helper()
+	n := &node{chain: testChain, finalized: 7}
+	for i := range 10 {
+		n.blocks = append(n.blocks, fakeBlock{
+			hash:  blockHash("main", i),
+			time:  testNow.Add(-15*time.Minute + time.Duration(i-7)*12*time.Second),
+			state: s,
+		})
+	}
+	server := httptest.NewServer(n)
+	t.Cleanup(server.Close)
+	n.url = server.URL
+	return n
+}
+
+func (n *node) edit(f func(*node)) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	f(n)
+}
+
+func (n *node) seen() []string {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return slices.Clone(n.requests)
+}
+
+func (n *node) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Method string            `json:"method"`
+		Params []json.RawMessage `json:"params"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	name, result, failure := n.answer(req.Method, req.Params)
+	n.requests = append(n.requests, name)
+	if n.hook != nil && n.hook(w, name) {
+		return
+	}
+	if failure != "" {
+		replyError(w, failure)
+		return
+	}
+	reply(w, result)
+}
+
+// reply writes the result of a request. The client does not compare the id of
+// a single answer over HTTP.
+func reply(w http.ResponseWriter, result any) bool {
+	return json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": 1, "result": result}) == nil
+}
+
+func replyError(w http.ResponseWriter, text string) bool {
+	return json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": 1, "error": map[string]any{"code": -32000, "message": text}}) == nil
+}
+
+func (n *node) answer(method string, params []json.RawMessage) (name string, result any, failure string) {
+	switch method {
+	case "eth_chainId":
+		return method, hexutil.Uint64(n.chain), ""
+	case "eth_blockNumber":
+		return method, hexutil.Uint64(len(n.blocks) - 1), ""
+	case "eth_getBlockByNumber":
+		var tag string
+		_ = json.Unmarshal(params[0], &tag)
+		number := n.finalized
+		if tag != "finalized" {
+			number = hexutil.MustDecodeUint64(tag)
+		}
+		if number >= uint64(len(n.blocks)) {
+			return method, nil, ""
+		}
+		b := n.blocks[number]
+		return method, map[string]any{
+			"number": hexutil.Uint64(number), "hash": b.hash, "timestamp": hexutil.Uint64(b.time.Unix()),
+		}, ""
+	case "eth_getCode":
+		return method, hexutil.Bytes{1}, ""
+	case "eth_call":
+		return n.call(params)
+	}
+	return method, nil, "method not found"
+}
+
+func (n *node) call(params []json.RawMessage) (name string, result any, failure string) {
+	var msg struct {
+		To    common.Address `json:"to"`
+		Input hexutil.Bytes  `json:"input"`
+	}
+	var at struct {
+		BlockHash *common.Hash `json:"blockHash"`
+	}
+	_ = json.Unmarshal(params[0], &msg)
+	_ = json.Unmarshal(params[1], &at)
+	contract, err := agentcardregistry.AgentCardRegistryMetaData.GetAbi()
+	if err != nil {
+		return "eth_call", nil, err.Error()
+	}
+	method, err := contract.MethodById(msg.Input)
+	if err != nil {
+		return "eth_call", nil, err.Error()
+	}
+	if msg.To != common.HexToAddress(testRegistry) || at.BlockHash == nil {
+		return method.Name, nil, "wrong contract, or a call without a block hash"
+	}
+	i := slices.IndexFunc(n.blocks, func(b fakeBlock) bool { return b.hash == *at.BlockHash })
+	if i < 0 {
+		return method.Name, nil, "header not found"
+	}
+	args, err := method.Inputs.Unpack(msg.Input[4:])
+	if err != nil {
+		return method.Name, nil, err.Error()
+	}
+	out, err := n.blocks[i].state.read(method, args)
+	if err != nil {
+		return method.Name, nil, err.Error()
+	}
+	return method.Name, hexutil.Bytes(out), ""
+}
+
+// read answers like the contract: an unknown DID or key gives an empty entry.
+func (s state) read(method *abi.Method, args []any) ([]byte, error) {
+	if method.Name == "getAgentByDID" {
+		a := s.agents[args[0].(string)]
+		for _, v := range []**big.Int{&a.RegisteredAt, &a.UpdatedAt, &a.ChainId} {
+			if *v == nil {
+				*v = new(big.Int)
+			}
+		}
+		return method.Outputs.Pack(a)
+	}
+	k := s.keys[args[0].([32]byte)]
+	if k.RegisteredAt == nil {
+		k.RegisteredAt = new(big.Int)
+	}
+	return method.Outputs.Pack(k)
+}
+
+// signer returns a test key made from label.
+func signer(t testing.TB, label string, mk func(secret.Bytes) (crypto.Signer, error)) crypto.Signer {
+	t.Helper()
+	seed := sha256.Sum256([]byte("sage/adapters/registry/ethereum/" + label))
+	s, err := mk(secret.From(seed[:]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+// registered returns a key as the registry stores it, with its proof.
+func registered(t testing.TB, d string, typ did.KeyType, s crypto.Signer) keyEntry {
+	t.Helper()
+	data := s.Public().Bytes()
+	proof, err := crypto.SignPoP(context.Background(), s, d, data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return keyEntry{
+		KeyType: uint8(typ), KeyData: data, Signature: proof.Bytes(), Verified: true,
+		RegisteredAt: big.NewInt(testNow.Add(-time.Hour).Unix()),
+	}
+}
+
+// with returns a copy of s in which the agent of testDID is what f makes of
+// it, listing keys. No keys leaves its keys as they are.
+func (s state) with(f func(*agentEntry), keys ...keyEntry) state {
+	c := s.clone()
+	a := c.agents[testDID]
+	if len(keys) > 0 {
+		a.KeyHashes = nil
+	}
+	for _, k := range keys {
+		h := gethcrypto.Keccak256Hash(k.KeyData)
+		a.KeyHashes = append(a.KeyHashes, h)
+		c.keys[h] = k
+	}
+	if f != nil {
+		f(&a)
+	}
+	c.agents[testDID] = a
+	return c
+}
+
+// oneAgent returns the state with one active agent that has an Ed25519 and a
+// secp256k1 key, in that order.
+func oneAgent(t testing.TB) state {
+	t.Helper()
+	hour := big.NewInt(testNow.Add(-time.Hour).Unix())
+	return state{}.with(func(a *agentEntry) {
+		a.Did, a.Name, a.Description, a.Endpoint = testDID, "agent", "an agent", "https://agent.example"
+		a.Capabilities = `{"skills": ["sum"], "limit": 1}`
+		a.Owner = common.HexToAddress("0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266")
+		a.RegisteredAt, a.UpdatedAt, a.ChainId = hour, hour, big.NewInt(testChain)
+		a.Active = true
+		a.KemPublicKey = bytes.Repeat([]byte{9}, 32)
+	},
+		registered(t, testDID, did.KeyTypeEd25519, signer(t, "ed25519", crypto.NewEd25519Signer)),
+		registered(t, testDID, did.KeyTypeECDSA, signer(t, "secp256k1", crypto.NewSecp256k1Signer)),
+	)
+}
+
+func testConfig(nodes ...*node) Config {
+	c := DefaultConfig(testChain, testRegistry)
+	c.Clock = clock.NewFixed(testNow)
+	for _, n := range nodes {
+		c.Endpoints = append(c.Endpoints, n.url)
+	}
+	return c
+}
+
+func newResolver(t testing.TB, c Config) *Resolver {
+	t.Helper()
+	r, err := NewResolver(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+func mustDID(t testing.TB, s string) did.DID {
+	t.Helper()
+	d, err := did.Parse(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
+}

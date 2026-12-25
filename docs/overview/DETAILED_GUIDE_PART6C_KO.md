@@ -297,8 +297,15 @@ didDoc, _ := resolver.Resolve(ctx, peerDID)
 endpoint := didDoc.Service[0].ServiceEndpoint
 log.Printf("Peer endpoint: %s", endpoint)
 
-// ping 테스트
-resp, err := http.Get(endpoint + "/health")
+// ping 테스트. 주소는 그 에이전트를 등록한 쪽이 정했으므로 http.Get으로 바로 부르지
+// 않는다. fetch.NewRegistry(core/fetch)는 내부망, 루프백, 클라우드 메타데이터 주소를
+// 거부한다.
+policy, err := fetch.NewRegistry(fetch.RegistryOptions{Options: fetch.DefaultOptions()})
+if err != nil {
+    return err
+}
+client := &http.Client{Transport: policy}
+resp, err := client.Get(endpoint + "/health")
 if err != nil {
     log.Printf("Peer unreachable: %v", err)
 }

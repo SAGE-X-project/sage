@@ -312,6 +312,11 @@ make bindings-check      # regenerate bindings from .sage-contracts/v1/abi and d
 make bindings            # rewrite the bindings after bumping .contracts-version
 ```
 
+The adapter's tests in `adapters/registry/ethereum/chaintest` run those
+contracts on a chain inside the test process, so they need no node and no
+network. Their bytecode is committed and has to be rebuilt with
+`tools/scripts/gen-chaintest-contracts.sh` when `.contracts-version` moves.
+
 ### Feature Verification
 
 ```bash
