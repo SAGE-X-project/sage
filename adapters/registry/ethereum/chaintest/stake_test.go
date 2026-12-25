@@ -27,7 +27,7 @@ import (
 	"time"
 
 	geth "github.com/ethereum/go-ethereum"
-	"github.com/ethereum/go-ethereum/params"
+	"github.com/ethereum/go-ethereum/common/hexutil"
 
 	"github.com/sage-x-project/sage/adapters/registry/ethereum"
 	"github.com/sage-x-project/sage/adapters/registry/ethereum/internal/agentcardregistry"
@@ -157,30 +157,48 @@ func TestStake(t *testing.T) {
 
 // A node that learns the DID from Register cannot stop the registration to win
 // the time that it needs to register the DID itself.
-func TestOneNodeRefusesARegistration(t *testing.T) {
+func TestOneNodeCannotStopARegistration(t *testing.T) {
 	c := newChain(t)
-	cfg := ethereum.DefaultConfig(chainID, c.registry.Hex(), c.serve(), c.serveExcept(refuse("eth_estimateGas", "Reveal too soon")))
-	w, err := ethereum.NewRegistrar(cfg, c.account, big.NewInt(params.Ether/10))
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx := t.Context()
-	a, err := w.Apply(ctx, registration(parse(t, c.didString()), signer(t, "ed25519", crypto.NewEd25519Signer)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	warned := func(h ethereum.TxHash, err error) {
-		t.Helper()
-		if !errors.Is(err, ethereum.ErrRefused) || !strings.Contains(err.Error(), "Reveal too soon") {
-			t.Errorf("the refusal is not reported: %v", err)
+	honest := c.serve()
+	w, ctx := c.registrarWith(honest), t.Context()
+	for name, lie := range map[string]map[string]map[string]any{
+		"refuses":                 refuse("eth_estimateGas", "Reveal too soon"),
+		"asks for too much gas":   {"eth_estimateGas": {"result": "0x1036640"}}, // 17 million
+		"asks for too little gas": {"eth_estimateGas": {"result": "0x5208"}},
+	} {
+		s := signer(t, name, crypto.NewEd25519Signer)
+		a := c.commit(w, registration(parse(t, "did:sage:ethereum:"+strings.ReplaceAll(name, " ", "-")), s))
+		c.pass(time.Minute)
+		h, err := c.registrarWith(honest, c.serveExcept(lie)).Register(ctx, a)
+		if refuses := name == "refuses"; refuses != errors.Is(err, ethereum.ErrRefused) || refuses && !strings.Contains(err.Error(), "Reveal too soon") {
+			t.Errorf("%s: %v", name, err)
 		}
 		c.settle(w, h, nil)
+		if p, err := w.Progress(ctx, a); err != nil || p.Stage != ethereum.Registered {
+			t.Errorf("%s: %+v, %v", name, p, err)
+		}
 	}
-	warned(w.Commit(ctx, a, big.NewInt(params.Ether/100)))
-	c.pass(time.Minute)
-	warned(w.Register(ctx, a))
-	if p, err := w.Progress(ctx, a); err != nil || p.Stage != ethereum.Registered {
+}
+
+// A node that offers a block from before the end of a commitment cannot make
+// the account send a registration that comes too late.
+func TestOneNodeHidesTheEndOfACommitment(t *testing.T) {
+	c := newChain(t)
+	honest := c.serve()
+	w, ctx := c.registrarWith(honest), t.Context()
+	a := c.commit(w, registration(parse(t, "did:sage:ethereum:late"), signer(t, "late", crypto.NewEd25519Signer)))
+	c.pass(50 * time.Minute)
+	old := map[string]map[string]any{"eth_blockNumber": {"result": hexutil.EncodeUint64(c.head().Number.Uint64())}}
+	c.pass(20 * time.Minute)
+	if p, err := w.Progress(ctx, a); err != nil || p.Stage != ethereum.Expired {
 		t.Errorf("%+v, %v", p, err)
+	}
+	liar := c.registrarWith(honest, c.serveExcept(old))
+	if p, err := liar.Progress(ctx, a); !errors.Is(err, ethereum.ErrStale) {
+		t.Errorf("Progress: %+v, %v", p, err)
+	}
+	if h, err := liar.Register(ctx, a); !errors.Is(err, ethereum.ErrStale) || h != (ethereum.TxHash{}) {
+		t.Errorf("Register: %s, %v", h, err)
 	}
 }
 
@@ -202,6 +220,7 @@ func TestGasOfARegistration(t *testing.T) {
 		{0, 1, true, 60, 31, 33, 64, 20},
 		{9, 0, true, 256, 256, 0, 64, 512},
 		{0, 10, false, 256, 1, 1, 1, 9},
+		{0, 1, false, 256, 192, 416, 32, 32},
 	}
 	// Larger ones need more than a block has under the rules of Amsterdam, or
 	// more than go-ethereum lets an estimate use.
@@ -220,7 +239,7 @@ func TestGasOfARegistration(t *testing.T) {
 			}
 			for i, s := range shapes {
 				id := fmt.Sprintf("did:sage:ethereum:%d-", i)
-				id += strings.Repeat("x", s.did-len(id))
+				id += strings.Repeat("~", s.did-len(id)) // the character that costs the most
 				reg := ethereum.Registration{
 					DID: parse(t, id), Name: strings.Repeat("n", s.name),
 					Description: strings.Repeat("d", s.description), Endpoint: strings.Repeat("e", s.endpoint),

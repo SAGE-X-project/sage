@@ -26,6 +26,7 @@ import (
 	"math/big"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -39,6 +40,7 @@ import (
 
 	"github.com/sage-x-project/sage/adapters/registry/ethereum/internal/ethtx"
 	"github.com/sage-x-project/sage/adapters/registry/ethereum/internal/gas"
+	"github.com/sage-x-project/sage/core/clock"
 )
 
 const (
@@ -54,8 +56,16 @@ const (
 	// maxReasonBytes bounds what an error quotes from a node.
 	maxReasonBytes = 128
 
-	// minGas is what a transaction uses that does nothing.
-	minGas = 21_000
+	// maxLag is how old the block may be that a transaction is built from. An
+	// older one would let a node hide a change, such as the end of a commitment.
+	maxLag = 2 * time.Minute
+
+	// objectionTime is how long Register waits for what the nodes say against
+	// its transaction. It is part of the minute that the commitment protects.
+	objectionTime = 10 * time.Second
+
+	// enoughTip is a tip in wei that is enough while the base fee is low.
+	enoughTip = 2_000_000_000
 
 	// maxTxGas is the most gas that one transaction may use (EIP-7825). Since
 	// the Amsterdam rules (EIP-8037) it no longer limits the gas for new state.
@@ -64,8 +74,9 @@ const (
 
 // ErrRefused is returned for a transaction that the registry reverts. The text
 // has the reason that the registry gave, as one node reports it. Together with
-// the hash of a transaction it says that one node expects the transaction to
-// fail while another one does not; Wait tells which of them is right.
+// the hash of a transaction, which only Register returns, it says that one node
+// expects the transaction to fail while another one does not; Wait tells which
+// of them is right.
 var ErrRefused = errors.New("ethereum: the registry refuses the transaction")
 
 // ErrPending is returned while an earlier transaction of the account is not in
@@ -94,14 +105,30 @@ type TxHash [32]byte
 // String returns 0x and 64 hex digits.
 func (h TxHash) String() string { return common.Hash(h).Hex() }
 
-// recent returns the newest block that every endpoint has, and the options to
-// read at it.
-func (q quorum) recent(ctx context.Context) (*bind.CallOpts, block, error) {
-	b, _, err := q.block(ctx, recentDepth)
+// recent returns the newest block that every endpoint has, its time, and the
+// options to read at it.
+func (r *Registrar) recent(ctx context.Context) (*bind.CallOpts, block, time.Time, error) {
+	b, latest, err := r.reader.nodes.block(ctx, recentDepth)
 	if err != nil {
-		return nil, block{}, err
+		return nil, block{}, time.Time{}, err
 	}
-	return &bind.CallOpts{Context: ctx, BlockHash: b.hash}, b, nil
+	now, ok := unixTime(b.time)
+	if !ok {
+		return nil, block{}, time.Time{}, invalid("a timestamp is out of range")
+	}
+	if latest-b.time > uint64(maxLag/time.Second) {
+		return nil, block{}, time.Time{}, ErrStale
+	}
+	return &bind.CallOpts{Context: ctx, BlockHash: b.hash}, b, now, r.fresh(now)
+}
+
+// fresh returns ErrStale if a block with this time is too old by the clock.
+func (r *Registrar) fresh(made time.Time) error {
+	now, err := clock.Read(r.reader.clock)
+	if err == nil && clock.Elapsed(now, made) > maxLag {
+		return ErrStale
+	}
+	return err
 }
 
 // call is what a transaction does.
@@ -112,16 +139,17 @@ type call struct {
 	// registers is the application whose Register this call is or prepares, or
 	// nil. The account has to be able to pay for it before anything is sent.
 	registers *Application
+	reveals   bool // this call is Register
 }
 
-// plan makes a call from the state of the block b, which opts reads.
-type plan func(opts *bind.CallOpts, b block) (call, error)
+// plan makes a call from the state that opts reads, which is that of the block
+// with the time now.
+type plan func(opts *bind.CallOpts, now time.Time) (call, error)
 
 // terms is what one node says about the account and the price of gas.
 type terms struct {
 	nonce, blockGas    uint64
 	balance, base, tip *big.Int
-	amsterdam          bool // the rules of that fork are in force
 }
 
 func (e *endpoint) terms(ctx context.Context, from common.Address, at common.Hash) (t terms, err error) {
@@ -145,8 +173,7 @@ func (e *endpoint) terms(ctx context.Context, from common.Address, at common.Has
 	if head.BaseFee == nil {
 		return t, ErrNetwork
 	}
-	// Blocks have the hash of an access list since Amsterdam (EIP-7928).
-	t.base, t.blockGas, t.amsterdam = head.BaseFee, head.GasLimit, head.BlockAccessListHash != nil
+	t.base, t.blockGas = head.BaseFee, head.GasLimit
 	t.tip, err = ask(ctx, e, e.eth.SuggestGasTipCap)
 	return t, err
 }
@@ -159,19 +186,22 @@ type budget struct {
 	amsterdam         bool
 }
 
-// budget asks every endpoint for its terms. The account is a fact on which the
-// nodes agree. The prices are estimates: the highest one of an honest node is
-// enough, and maxFee bounds what another node can add to it.
-func (r *Registrar) budget(ctx context.Context, at common.Hash, value *big.Int) (budget, error) {
+// budget asks every endpoint for its terms at the block at. The account is a
+// fact on which the nodes agree. The prices are estimates, and the highest one
+// counts, because a transaction that waits for long is worse than a high fee.
+// maxFee bounds what a node can add to the base fee, of which the account only
+// pays what the block asks for. The tip is paid in full, so it is at most the
+// base fee of the block at, on which the nodes agree, or enoughTip.
+func (r *Registrar) budget(ctx context.Context, at block, value *big.Int) (budget, error) {
 	nodes := r.reader.nodes
 	all, err := parallel(ctx, len(nodes), func(ctx context.Context, i int) (terms, error) {
-		return nodes[i].terms(ctx, r.from, at)
+		return nodes[i].terms(ctx, r.from, at.hash)
 	})
 	if err != nil {
 		return budget{}, err
 	}
 	first, base := all[0], new(big.Int)
-	b := budget{nonce: first.nonce, tip: new(big.Int), block: first.blockGas}
+	b := budget{nonce: first.nonce, tip: new(big.Int), block: first.blockGas, amsterdam: at.amsterdam}
 	for _, t := range all {
 		if t.nonce != first.nonce || t.balance.Cmp(first.balance) != 0 {
 			return budget{}, ErrDisagreement
@@ -183,7 +213,9 @@ func (r *Registrar) budget(ctx context.Context, at common.Hash, value *big.Int) 
 			b.tip = t.tip
 		}
 		b.block = min(b.block, t.blockGas)
-		b.amsterdam = b.amsterdam || t.amsterdam
+	}
+	if most := new(big.Int).SetUint64(max(at.base, enoughTip)); b.tip.Cmp(most) > 0 {
+		b.tip = most
 	}
 	left := new(big.Int).Sub(first.balance, value)
 	if left.Sign() < 0 {
@@ -209,7 +241,7 @@ func quotient(a, b *big.Int) uint64 {
 
 func (b budget) allows(limit uint64) error {
 	switch {
-	case limit > b.block:
+	case limit > b.block, limit > maxTxGas && !b.amsterdam:
 		return ErrGas
 	case limit > b.fee:
 		return ErrFee
@@ -231,37 +263,48 @@ func margin(need uint64) uint64 {
 	return need + need/5
 }
 
-// estimate returns the gas limit for msg, and the refusals of nodes that expect
-// it to fail. One estimate that the budget allows is enough: a node that
-// refuses or asks for too much does not stop the transaction, because by now
-// msg has told the nodes what it is about. If that node is right, the
-// transaction fails and costs its fee.
-func (q quorum) estimate(ctx context.Context, msg geth.CallMsg, b budget) (limit uint64, refusals, err error) {
-	limits, errs := make([]uint64, len(q)), make([]error, len(q))
+// estimate returns the gas limit for msg: the highest that an endpoint asks
+// for, with a margin.
+func (q quorum) estimate(ctx context.Context, msg geth.CallMsg) (uint64, error) {
+	needs, err := parallel(ctx, len(q), func(ctx context.Context, i int) (uint64, error) { return q[i].estimate(ctx, msg) })
+	if err != nil {
+		return 0, err
+	}
+	return margin(slices.Max(needs)), nil
+}
+
+func (e *endpoint) estimate(ctx context.Context, msg geth.CallMsg) (uint64, error) {
+	need, err := ask(ctx, e, func(ctx context.Context) (uint64, error) { return e.eth.EstimateGas(ctx, msg) })
+	if data, reverted := revertData(err); reverted {
+		return 0, refused(data)
+	}
+	return need, err
+}
+
+// each calls f for every endpoint at the same time and returns the errors in
+// order. Unlike parallel it lets no endpoint end the call to another one.
+func (q quorum) each(ctx context.Context, f func(ctx context.Context, e *endpoint) error) []error {
+	errs := make([]error, len(q))
 	var wg sync.WaitGroup
 	for i, e := range q {
-		wg.Go(func() {
-			need, err := ask(ctx, e, func(ctx context.Context) (uint64, error) { return e.eth.EstimateGas(ctx, msg) })
-			data, reverted := revertData(err)
-			switch {
-			case reverted:
-				errs[i] = refused(data)
-			case err != nil:
-				errs[i] = err
-			case need < minGas:
-				errs[i] = ErrNetwork
-			default:
-				if errs[i] = b.allows(margin(need)); errs[i] == nil {
-					limits[i] = margin(need)
-				}
-			}
-		})
+		wg.Go(func() { errs[i] = f(ctx, e) })
 	}
 	wg.Wait()
-	if limit = slices.Max(limits); limit == 0 {
-		return 0, nil, distinct(errs)
-	}
-	return limit, distinct(slices.DeleteFunc(errs, func(err error) bool { return !errors.Is(err, ErrRefused) })), nil
+	return errs
+}
+
+// objections returns the refusals of the endpoints that expect msg to fail, and
+// whether all of them do. No answer is no objection.
+func (q quorum) objections(ctx context.Context, msg geth.CallMsg, limit time.Duration) (refusals error, all bool) {
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	errs := q.each(ctx, func(ctx context.Context, e *endpoint) error {
+		if _, err := e.estimate(ctx, msg); errors.Is(err, ErrRefused) {
+			return err
+		}
+		return nil
+	})
+	return distinct(errs), !slices.Contains(errs, nil)
 }
 
 // distinct joins the errors with different texts. A single one stays as it is.
@@ -306,6 +349,11 @@ func refused(data []byte) error {
 // send builds a transaction to the registry from what all endpoints agree on,
 // lets the account sign it and sends it to all of them. If it returns a hash
 // with an error, the transaction may have reached a node all the same.
+//
+// Register shows the nodes a DID that the commitment protects for only a minute
+// more. So everything that can stop it, the signature included, comes before.
+// After that only the refusal of all nodes keeps the transaction back, and
+// neither the end of ctx nor a node that is slow or says something else.
 func (r *Registrar) send(ctx context.Context, p plan) (TxHash, error) {
 	select {
 	case r.sending <- struct{}{}:
@@ -313,7 +361,7 @@ func (r *Registrar) send(ctx context.Context, p plan) (TxHash, error) {
 	case <-ctx.Done():
 		return TxHash{}, context.Cause(ctx)
 	}
-	tx, refusals, err := r.prepare(ctx, p)
+	tx, revealed, err := r.prepare(ctx, p)
 	if err != nil {
 		return TxHash{}, err
 	}
@@ -322,65 +370,95 @@ func (r *Registrar) send(ctx context.Context, p plan) (TxHash, error) {
 	if err != nil {
 		return TxHash{}, err
 	}
+	if ctx.Err() != nil {
+		return TxHash{}, context.Cause(ctx)
+	}
+	var refusals error
+	if !revealed.IsZero() {
+		if err := r.fresh(revealed); err != nil {
+			return TxHash{}, err
+		}
+		ctx = context.WithoutCancel(ctx)
+		var all bool
+		if refusals, all = r.reader.nodes.objections(ctx, r.message(tx.Value(), tx.Data()), min(r.reader.timeout, objectionTime)); all {
+			return TxHash{}, refusals
+		}
+	}
 	ctx, cancel := context.WithTimeout(ctx, r.reader.timeout)
 	defer cancel()
-	err = distinct([]error{refusals, r.reader.nodes.broadcast(ctx, signed)})
-	return TxHash(signed.Hash()), err
+	return TxHash(signed.Hash()), distinct([]error{refusals, r.reader.nodes.broadcast(ctx, signed)})
 }
 
-// prepare settles everything that can stop the transaction before it asks for
-// an estimate, which shows the nodes what the transaction contains.
-func (r *Registrar) prepare(ctx context.Context, p plan) (tx *types.Transaction, refusals, err error) {
+func (r *Registrar) message(value *big.Int, data []byte) geth.CallMsg {
+	return geth.CallMsg{From: r.from, To: &r.address, Value: value, Data: data}
+}
+
+// prepare makes the transaction and settles everything that can stop it. For
+// Register it also returns the time of the block that the transaction is built
+// from, and it tells the nodes nothing about the application: the gas limit is
+// the known bound.
+func (r *Registrar) prepare(ctx context.Context, p plan) (tx *types.Transaction, revealed time.Time, err error) {
 	ctx, cancel := context.WithTimeout(ctx, r.reader.timeout)
 	defer cancel()
-	opts, now, err := r.reader.nodes.recent(ctx)
+	opts, at, now, err := r.recent(ctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, revealed, err
 	}
 	c, err := p(opts, now)
 	if err != nil {
-		return nil, nil, err
+		return nil, revealed, err
 	}
 	if c.value == nil {
 		c.value = new(big.Int)
 	}
-	b, err := r.budget(ctx, now.hash, c.value)
+	b, err := r.budget(ctx, at, c.value)
 	if err != nil {
-		return nil, nil, err
+		return nil, revealed, err
 	}
+	var limit, later uint64
 	if c.registers != nil {
-		if err := b.allows(margin(gas.Register(c.registers.params(), b.amsterdam))); err != nil {
-			return nil, nil, err
+		later = margin(gas.Register(c.registers.params(), b.amsterdam))
+		if err := b.allows(later); err != nil {
+			return nil, revealed, err
 		}
 	}
-	msg := geth.CallMsg{From: r.from, To: &r.address, Value: c.value, Data: c.input}
-	limit, refusals, err := r.reader.nodes.estimate(ctx, msg, b)
-	if err != nil {
-		return nil, nil, err
+	if c.reveals {
+		limit, later, revealed = later, 0, now
+	} else if limit, err = r.reader.nodes.estimate(ctx, r.message(c.value, c.input)); err != nil {
+		return nil, revealed, err
+	}
+	b.funds -= later // for the Register after this Commit
+	if err := b.allows(limit); err != nil {
+		return nil, revealed, err
 	}
 	return types.NewTx(&types.DynamicFeeTx{
 		Nonce: b.nonce, GasTipCap: b.tip, GasFeeCap: b.price, Gas: limit, To: &r.address, Value: c.value, Data: c.input,
-	}), refusals, nil
+	}), revealed, nil
 }
 
-// broadcast sends tx to every endpoint and succeeds if one of them takes it.
-// Nodes share transactions, so the others may know it already. One that drops
-// it cannot keep it from the network.
+// broadcast sends tx to every endpoint and returns what they say against it.
+// One that takes it is enough for the transaction to get into a block, but one
+// that lies can say that it took it, so no other answer is left out.
 func (q quorum) broadcast(ctx context.Context, tx *types.Transaction) error {
-	errs := make([]error, len(q))
-	var wg sync.WaitGroup
-	for i, e := range q {
-		wg.Go(func() {
-			_, errs[i] = ask(ctx, e, func(ctx context.Context) (struct{}, error) { return struct{}{}, e.eth.SendTransaction(ctx, tx) })
-		})
-	}
-	wg.Wait()
-	for _, err := range errs {
-		if err == nil {
+	return distinct(q.each(ctx, func(ctx context.Context, e *endpoint) error {
+		_, err := ask(ctx, e, func(ctx context.Context) (struct{}, error) { return struct{}{}, e.eth.SendTransaction(ctx, tx) })
+		if known(err) {
 			return nil
 		}
+		return err
+	}))
+}
+
+// known reports whether the node says that it has the transaction already.
+// Nodes share transactions, so another one can be faster than this call. The
+// protocol has no code for it. A text that is missing here gives a warning.
+func known(err error) bool {
+	var answer rpc.Error
+	if !errors.As(err, &answer) {
+		return false
 	}
-	return distinct(errs)
+	text := strings.ToLower(answer.Error())
+	return strings.Contains(text, "already known") || strings.Contains(text, "alreadyknown") || strings.HasPrefix(text, "known transaction")
 }
 
 // Wait returns nil when every endpoint has the transaction h in the same block

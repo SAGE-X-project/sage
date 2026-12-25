@@ -20,16 +20,22 @@ package ethereum
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/hex"
 	"errors"
+	"fmt"
+	"log/slog"
 	"math/big"
 	"net/http"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/ethereum/go-ethereum/common"
 
 	"github.com/sage-x-project/sage/adapters/registry/ethereum/internal/gas"
+	"github.com/sage-x-project/sage/core/clock"
 	"github.com/sage-x-project/sage/core/crypto"
 )
 
@@ -72,11 +78,11 @@ func TestCommitPaysOnce(t *testing.T) {
 		"first":                           {0, nil, nil, stake},
 		"after another registration":      {time.Minute, func(common.Hash) commitment { return commitment{hash: other.hash, revealed: true} }, nil, stake},
 		"committed already":               {time.Minute, func(own common.Hash) commitment { return commitment{hash: own} }, stake, nil},
-		"committed an hour ago":           {time.Hour, func(own common.Hash) commitment { return commitment{hash: own} }, stake, nil},
+		"committed 55 minutes ago":        {55 * time.Minute, func(own common.Hash) commitment { return commitment{hash: own} }, stake, nil},
 		"registered already":              {2 * time.Hour, func(own common.Hash) commitment { return commitment{hash: own, revealed: true} }, nil, nil},
-		"another one is open":             {time.Hour, func(common.Hash) commitment { return other }, stake, nil},
-		"expired":                         {time.Hour + time.Second, func(own common.Hash) commitment { return commitment{hash: own} }, stake, new(big.Int)},
-		"another one expired":             {time.Hour + time.Second, func(common.Hash) commitment { return other }, stake, new(big.Int)},
+		"another one is open":             {55 * time.Minute, func(common.Hash) commitment { return other }, stake, nil},
+		"expired":                         {55*time.Minute + time.Second, func(own common.Hash) commitment { return commitment{hash: own} }, stake, new(big.Int)},
+		"another one expired":             {55*time.Minute + time.Second, func(common.Hash) commitment { return other }, stake, new(big.Int)},
 		"expired, the stake went up":      {2 * time.Hour, func(own common.Hash) commitment { return commitment{hash: own} }, gwei(4e6), gwei(6e6)},
 		"expired, the stake went down":    {2 * time.Hour, func(own common.Hash) commitment { return commitment{hash: own} }, gwei(2e7), new(big.Int)},
 		"expired, the stake was returned": {2 * time.Hour, func(common.Hash) commitment { return commitment{} }, nil, stake},
@@ -182,6 +188,16 @@ func TestCommitmentIsReadFromAllNodes(t *testing.T) {
 		if _, err := r.Withdraw(t.Context()); !errors.Is(err, ErrDisagreement) {
 			t.Errorf("Withdraw, node %d lies: %v", liar, err)
 		}
+		for _, n := range nodes {
+			n.account.committed = commitment{}
+		}
+		if _, err := r.Commit(t.Context(), a, gwei(1e7)); !errors.Is(err, ErrDisagreement) {
+			t.Errorf("Commit, node %d lies about what is paid: %v", liar, err)
+		}
+		nodes[liar].account.stake = big.NewInt(1)
+		if stake, err := r.Stake(t.Context()); !errors.Is(err, ErrDisagreement) {
+			t.Errorf("Stake, node %d lies: %v, %v", liar, stake, err)
+		}
 		quiet(t, "a lie", nodes...)
 	}
 }
@@ -192,11 +208,12 @@ func TestRegisterIsAffordable(t *testing.T) {
 	price := gwei(21)
 	for _, amsterdam := range []bool{false, true} {
 		n, o := newNode(t, oneAgent(t)), newNode(t, oneAgent(t))
-		o.account.amsterdam = amsterdam // one node that says so is enough
+		n.blocks[8].amsterdam, o.blocks[8].amsterdam = amsterdam, amsterdam
 		r := newRegistrar(t, n, o)
 		a := apply(t, r)
 		need := new(big.Int).Mul(new(big.Int).SetUint64(margin(gas.Register(a.params(), amsterdam))), price)
 		less := new(big.Int).Sub(need, big.NewInt(1))
+		first := new(big.Int).Mul(big.NewInt(120_000), price) // what Commit may cost
 		stake := gwei(1e7)
 		for name, c := range map[string]struct {
 			fee, left *big.Int // the limit, and the balance without the stake
@@ -206,7 +223,6 @@ func TestRegisterIsAffordable(t *testing.T) {
 			"enough":            {need, need, margin(gas.Register(a.params(), amsterdam)), nil},
 			"fee over limit":    {less, need, 60_000_000, ErrFee},
 			"one wei short":     {need, less, 60_000_000, ErrFunds},
-			"nothing left":      {need, new(big.Int), 60_000_000, ErrFunds},
 			"less than a stake": {need, new(big.Int).Neg(stake), 60_000_000, ErrFunds},
 			"small blocks":      {need, need, margin(gas.Register(a.params(), amsterdam)) - 1, ErrGas},
 		} {
@@ -216,7 +232,7 @@ func TestRegisterIsAffordable(t *testing.T) {
 			} {
 				balance := new(big.Int).Set(c.left)
 				if step == "Commit" {
-					balance.Add(balance, stake)
+					balance.Add(balance, stake).Add(balance, first)
 				}
 				if balance.Sign() < 0 {
 					continue
@@ -236,8 +252,14 @@ func TestRegisterIsAffordable(t *testing.T) {
 				if _, err := send(); !errors.Is(err, c.want) {
 					t.Errorf("amsterdam %v, %s, %s: %v", amsterdam, step, name, err)
 				}
-				if c.want != nil {
+				if c.want == nil {
+					continue
+				}
+				if step == "Register" || name != "one wei short" {
 					quiet(t, step+", "+name, n, o)
+				}
+				if len(n.account.sent)+len(o.account.sent) != 0 {
+					t.Errorf("%s, %s: sent", step, name)
 				}
 			}
 		}
@@ -317,7 +339,7 @@ func TestSignersGetTheContext(t *testing.T) {
 // All requests before the signature share one time limit.
 func TestTimeLimit(t *testing.T) {
 	n, o := newNode(t, oneAgent(t)), newNode(t, oneAgent(t))
-	c := testConfig(n, o)
+	c := registrarConfig(n, o)
 	c.Fetch.Timeout = 300 * time.Millisecond
 	r, err := NewRegistrar(c, signer(t, "account", crypto.NewSecp256k1Signer), gwei(1e7))
 	if err != nil {
@@ -329,10 +351,239 @@ func TestTimeLimit(t *testing.T) {
 	}
 }
 
+// stall makes a node keep the requests of one method open until the client
+// gives up, as one does that wants to win time.
+func (n *node) stall(method string) {
+	n.stalled = method
+}
+
+// registering returns a Registrar whose next step is Register.
+func registering(t *testing.T, timeout time.Duration, account crypto.Signer, nodes ...*node) (*Registrar, Application) {
+	t.Helper()
+	c := registrarConfig(nodes...)
+	c.Fetch.Timeout = timeout
+	r, err := NewRegistrar(c, account, gwei(1e8))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := apply(t, r)
+	commit(t, a, 2*time.Minute, nodes...)
+	return r, a
+}
+
+// Once a node has seen the DID, no node can keep Register from sending the
+// transaction to the others: not by refusing, not by keeping a request open,
+// and not by naming a gas limit.
+func TestRegisterIsSent(t *testing.T) {
+	const timeout = 500 * time.Millisecond
+	account := signer(t, "account", crypto.NewSecp256k1Signer)
+	for name, c := range map[string]struct {
+		change func(n *node)
+		want   error // together with the hash
+	}{
+		"no lie":                   {func(*node) {}, nil},
+		"refuses":                  {func(n *node) { n.account.revert = revert("Reveal too soon") }, ErrRefused},
+		"fails":                    {func(n *node) { n.hook = rpcError("eth_estimateGas", "busy") }, nil},
+		"does not answer":          {func(n *node) { n.stall("eth_estimateGas") }, nil},
+		"asks for too much gas":    {func(n *node) { n.account.gas = 17_000_000 }, nil},
+		"asks for too little gas":  {func(n *node) { n.account.gas = 21_000 }, nil},
+		"keeps the transaction":    {func(n *node) { n.stall("eth_sendRawTransaction") }, context.DeadlineExceeded},
+	} {
+		for liar := range 2 {
+			nodes := []*node{newNode(t, oneAgent(t)), newNode(t, oneAgent(t))}
+			r, a := registering(t, timeout, account, nodes...)
+			nodes[liar].edit(c.change)
+			began := time.Now()
+			h, err := r.Register(t.Context(), a)
+			if h == (TxHash{}) || !errors.Is(err, c.want) {
+				t.Errorf("%s, node %d: %s, %v", name, liar, h, err)
+			}
+			if took := time.Since(began); took > 3*timeout {
+				t.Errorf("%s, node %d: took %s", name, liar, took)
+			}
+			tx, _ := nodes[1-liar].input(t, "registerAgentWithParams")
+			if want := margin(gas.Register(a.params(), false)); tx.Gas() != want {
+				t.Errorf("%s, node %d: gas limit %d, want %d", name, liar, tx.Gas(), want)
+			}
+		}
+	}
+
+	// A node that answers everything late uses up the time before the signature.
+	// Then the others have not seen the DID either.
+	for _, late := range []time.Duration{10, 25, 35, 40, 45, 50, 60} {
+		n, o := newNode(t, oneAgent(t)), newNode(t, oneAgent(t))
+		r, a := registering(t, timeout, account, n, o)
+		o.edit(func(o *node) { o.late = late * time.Millisecond })
+		if h, err := r.Register(t.Context(), a); h == (TxHash{}) {
+			quiet(t, fmt.Sprintf("%d ms late, %v", late, err), n, o)
+		} else if len(n.account.sent) != 1 {
+			t.Errorf("%d ms late: %s was not sent to the other node, %v", late, h, err)
+		}
+	}
+
+	// What all nodes say counts. Every reason is reported.
+	n, o := newNode(t, oneAgent(t)), newNode(t, oneAgent(t))
+	r, a := registering(t, timeout, account, n, o)
+	n.account.revert, o.account.revert = revert("one"), revert("two")
+	if h, err := r.Register(t.Context(), a); h != (TxHash{}) || !errors.Is(err, ErrRefused) ||
+		!strings.Contains(err.Error(), "one") || !strings.Contains(err.Error(), "two") || len(n.account.sent)+len(o.account.sent) != 0 {
+		t.Errorf("all nodes refuse: %s, %v", h, err)
+	}
+}
+
+// onSign calls f before it signs.
+type onSign struct {
+	crypto.Signer
+	f func()
+}
+
+func (s onSign) Sign(ctx context.Context, p crypto.Purpose, msg []byte) (crypto.Signature, error) {
+	s.f()
+	return s.Signer.Sign(ctx, p, msg)
+}
+
+// No node learns the application before the account has signed, and from then
+// on the end of the context does not stop Register.
+func TestRegisterSignsFirst(t *testing.T) {
+	n, o := newNode(t, oneAgent(t)), newNode(t, oneAgent(t))
+	account, signed := signer(t, "account", crypto.NewSecp256k1Signer), 0
+	r, a := registering(t, time.Second, onSign{account, func() { signed++; quiet(t, "before the signature", n, o) }}, n, o)
+	ctx, cancel := context.WithCancel(t.Context())
+	n.hook = func(_ http.ResponseWriter, name string) bool {
+		if name == "eth_estimateGas" {
+			cancel()
+			time.Sleep(50 * time.Millisecond)
+		}
+		return false
+	}
+	if h, err := r.Register(ctx, a); err != nil || h == (TxHash{}) || signed != 1 || len(o.account.sent) != 1 {
+		t.Errorf("%s, %v, %d signatures", h, err, signed)
+	}
+
+	// Whatever ends before that shows nothing.
+	for name, c := range map[string]struct {
+		during func(*Registrar, context.CancelFunc)
+		want   error
+	}{
+		"the caller gave up": {func(_ *Registrar, cancel context.CancelFunc) { cancel() }, context.Canceled},
+		"it took long": {func(r *Registrar, _ context.CancelFunc) {
+			r.reader.clock.(*clock.Fixed).Advance(2 * time.Minute)
+		}, ErrStale},
+	} {
+		n, o := newNode(t, oneAgent(t)), newNode(t, oneAgent(t))
+		ctx, cancel := context.WithCancel(t.Context())
+		var r *Registrar
+		r, a := registering(t, time.Second, onSign{account, func() { c.during(r, cancel) }}, n, o)
+		if h, err := r.Register(ctx, a); h != (TxHash{}) || !errors.Is(err, c.want) {
+			t.Errorf("%s: %s, %v", name, h, err)
+		}
+		quiet(t, name, n, o)
+		cancel()
+	}
+}
+
+// A node that offers an old block cannot make an expired commitment look open,
+// or hide what the account has paid; and neither can all of them together.
+func TestOldBlocks(t *testing.T) {
+	calls := map[string]func(*Registrar, Application) error{
+		"Progress": func(r *Registrar, a Application) error { _, err := r.Progress(t.Context(), a); return err },
+		"Stake":    func(r *Registrar, _ Application) error { _, err := r.Stake(t.Context()); return err },
+		"Register": func(r *Registrar, a Application) error { _, err := r.Register(t.Context(), a); return err },
+		"Withdraw": func(r *Registrar, _ Application) error { _, err := r.Withdraw(t.Context()); return err },
+	}
+	for name, c := range map[string]struct {
+		newest, clock time.Duration // after the block that is read
+		want          error
+	}{
+		"two minutes behind the other node":   {2 * time.Minute, 0, nil},
+		"longer behind the other node":        {2*time.Minute + time.Second, 0, ErrStale},
+		"two minutes behind the clock":        {0, 2 * time.Minute, nil},
+		"longer behind the clock":             {0, 2*time.Minute + time.Second, ErrStale},
+		"the clock is behind the chain":       {0, -time.Hour, nil},
+		"the clock hides it, a node does not": {time.Hour, 0, ErrStale},
+	} {
+		for liar := range 2 {
+			for call, f := range calls {
+				nodes := []*node{newNode(t, oneAgent(t)), newNode(t, oneAgent(t))}
+				r, a := registering(t, time.Second, signer(t, "account", crypto.NewSecp256k1Signer), nodes...)
+				read := nodes[0].blocks[8].time
+				r.reader.clock = clock.NewFixed(read.Add(c.clock))
+				if c.newest != 0 {
+					other := nodes[1-liar]
+					other.blocks = append(other.blocks, fakeBlock{hash: common.Hash{10}, base: gwei(10)})
+					other.blocks[9].time = read.Add(c.newest)
+				}
+				if err := f(r, a); !errors.Is(err, c.want) {
+					t.Errorf("%s, node %d, %s: %v", name, liar, call, err)
+				}
+				if c.want != nil {
+					quiet(t, name, nodes...)
+				}
+			}
+		}
+	}
+}
+
+// Without the balance for both steps the stake would be paid for nothing.
+func TestCommitLeavesEnoughForRegister(t *testing.T) {
+	stake := gwei(1e7)
+	for short, want := range map[int64]error{0: nil, 1: ErrFunds} {
+		n, o := newNode(t, oneAgent(t)), newNode(t, oneAgent(t))
+		r := newRegistrar(t, n, o)
+		a := apply(t, r)
+		both := new(big.Int).SetUint64(margin(gas.Register(a.params(), false)) + 120_000)
+		both.Mul(both, gwei(21)).Add(both, stake).Sub(both, big.NewInt(short))
+		n.account.balance, o.account.balance = both, both
+		if _, err := r.Commit(t.Context(), a, stake); !errors.Is(err, want) {
+			t.Errorf("%d wei short: %v", short, err)
+		}
+	}
+}
+
+// What an application contains stays out of logs until it is registered.
+func TestApplicationsPrintNoSecret(t *testing.T) {
+	a := apply(t, newRegistrar(t, newNode(t, oneAgent(t)), newNode(t, oneAgent(t))))
+	var log strings.Builder
+	slog.New(slog.NewJSONHandler(&log, nil)).Info("x", "a", a, "p", &a)
+	slog.New(slog.NewTextHandler(&log, nil)).Info("x", "a", a, "p", &a)
+	for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%q", "%x", "%d"} {
+		fmt.Fprintf(&log, verb+verb+verb+"\n", a, &a, struct{ A Application }{a})
+	}
+	text := strings.ToLower(log.String())
+	salt := fmt.Sprintf("%v", a.Salt[:4])
+	for _, secret := range []string{"new-agent", hex.EncodeToString(a.Salt[:4]), strings.Trim(salt, "[]"), base64.StdEncoding.EncodeToString(a.Salt)[:8]} {
+		if strings.Contains(text, strings.ToLower(secret)) {
+			t.Errorf("%q in the output", secret)
+		}
+	}
+	if !strings.Contains(text, strings.ToLower(a.Owner)) {
+		t.Error("the output does not say whose application it is")
+	}
+}
+
+// Every byte of the salt is random, so that no node can test a guess of the DID.
+func TestSalt(t *testing.T) {
+	r := newRegistrar(t, newNode(t, oneAgent(t)), newNode(t, oneAgent(t)))
+	var seen [saltBytes]map[byte]bool
+	for range 16 {
+		for i, b := range apply(t, r).Salt {
+			if seen[i] == nil {
+				seen[i] = map[byte]bool{}
+			}
+			seen[i][b] = true
+		}
+	}
+	for i, values := range seen {
+		if len(values) < 4 {
+			t.Errorf("byte %d has %d values in 16 salts", i, len(values))
+		}
+	}
+}
+
 // A call that waits for the signature of another one ends with its context.
 func TestWaitingCallEnds(t *testing.T) {
 	account := slow{signer(t, "account", crypto.NewSecp256k1Signer), make(chan struct{}, 2), make(chan struct{})}
-	r, err := NewRegistrar(testConfig(newNode(t, oneAgent(t)), newNode(t, oneAgent(t))), account, gwei(1e7))
+	r, err := NewRegistrar(registrarConfig(newNode(t, oneAgent(t)), newNode(t, oneAgent(t))), account, gwei(1e7))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -23,6 +23,8 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"io"
+	"log/slog"
 	"math/big"
 
 	"github.com/ethereum/go-ethereum/accounts/abi"
@@ -42,6 +44,10 @@ var ErrApplication = errors.New("ethereum: invalid application")
 
 // Registration describes an agent to register.
 type Registration struct {
+	// DID should end with something that nobody can guess. The usual identifier
+	// is the address of the account (06-did-sage.md §1), which every commitment
+	// and every node shows. Whoever wants such a DID can commit to it as well,
+	// and the registry gives it to the first one that registers.
 	DID         did.DID
 	Name        string
 	Description string
@@ -86,6 +92,21 @@ type Application struct {
 	Salt         []byte
 }
 
+// String names the account and the registry, but neither the DID nor the salt.
+// The other methods make every fmt verb and log/slog print the same.
+func (a Application) String() string {
+	return fmt.Sprintf("application of %q to the registry %q", a.Owner, a.Registry)
+}
+
+// GoString returns String.
+func (a Application) GoString() string { return a.String() }
+
+// Format writes String.
+func (a Application) Format(f fmt.State, _ rune) { _, _ = io.WriteString(f, a.String()) }
+
+// LogValue returns String for log/slog.
+func (a Application) LogValue() slog.Value { return slog.StringValue(a.String()) }
+
 // ApplicationKey is a public key and its proof of possession, which an X25519
 // key does not have.
 type ApplicationKey struct {
@@ -96,6 +117,10 @@ type ApplicationKey struct {
 
 const (
 	saltBytes = 32
+
+	// uncompressedBytes is the length of the only form of a secp256k1 key that
+	// the registry takes. A verifier also reads shorter ones.
+	uncompressedBytes = 65
 
 	// maxAgentKeys is how many keys the registry takes for an agent. That is
 	// less than did.MaxKeys, which a verifier accepts.
@@ -199,7 +224,9 @@ func (r *Registrar) check(a Application) error {
 			kem++
 			continue
 		case did.KeyTypeECDSA:
-			alg = crypto.AlgES256K
+			if alg = crypto.AlgES256K; len(k.Data) != uncompressedBytes {
+				return unfit("a secp256k1 key is not in the uncompressed form of 65 bytes")
+			}
 		case did.KeyTypeEd25519:
 		default:
 			return unfit("a key has an unknown type")
