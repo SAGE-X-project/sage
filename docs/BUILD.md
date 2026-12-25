@@ -55,7 +55,7 @@ make release
 
 ### Required
 
-- **Go 1.23.0+** - [Download](https://golang.org/dl/)
+- **Go 1.26.0+** - [Download](https://golang.org/dl/)
 - **Make** - Standard on Linux/macOS, install via [Chocolatey](https://chocolatey.org/) on Windows
 - **Git** - For version information
 
