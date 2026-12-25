@@ -23,7 +23,9 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -35,57 +37,157 @@ import (
 // nothing there, read nothing from the environment, have no variable that
 // another package can change, and start nothing before the host asks for it
 // (S-04, M7).
+//
+// The check reads the source without its types, because the adapters are modules
+// of their own. It is there for a mistake and not for someone who hides one: it
+// does not follow a method of another package or a function that a variable holds.
 
-// background lists the constructors that lead to something that runs later,
-// with the reason.
+// background lists the functions that lead to something that runs later, with the
+// reason.
 var background = map[string]string{
-	"session.NewPeer":  "a timer erases an abandoned session (D39)",
-	"session.NewLocal": "a timer erases an abandoned session (D39)",
+	"did.ResolveAgent":  "a timeout, which ends with the call",
+	"fetch.NewOperator": "the timeouts of the connections and requests, which the host starts later",
+	"fetch.NewRegistry": "the timeouts of the connections and requests, which the host starts later",
+	"session.NewPeer":   "a timer erases an abandoned session (D39)",
+	"session.NewLocal":  "a timer erases an abandoned session (D39)",
+	"suites.Session":    "makes test vectors with session.NewLocal",
+}
+
+// starts are the functions, by import path, that make something run later.
+var starts = map[string][]string{
+	"time":    {"After", "AfterFunc", "NewTicker", "NewTimer", "Tick"},
+	"context": {"AfterFunc", "WithDeadline", "WithDeadlineCause", "WithTimeout", "WithTimeoutCause"},
+	"runtime": {"AddCleanup", "SetFinalizer"},
 }
 
 // processWide names what belongs to the process and not to a library.
 var processWide = map[string][]string{
-	"os":  {"Stdin", "Stdout", "Stderr", "Getenv", "LookupEnv", "Environ", "ExpandEnv", "Expand", "Setenv", "Unsetenv", "Clearenv", "Exit", "Args", "Chdir"},
 	"fmt": {"Print", "Printf", "Println", "Scan", "Scanf", "Scanln"},
 	"log/slog": {"Default", "SetDefault", "SetLogLoggerLevel", "Debug", "Info", "Warn", "Error", "Log", "LogAttrs",
 		"DebugContext", "InfoContext", "WarnContext", "ErrorContext", "With"},
-	"syscall":   {"Getenv", "Setenv", "Environ", "Stdout", "Stderr", "Exit", "Kill"},
-	"net/http":  {"DefaultClient", "DefaultTransport", "DefaultServeMux", "Handle", "HandleFunc", "Get", "Post", "PostForm", "Head"},
-	"os/signal": {"Notify", "NotifyContext", "Ignore", "Reset"},
+	"net/http": {"DefaultClient", "DefaultTransport", "DefaultServeMux", "Handle", "HandleFunc", "Get", "Post", "PostForm", "Head",
+		"ListenAndServe", "ListenAndServeTLS", "ProxyFromEnvironment", "Serve", "ServeTLS"},
+	"path/filepath": {"Abs"}, // reads the working directory
+}
+
+// allowed names all that may be used of a package that is mostly process-wide:
+// here files that the host names.
+var allowed = map[string][]string{
+	"os": {"ErrExist", "ErrNotExist", "File", "FileInfo", "FileMode", "Geteuid", "Lstat", "Mkdir", "ModePerm", "Open", "OpenRoot",
+		"O_CREATE", "O_EXCL", "O_RDONLY", "O_RDWR", "O_WRONLY", "PathSeparator", "Root", "SameFile"},
+	"syscall": {"O_NOFOLLOW", "O_NONBLOCK", "RawConn", "Stat_t"},
+	"runtime": {"AddCleanup", "GOOS", "KeepAlive", "SetFinalizer"},
+}
+
+// wholly lists the packages that no library may import, with the reason.
+var wholly = map[string]string{
+	"expvar":         "it adds a handler to http.DefaultServeMux",
+	"flag":           "the command line belongs to the host",
+	"log":            "its default logger writes to the standard error",
+	"net/http/pprof": "it adds a handler to http.DefaultServeMux",
+	"os/exec":        "it starts another process",
+	"os/signal":      "signals belong to the host",
+	"runtime/debug":  "it changes the process or writes to the standard error",
 }
 
 // pkg is what the check needs of the non-test files of one directory.
 type pkg struct {
-	name  string
-	files []*ast.File
+	path, name string
+	files      []*ast.File
+}
+
+// calls holds, for each function by "import path.name", whether it starts
+// something and to what it refers. Methods of one name count as one.
+type calls struct {
+	runs map[string]bool
+	refs map[string][]string
+}
+
+// imports returns the import path for each name that f uses for a package.
+func imports(f *ast.File) map[string]string {
+	names := map[string]string{}
+	for _, i := range f.Imports {
+		path := strings.Trim(i.Path.Value, `"`)
+		name := path[strings.LastIndex(path, "/")+1:]
+		if i.Name != nil {
+			name = i.Name.Name
+		}
+		names[name] = path
+	}
+	return names
+}
+
+// add reads the functions of p.
+func (c calls) add(p pkg) {
+	for _, f := range p.files {
+		names := imports(f)
+		for _, d := range f.Decls {
+			d, ok := d.(*ast.FuncDecl)
+			if !ok || d.Body == nil {
+				continue
+			}
+			key := p.path + "." + d.Name.Name
+			ast.Inspect(d.Body, func(n ast.Node) bool {
+				switch n := n.(type) {
+				case *ast.GoStmt:
+					c.runs[key] = true
+				case *ast.SelectorExpr:
+					if x, ok := n.X.(*ast.Ident); ok && names[x.Name] != "" {
+						path := names[x.Name]
+						c.runs[key] = c.runs[key] || slices.Contains(starts[path], n.Sel.Name)
+						c.refs[key] = append(c.refs[key], path+"."+n.Sel.Name)
+						return false
+					}
+					c.runs[key] = c.runs[key] || n.Sel.Name == "Go" // of a group
+				case *ast.Ident: // also a function that is not called here but handed on
+					c.refs[key] = append(c.refs[key], p.path+"."+n.Name)
+				}
+				return true
+			})
+		}
+	}
+}
+
+// reaches reports whether the function key leads to something that runs later.
+func (c calls) reaches(key string, seen map[string]bool) bool {
+	if seen[key] {
+		return false
+	}
+	seen[key] = true
+	return c.runs[key] || slices.ContainsFunc(c.refs[key], func(k string) bool { return c.reaches(k, seen) })
 }
 
 // effects returns the faults of p. inner says that no host can import p.
-func effects(p pkg, inner bool) (faults []string) {
+func effects(p pkg, inner bool, c calls) (faults []string) {
 	add := func(s string) { faults = append(faults, p.name+": "+s) }
-	runs, calls := map[string]bool{}, map[string][]string{}
 	for _, f := range p.files {
-		imports := map[string]string{}
-		for _, i := range f.Imports {
-			path := strings.Trim(i.Path.Value, `"`)
-			name := path[strings.LastIndex(path, "/")+1:]
-			if i.Name != nil {
-				name = i.Name.Name
+		names := imports(f)
+		for name, path := range names {
+			if why := wholly[path]; why != "" {
+				add("imports " + path + ": " + why)
 			}
-			imports[name] = path
-			if path == "log" {
-				add("imports log, whose default logger writes to the standard error")
+			if name == "." || name == "_" {
+				add("imports " + path + " as " + name)
 			}
 		}
 		ast.Inspect(f, func(n ast.Node) bool {
 			switch n := n.(type) {
 			case *ast.SelectorExpr:
-				if x, ok := n.X.(*ast.Ident); ok && slices.Contains(processWide[imports[x.Name]], n.Sel.Name) {
-					add("uses " + x.Name + "." + n.Sel.Name)
+				if x, ok := n.X.(*ast.Ident); ok {
+					path := names[x.Name]
+					if list, ok := allowed[path]; slices.Contains(processWide[path], n.Sel.Name) || ok && !slices.Contains(list, n.Sel.Name) {
+						add("uses " + x.Name + "." + n.Sel.Name)
+					}
 				}
 			case *ast.CallExpr:
 				if x, ok := n.Fun.(*ast.Ident); ok && (x.Name == "print" || x.Name == "println") {
 					add("uses " + x.Name)
+				}
+			case *ast.CompositeLit:
+				if s, ok := n.Type.(*ast.SelectorExpr); ok && s.Sel.Name == "Client" && !sets(n, "Transport") {
+					if x, ok := s.X.(*ast.Ident); ok && names[x.Name] == "net/http" {
+						add("makes an http.Client that uses http.DefaultTransport")
+					}
 				}
 			}
 			return true
@@ -93,154 +195,210 @@ func effects(p pkg, inner bool) (faults []string) {
 		for _, d := range f.Decls {
 			switch d := d.(type) {
 			case *ast.GenDecl:
-				for _, name := range variables(d) {
-					if ast.IsExported(name) && !strings.HasPrefix(name, "Err") && !inner {
-						add("has the exported variable " + name)
-					}
+				if d.Tok == token.VAR {
+					variables(d, inner, add)
 				}
 			case *ast.FuncDecl:
 				if d.Name.Name == "init" && d.Recv == nil {
 					add("has an init function")
 				}
-				if d.Body == nil {
-					continue
+				name := p.name + "." + d.Name.Name
+				if d.Recv == nil && d.Name.IsExported() && background[name] == "" && c.reaches(p.path+"."+d.Name.Name, map[string]bool{}) {
+					add(d.Name.Name + " starts something that runs in the background")
 				}
-				started, called := inspectBody(d.Body)
-				runs[d.Name.Name] = runs[d.Name.Name] || started
-				calls[d.Name.Name] = append(calls[d.Name.Name], called...)
 			}
-		}
-	}
-	for name := range calls {
-		if strings.HasPrefix(name, "New") && reaches(name, runs, calls, map[string]bool{}) && background[p.name+"."+name] == "" {
-			add(name + " starts something that runs in the background")
 		}
 	}
 	slices.Sort(faults)
 	return faults
 }
 
-func variables(d *ast.GenDecl) (names []string) {
-	if d.Tok != token.VAR {
-		return nil
-	}
-	for _, s := range d.Specs {
-		if v, ok := s.(*ast.ValueSpec); ok {
-			for _, n := range v.Names {
-				names = append(names, n.Name)
-			}
+// sets reports whether l gives the field a value.
+func sets(l *ast.CompositeLit, field string) bool {
+	return slices.ContainsFunc(l.Elts, func(e ast.Expr) bool {
+		kv, ok := e.(*ast.KeyValueExpr)
+		if !ok {
+			return true // every field has a value
 		}
-	}
-	return names
-}
-
-// inspectBody reports whether b starts a goroutine or a timer, and the names of
-// the functions and methods that it calls.
-func inspectBody(b *ast.BlockStmt) (started bool, called []string) {
-	ast.Inspect(b, func(n ast.Node) bool {
-		switch n := n.(type) {
-		case *ast.GoStmt:
-			started = true
-		case *ast.CallExpr:
-			switch f := n.Fun.(type) {
-			case *ast.Ident:
-				called = append(called, f.Name)
-			case *ast.SelectorExpr:
-				called = append(called, f.Sel.Name)
-				started = started || slices.Contains([]string{"AfterFunc", "Go", "NewTimer", "NewTicker", "Tick"}, f.Sel.Name)
-			}
-		}
-		return true
+		k, ok := kv.Key.(*ast.Ident)
+		return ok && k.Name == field
 	})
-	return started, called
 }
 
-// reaches follows the calls within a package by name, so it can only find too
-// much.
-func reaches(name string, runs map[string]bool, calls map[string][]string, seen map[string]bool) bool {
-	if seen[name] {
+// variables finds the variables that another package could change, and those
+// whose value comes from a call that runs when the program starts.
+func variables(d *ast.GenDecl, inner bool, add func(string)) {
+	for _, s := range d.Specs {
+		s := s.(*ast.ValueSpec)
+		sentinel := len(s.Values) == len(s.Names)
+		for _, v := range s.Values {
+			call, ok := v.(*ast.CallExpr)
+			sentinel = sentinel && ok && len(call.Args) == 1 && isErrorsNew(call.Fun)
+		}
+		for _, n := range s.Names {
+			if n.IsExported() && !inner && (!sentinel || !sentinelName(n.Name)) {
+				add("has the exported variable " + n.Name)
+			}
+		}
+		for _, v := range s.Values {
+			ast.Inspect(v, func(n ast.Node) bool {
+				if call, ok := n.(*ast.CallExpr); ok && !isErrorsNew(call.Fun) {
+					if _, conversion := call.Fun.(*ast.ParenExpr); !conversion { // (*T)(nil)
+						add("calls a function for the variable " + s.Names[0].Name)
+						return false
+					}
+				}
+				return true
+			})
+		}
+	}
+}
+
+// sentinelName reports whether the name is ErrX and not, for example, ErrorOutput.
+func sentinelName(name string) bool {
+	rest, ok := strings.CutPrefix(name, "Err")
+	return ok && rest != "" && ast.IsExported(rest)
+}
+
+func isErrorsNew(e ast.Expr) bool {
+	s, ok := e.(*ast.SelectorExpr)
+	if !ok {
 		return false
 	}
-	seen[name] = true
-	return runs[name] || slices.ContainsFunc(calls[name], func(c string) bool { return reaches(c, runs, calls, seen) })
+	x, ok := s.X.(*ast.Ident)
+	return ok && x.Name == "errors" && s.Sel.Name == "New"
 }
 
 // TestNoSideEffects checks every package of the core, and of the adapters when
 // they lie next to it, as in the repository.
 func TestNoSideEffects(t *testing.T) {
-	n := 0
+	all := map[string]*pkg{}
+	fset := token.NewFileSet()
 	for _, root := range []string{".", "../adapters"} {
 		if _, err := os.Stat(root); err != nil {
 			continue
 		}
-		dirs := map[string]*pkg{}
-		fset := token.NewFileSet()
-		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+		err := filepath.WalkDir(root, func(file string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() || !strings.HasSuffix(file, ".go") || strings.HasSuffix(file, "_test.go") {
 				return err
 			}
-			f, err := parser.ParseFile(fset, path, nil, parser.SkipObjectResolution)
+			f, err := parser.ParseFile(fset, file, nil, parser.SkipObjectResolution)
 			if err != nil {
 				return err
 			}
-			dir := filepath.Dir(path)
-			if dirs[dir] == nil {
-				dirs[dir] = &pkg{name: f.Name.Name}
+			dir := path.Join(modulePath, filepath.ToSlash(filepath.Dir(file)))
+			if all[dir] == nil {
+				all[dir] = &pkg{path: dir, name: f.Name.Name}
 			}
-			dirs[dir].files = append(dirs[dir].files, f)
+			all[dir].files = append(all[dir].files, f)
 			return nil
 		})
 		if err != nil {
 			t.Fatal(err)
 		}
-		for dir, p := range dirs {
-			n++
-			for _, fault := range effects(*p, slices.Contains(strings.Split(filepath.ToSlash(dir), "/"), "internal")) {
-				t.Errorf("%s: %s", dir, fault)
-			}
+	}
+	if len(all) < 15 {
+		t.Errorf("only %d packages were found", len(all))
+	}
+	c := calls{runs: map[string]bool{}, refs: map[string][]string{}}
+	for _, p := range all {
+		c.add(*p)
+	}
+	for name := range background {
+		pkgName, function, _ := strings.Cut(name, ".")
+		if !slices.ContainsFunc(slices.Collect(maps.Values(all)), func(p *pkg) bool {
+			return p.name == pkgName && c.reaches(p.path+"."+function, map[string]bool{})
+		}) {
+			t.Errorf("%s starts nothing any more", name)
 		}
 	}
-	if n < 15 {
-		t.Errorf("only %d packages were found", n)
+	for dir, p := range all {
+		for _, fault := range effects(*p, slices.Contains(strings.Split(dir, "/"), "internal"), c) {
+			t.Errorf("%s: %s", dir, fault)
+		}
 	}
 }
 
 // TestEffects: the check finds what it is for.
 func TestEffects(t *testing.T) {
+	const other = `package b
+func Start() { go func() {}() }
+func Quiet() { local := 1; _ = local }
+`
 	const src = `package a
-import ("fmt"; "log"; "net/http"; o "os"; "log/slog"; "time")
+import ("context"; "errors"; "flag"; "fmt"; "log"; "net/http"; o "os"; "log/slog"; "runtime"; "sync"; "syscall"; "time"
+	. "strings"; _ "net/http/pprof"; "example/b")
 var Default = 1
 var ErrA, hidden error
+var ErrB = errors.New("b")
+var ErrorOutput = errors.New("c")
 var _ T = nil
+var _ I = (*T)(nil)
+var started = func() int { return 1 }()
 func init() {}
-func NewA() { helper() }
 func helper() { go func() {}() }
-func NewB() { (&T{}).start() }
+func generic[E any]() { helper() }
 func (t *T) start() { time.AfterFunc(1, nil) }
-func NewC() { slog.New(nil); fmt.Fprintln(nil); fmt.Sprint(1) }
-func Run() { go NewC() }
+func NewCall() { helper() }
+func NewMethod() { (&T{}).start() }
+func NewMethodValue() { f := (&T{}).start; f() }
+func NewArgument() { sync.OnceFunc(helper)() }
+func NewField() { _ = T{f: helper} }
+func NewGeneric() { generic[int]() }
+func NewParen() { (helper)() }
+func NewOther() { b.Start() }
+func NewGroup() { var g sync.WaitGroup; g.Go(nil) }
+func NewTimeout() { context.WithTimeout(nil, 1) }
+func NewCleanup() { runtime.SetFinalizer(nil, nil) }
+func Open() { helper() }
+func NewQuiet() { slog.New(nil); fmt.Fprintln(nil); fmt.Sprint(1); b.Quiet(); o.Open("") }
+func later() { go NewQuiet() }
 func Print() { fmt.Println(); println(); o.Stdout.Write(nil); slog.Info(""); http.DefaultClient.Do(nil) }
+func System() { o.UserHomeDir(); o.NewFile(1, ""); syscall.Write(1, nil); runtime.GOMAXPROCS(1); http.ProxyFromEnvironment(nil) }
+func Clients() { _ = http.Client{}; _ = http.Client{Transport: nil}; _ = &http.Client{Timeout: 1}; _ = http.Client{nil, nil, nil, 0} }
 `
-	f, err := parser.ParseFile(token.NewFileSet(), "a.go", src, parser.SkipObjectResolution)
-	if err != nil {
-		t.Fatal(err)
+	parse := func(name, src string) pkg {
+		f, err := parser.ParseFile(token.NewFileSet(), name+".go", src, parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return pkg{"example/" + name, name, []*ast.File{f}}
 	}
+	a, b := parse("a", src), parse("b", other)
+	c := calls{runs: map[string]bool{}, refs: map[string][]string{}}
+	c.add(a)
+	c.add(b)
+	const later = " starts something that runs in the background"
 	want := []string{
-		"a: NewA starts something that runs in the background",
-		"a: NewB starts something that runs in the background",
+		"a: NewArgument" + later, "a: NewCall" + later, "a: NewCleanup" + later, "a: NewField" + later, "a: NewGeneric" + later,
+		"a: NewGroup" + later, "a: NewMethod" + later, "a: NewMethodValue" + later, "a: NewOther" + later, "a: NewParen" + later,
+		"a: NewTimeout" + later, "a: Open" + later,
+		"a: calls a function for the variable started",
 		"a: has an init function",
 		"a: has the exported variable Default",
-		"a: imports log, whose default logger writes to the standard error",
+		"a: has the exported variable ErrA",
+		"a: has the exported variable ErrorOutput",
+		"a: imports flag: the command line belongs to the host",
+		"a: imports log: its default logger writes to the standard error",
+		"a: imports net/http/pprof as _",
+		"a: imports net/http/pprof: it adds a handler to http.DefaultServeMux",
+		"a: imports strings as .",
+		"a: makes an http.Client that uses http.DefaultTransport",
+		"a: makes an http.Client that uses http.DefaultTransport",
 		"a: uses fmt.Println",
 		"a: uses http.DefaultClient",
+		"a: uses http.ProxyFromEnvironment",
+		"a: uses o.NewFile",
 		"a: uses o.Stdout",
+		"a: uses o.UserHomeDir",
 		"a: uses println",
+		"a: uses runtime.GOMAXPROCS",
 		"a: uses slog.Info",
+		"a: uses syscall.Write",
 	}
-	if got := effects(pkg{"a", []*ast.File{f}}, false); !slices.Equal(got, want) {
-		t.Errorf("%s", strings.Join(got, "\n"))
-	}
-	if got := effects(pkg{"a", []*ast.File{f}}, true); len(got) != len(want)-1 {
-		t.Errorf("an internal package: %s", strings.Join(got, "\n"))
-	}
+	compare(t, "effects", effects(a, false, c), want)
+	compare(t, "effects of an internal package", effects(a, true, c), slices.DeleteFunc(want, func(s string) bool {
+		return strings.Contains(s, "exported variable")
+	}))
+	compare(t, "effects of b", effects(b, false, c), []string{"b: Start" + later})
 }

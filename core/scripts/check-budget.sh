@@ -22,6 +22,12 @@ while IFS= read -r pkg; do
   fi
 done <<<"$deps"
 
+# The go command leaves testdata out of ./... only: an import would still ship it.
+if printf '%s\n' "$deps" | grep '/testdata'; then
+  echo 'a package imports testdata' >&2
+  status=1
+fi
+
 forbidden='fmt\.Print|os\.Getenv|os\.LookupEnv|os\.Environ|os\.ExpandEnv|syscall\.Getenv|os\.Stdout|os\.Stderr|^func init\(\)|(^|[^.A-Za-z_])print(ln)?\(|"log"$|log\.(Print|Fatal|Panic|Default)|slog\.(Default|SetDefault|Debug|Info|Warn|Error|Log)\('
 matches=$(grep -rnE "$forbidden" --include='*.go' . | grep -v '_test\.go:' || true)
 if [ -n "$matches" ]; then
@@ -30,8 +36,8 @@ if [ -n "$matches" ]; then
 fi
 
 # Package-level variables: only error sentinels made with errors.New and
-# compile-time interface assertions (var _ T = ...) are allowed. The go command
-# ignores testdata, which holds packages that tests read.
+# compile-time interface assertions (var _ T = ...) are allowed. testdata holds
+# packages that tests read.
 vars=$(grep -rnE '^var ' --include='*.go' --exclude-dir=testdata . | grep -v '_test\.go:' \
   | grep -vE '^[^:]+:[0-9]+:var Err[A-Za-z0-9]* = errors\.New\(' \
   | grep -vE '^[^:]+:[0-9]+:var _ ' || true)

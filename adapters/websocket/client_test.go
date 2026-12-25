@@ -34,6 +34,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -492,6 +493,34 @@ func TestSendContext(t *testing.T) {
 		t.Errorf("afterwards: %v", err)
 	}
 	close(release)
+}
+
+// TestRefusedWhileContextEnds: a refused answer is reported once, also when the
+// context of Send ends at the same time. The runs try many moments.
+func TestRefusedWhileContextEnds(t *testing.T) {
+	w := newWorld(t, setup{})
+	var end atomic.Pointer[context.CancelFunc]
+	var wait atomic.Int64
+	w.answerWith(fake(t, func(conn *websocket.Conn, _ []byte) {
+		_ = conn.WriteMessage(websocket.BinaryMessage, []byte("x"))
+		for start := time.Now(); time.Since(start) < time.Duration(wait.Load()); {
+			continue // a sleep would be too long
+		}
+		(*end.Load())()
+	}))
+	for i := range 1000 {
+		wait.Store(int64(i%50) * int64(time.Microsecond))
+		c := w.dial(t)
+		sending, cancel := context.WithCancel(ctx)
+		end.Store(&cancel)
+		_, err := c.Send(sending, message(t, "m"))
+		cancel()
+		c.Close()
+		refused, events := errors.Is(err, core.ErrAuthentication), len(w.sent.take())
+		if !refused && !errors.Is(err, context.Canceled) || refused != (events == 1) || events > 1 {
+			t.Fatalf("Send = %v with %d events", err, events)
+		}
+	}
 }
 
 // TestDialContext: a cancelled Dial does not wait for the peer.

@@ -75,6 +75,29 @@ func copies(v VerifiedA)         { copy(v.a.array[1:], "x") }
 func appends(v VerifiedA) []byte { return append(v.a.bytes[:0], 1) }
 func (v VerifiedA) change()      { v.a.bytes[0] = 1 }
 
+func replace(p, q *VerifiedA)         { *p = *q }
+func replaceContent(v VerifiedA, x a) { *v.a = x }
+
+func anonymous() (v VerifiedA) {
+	v = struct{ a *a }{a: nil}
+	return v
+}
+
+func anonymousContent() *a {
+	x := struct {
+		n     int
+		bytes []byte
+		array [4]byte
+	}{n: 1}
+	return (*a)(&x)
+}
+
+func anonymousConversion(o Renamed) VerifiedA { return struct{ a *a }(o) }
+
+func generic[S ~struct{ a *a }]() S { return S{a: nil} }
+
+func genericConversion[S VerifiedA | Renamed](o Renamed) S { return S(o) }
+
 func ranges(v VerifiedA) {
 	for v.a.n = range 3 {
 	}
@@ -89,6 +112,9 @@ func GiveOther() Other                            { return Other{} }
 func GiveFunc() func() VerifiedA                  { return nil }
 func GiveInterface() interface{ Get() VerifiedA } { return nil }
 func GiveProvenance() seal.Provenance             { return seal.Provenance{} }
+func GiveParameter(p *VerifiedA)                  {}
+func GiveChannel(c chan<- VerifiedA)              {}
+func GiveSlice(s []VerifiedA)                     {}
 
 // What follows is allowed.
 

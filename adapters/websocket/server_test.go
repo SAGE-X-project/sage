@@ -478,6 +478,33 @@ func TestCloseInMessage(t *testing.T) {
 	w.quiet(t)
 }
 
+// TestRequestContextEnds: the context of the request can end while the connection
+// goes on, for example behind a handler that bounds the time. A refused message
+// is still answered and reported.
+func TestRequestContextEnds(t *testing.T) {
+	for name, tc := range map[string]struct {
+		kind int
+		data []byte
+		want obs.Reason
+	}{
+		"a binary frame": {websocket.BinaryMessage, []byte("x"), obs.ReasonMalformed},
+		"1 MiB + 1":      {websocket.TextMessage, bytes.Repeat([]byte(" "), 1<<20+1), obs.ReasonTooLarge},
+		"no JSON":        {websocket.TextMessage, []byte("{"), obs.ReasonMalformed},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t, setup{})
+			w.answerWith(func(rw http.ResponseWriter, r *http.Request) {
+				ended, cancel := context.WithCancel(r.Context())
+				cancel()
+				w.server.ServeHTTP(rw, r.WithContext(ended))
+			})
+			c := w.peer(t)
+			send(t, c, tc.kind, tc.data)
+			w.refused(t, c, tc.want)
+		})
+	}
+}
+
 // TestNoCompression: the server takes no extension and no subprotocol that a
 // peer offers. A compressed message could be small and exceed the limit.
 func TestNoCompression(t *testing.T) {

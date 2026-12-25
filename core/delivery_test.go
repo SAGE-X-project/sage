@@ -38,6 +38,9 @@ import (
 //
 // A new entry needs a review (DP-2.5, D24). The check does not see what a
 // function in the list does wrong, so every change of one needs a review too.
+// Nor does it follow a value: a slice of the content that was put in a variable
+// before it is written to, or a pointer handed to a function of another package
+// such as json.Unmarshal.
 var deliveries = []string{
 	"gives card.Verifier.Verify VerifiedCard",
 	"gives httpsig.Verifier.VerifyRequest VerifiedRequest",
@@ -71,6 +74,7 @@ const provenance = modulePath + "/internal/seal.Provenance"
 // deliveryCheck knows the types to look for.
 type deliveryCheck struct {
 	content map[string]bool // the unexported types that a Verified type holds
+	structs []*types.Named  // all marked types that are a struct with fields
 	found   []string
 	faults  []string
 }
@@ -104,8 +108,52 @@ func (c *deliveryCheck) addContent(p *source, tn *types.TypeName) {
 		}
 		if n := named(f.Type()); n != nil && n.Obj().Pkg() == p.pkg && !n.Obj().Exported() {
 			c.content[typeKey(n)] = true
+			c.addStruct(n)
 		}
 	}
+	c.addStruct(named(tn.Type()))
+}
+
+func (c *deliveryCheck) addStruct(n *types.Named) {
+	if st, ok := n.Underlying().(*types.Struct); ok && st.NumFields() > 0 {
+		c.structs = append(c.structs, n)
+	}
+}
+
+// likeMarked returns the marks of t, or of the types that t can become without
+// a conversion in the source: those with the same fields for a struct without a
+// name, and those that a type parameter allows.
+func (c *deliveryCheck) likeMarked(t types.Type) (out []string) {
+	if m := c.mark(t); m != "" {
+		return []string{m}
+	}
+	t = types.Unalias(t)
+	if p, ok := t.(*types.TypeParam); ok {
+		for i := range p.Constraint().Underlying().(*types.Interface).NumEmbeddeds() {
+			switch e := types.Unalias(p.Constraint().Underlying().(*types.Interface).EmbeddedType(i)).(type) {
+			case *types.Union:
+				for j := range e.Len() {
+					out = append(out, c.sameFields(e.Term(j).Type())...)
+				}
+			default:
+				out = append(out, c.sameFields(e)...)
+			}
+		}
+		return out
+	}
+	if _, ok := t.(*types.Struct); ok {
+		return c.sameFields(t)
+	}
+	return nil
+}
+
+func (c *deliveryCheck) sameFields(t types.Type) (out []string) {
+	for _, n := range c.structs {
+		if types.Identical(t.Underlying(), n.Underlying()) {
+			out = append(out, n.Obj().Name())
+		}
+	}
+	return out
 }
 
 // named returns the named type that t is or points to, or nil.
@@ -204,6 +252,7 @@ func (c *deliveryCheck) makes(p *source, n ast.Node) (out []string) {
 			case *ast.SliceExpr:
 				e = x.X
 			case *ast.StarExpr:
+				add(typeOf(x))
 				e = x.X
 			case *ast.SelectorExpr:
 				if s := p.info.Selections[x]; s != nil && s.Kind() == types.FieldVal {
@@ -218,8 +267,8 @@ func (c *deliveryCheck) makes(p *source, n ast.Node) (out []string) {
 	ast.Inspect(n, func(n ast.Node) bool {
 		switch n := n.(type) {
 		case *ast.CompositeLit:
-			if len(n.Elts) > 0 {
-				add(typeOf(n))
+			if t := p.info.TypeOf(n); t != nil && len(n.Elts) > 0 {
+				out = append(out, c.likeMarked(t)...)
 			}
 		case *ast.Ident:
 			if f, ok := p.info.Uses[n].(*types.Func); ok && f.FullName() == modulePath+"/internal/seal.New" {
@@ -227,8 +276,8 @@ func (c *deliveryCheck) makes(p *source, n ast.Node) (out []string) {
 			}
 		case *ast.CallExpr:
 			switch f := p.info.Types[n.Fun]; {
-			case f.IsType() && len(n.Args) == 1 && typeOf(n.Args[0]) != c.mark(f.Type):
-				add(c.mark(f.Type))
+			case f.IsType() && len(n.Args) == 1 && (c.mark(f.Type) == "" || typeOf(n.Args[0]) != c.mark(f.Type)):
+				out = append(out, c.likeMarked(f.Type)...)
 			case f.IsBuiltin() && len(n.Args) > 0:
 				if id, ok := n.Fun.(*ast.Ident); ok && slices.Contains([]string{"append", "clear", "copy"}, id.Name) {
 					written(n.Args[0])
@@ -318,7 +367,14 @@ func (c *deliveryCheck) function(p *source, d *ast.FuncDecl) {
 	if !d.Name.IsExported() || ofMarked {
 		return
 	}
-	for _, m := range c.holds(sig, map[types.Type]bool{}) {
+	given := c.holds(sig, map[types.Type]bool{})
+	for i := range sig.Params().Len() { // where the caller can read what f puts there
+		switch t := types.Unalias(sig.Params().At(i).Type()).(type) {
+		case *types.Pointer, *types.Chan, *types.Map, *types.Slice:
+			given = append(given, c.holds(t, map[types.Type]bool{})...)
+		}
+	}
+	for _, m := range given {
 		c.found = append(c.found, "gives "+name+" "+m)
 	}
 }
@@ -363,18 +419,24 @@ func TestDeliveryCheck(t *testing.T) {
 	compare(t, "found", found, []string{
 		"gives delivery.Give VerifiedA",
 		"gives delivery.GiveAlias VerifiedA",
+		"gives delivery.GiveChannel VerifiedA",
 		"gives delivery.GiveFunc VerifiedA",
 		"gives delivery.GiveHeld VerifiedA",
 		"gives delivery.GiveInterface VerifiedA",
 		"gives delivery.GiveMap VerifiedA",
 		"gives delivery.GiveOther a",
+		"gives delivery.GiveParameter VerifiedA",
 		"gives delivery.GivePointer VerifiedA",
+		"gives delivery.GiveSlice VerifiedA",
 		"gives delivery.GiveProvenance Provenance",
 		"makes delivery.T.method VerifiedA",
 		"makes delivery.VerifiedA.change VerifiedA",
 		"makes delivery.VerifiedA.change a",
 		"makes delivery.address VerifiedA",
 		"makes delivery.address a",
+		"makes delivery.anonymous VerifiedA",
+		"makes delivery.anonymousConversion VerifiedA",
+		"makes delivery.anonymousContent a",
 		"makes delivery.appends VerifiedA",
 		"makes delivery.appends a",
 		"makes delivery.assign VerifiedA",
@@ -388,10 +450,15 @@ func TestDeliveryCheck(t *testing.T) {
 		"makes delivery.count a",
 		"makes delivery.elided VerifiedA",
 		"makes delivery.elidedPointer VerifiedA",
+		"makes delivery.generic VerifiedA",
+		"makes delivery.genericConversion VerifiedA",
 		"makes delivery.literal VerifiedA",
 		"makes delivery.literalContent a",
 		"makes delivery.ranges VerifiedA",
 		"makes delivery.ranges a",
+		"makes delivery.replace VerifiedA",
+		"makes delivery.replaceContent VerifiedA",
+		"makes delivery.replaceContent a",
 		"makes delivery.stamp Provenance",
 		"makes delivery.stampLater Provenance",
 		"makes delivery.throughAlias VerifiedA",

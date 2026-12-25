@@ -150,10 +150,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // serve answers the next message and reports whether the connection goes on.
 func (s *Server) serve(ctx context.Context, conn *websocket.Conn) bool {
 	data, err := s.agent.read(conn)
-	if err != nil && ctx.Err() != nil {
-		return false // Close has ended the connection, not the peer
-	}
 	if errors.Is(err, errPartial) {
+		if s.closed.Err() != nil {
+			return false // Close has ended the connection, not the peer
+		}
 		err = reject(obs.ReasonMalformed, "the message could not be read")
 	}
 	var answer wire.SignedResponse

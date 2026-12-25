@@ -32,6 +32,7 @@ import (
 
 	"github.com/gorilla/websocket"
 
+	"github.com/sage-x-project/sage/core"
 	"github.com/sage-x-project/sage/core/fetch"
 	"github.com/sage-x-project/sage/core/wire"
 )
@@ -265,7 +266,7 @@ func (c *Conn) exchange(ctx context.Context, message []byte) ([]byte, error) {
 	if err == nil {
 		data, err = c.agent.read(c.ws)
 	}
-	if !stop() {
+	if ended := !stop(); ended && !errors.Is(err, core.ErrAuthentication) {
 		return nil, connectionError{errors.Join(ctx.Err(), err)}
 	}
 	if err == nil {
