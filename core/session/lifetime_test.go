@@ -678,3 +678,35 @@ func TestConcurrentEnd(t *testing.T) {
 		})
 	}
 }
+
+// TestEnded: why a session has ended, without a record. A clock that fails and
+// a session that is not confirmed have not ended it.
+func TestEnded(t *testing.T) {
+	for _, s := range []*Session{nil, {}} {
+		if err := s.Ended(); !errors.Is(err, ErrNoSession) {
+			t.Fatal(err)
+		}
+	}
+	c := clock.NewFixed(t0)
+	i, r := pair(t, DefaultConfig(c))
+	if err := errors.Join(i.Ended(), r.Ended()); err != nil {
+		t.Fatal(err)
+	}
+	c.Set(time.Time{})
+	if err := r.Ended(); err != nil {
+		t.Fatal(err)
+	}
+	c.Set(t0)
+	i.Close()
+	if err := i.Ended(); !errors.Is(err, ErrClosed) {
+		t.Fatal(err)
+	}
+	c.Advance(10*time.Minute - time.Nanosecond)
+	if err := r.Ended(); err != nil {
+		t.Fatal(err)
+	}
+	c.Advance(time.Nanosecond)
+	if err := r.Ended(); !errors.Is(err, ErrExpired) || !erased(r) {
+		t.Fatal(err)
+	}
+}

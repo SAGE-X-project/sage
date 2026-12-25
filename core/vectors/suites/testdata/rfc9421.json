@@ -386,7 +386,7 @@
     {
       "name": "repeated-label",
       "mode": "reject",
-      "description": "E03-06: request-ed25519 as received, with the sig1 member repeated in both dictionaries; rejected when Signature-Input and Signature are parsed (03 §5 step 1).",
+      "description": "E03-06: request-ed25519 as received, with the sig1 member repeated in Signature; Signature-Input and the signature are unchanged; rejected when Signature-Input and Signature are parsed (03 §5 step 1).",
       "input": {
         "body": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/call\",\"params\":{\"name\":\"echo\",\"arguments\":{\"text\":\"hello\"}}}",
         "fields": [
@@ -408,7 +408,7 @@
           ],
           [
             "signature-input",
-            "sig1=(\"@method\" \"@target-uri\" \"@authority\" \"content-type\" \"content-digest\" \"x-sage-did\" \"date\");keyid=\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-1\";alg=\"ed25519\";created=1788609600;nonce=\"8f0c5b1c-0d1a-4c8e-9a51-6d2e4b7f1a10\", sig1=(\"@method\" \"@target-uri\" \"@authority\" \"content-type\" \"content-digest\" \"x-sage-did\" \"date\");keyid=\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-1\";alg=\"ed25519\";created=1788609600;nonce=\"8f0c5b1c-0d1a-4c8e-9a51-6d2e4b7f1a10\""
+            "sig1=(\"@method\" \"@target-uri\" \"@authority\" \"content-type\" \"content-digest\" \"x-sage-did\" \"date\");keyid=\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-1\";alg=\"ed25519\";created=1788609600;nonce=\"8f0c5b1c-0d1a-4c8e-9a51-6d2e4b7f1a10\""
           ],
           [
             "signature",
@@ -856,7 +856,7 @@
     {
       "name": "req-in-request",
       "mode": "reject",
-      "description": "03 §4: request-ed25519 as received, with \"@method\";req covered instead of \"@method\", re-signed; rejected when the covered components are checked (03 §5 step 2).",
+      "description": "03 §4: request-ed25519 as received, with \"@method\";req covered after \"@method\", with the value POST, re-signed; rejected when the covered components are checked (03 §5 step 2).",
       "input": {
         "body": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/call\",\"params\":{\"name\":\"echo\",\"arguments\":{\"text\":\"hello\"}}}",
         "fields": [
@@ -878,11 +878,11 @@
           ],
           [
             "signature-input",
-            "sig1=(\"@method\";req \"@target-uri\" \"@authority\" \"content-type\" \"content-digest\" \"x-sage-did\" \"date\");keyid=\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-1\";alg=\"ed25519\";created=1788609600;nonce=\"8f0c5b1c-0d1a-4c8e-9a51-6d2e4b7f1a10\""
+            "sig1=(\"@method\" \"@method\";req \"@target-uri\" \"@authority\" \"content-type\" \"content-digest\" \"x-sage-did\" \"date\");keyid=\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-1\";alg=\"ed25519\";created=1788609600;nonce=\"8f0c5b1c-0d1a-4c8e-9a51-6d2e4b7f1a10\""
           ],
           [
             "signature",
-            "sig1=:fqnVPm2MK7+QBnXPh2XmAwEIiR7i7M3DvazbJVpBClvxn2sEkPSZW60HUxuHQNw9tSHit7rZFgrsHCfJWa3zCQ==:"
+            "sig1=:0C/0ekflwKG6sWmvH121jORkSchn6lWZCZLzwxqtuAORfreHE0t23zIROqRmpYEJtdtSJmKN3bv9r+k6E8rNCQ==:"
           ]
         ],
         "key_label": "sage-spec/vectors/ed25519/agent-a",
@@ -1270,7 +1270,7 @@
     {
       "name": "keyid-bad-did",
       "mode": "reject",
-      "description": "E03-14: request-ed25519 as received, with keyid did:sage:ethereum:a/b (a path character in the identifier), re-signed; rejected when keyid and the expected signer are checked (03 §5 step 3).",
+      "description": "E03-14: request-ed25519 as received, with keyid and X-SAGE-DID did:sage:ethereum:a/b (a path character in the identifier), re-signed; rejected when keyid and the expected signer are checked (03 §5 step 3).",
       "input": {
         "body": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/call\",\"params\":{\"name\":\"echo\",\"arguments\":{\"text\":\"hello\"}}}",
         "fields": [
@@ -1284,7 +1284,7 @@
           ],
           [
             "x-sage-did",
-            "did:sage:ethereum:0x1111111111111111111111111111111111111111"
+            "did:sage:ethereum:a/b"
           ],
           [
             "content-digest",
@@ -1296,7 +1296,7 @@
           ],
           [
             "signature",
-            "sig1=:ItZyKaybBXJ4Laui42vh/Ue1uHF2lDLp9lqBQCVbFmtAstNdw2NB6C/memDcFs7P0wVFViK0fsDxDyxMv1PkBQ==:"
+            "sig1=:+OC4V0Gff7ybI7miWyIrhoYwaWRiL8l7zQBCCp7ERzmMPtF+HVUnJNuk2BH3Zts6dFapqiM4pb6g3HGLWzfnAw==:"
           ]
         ],
         "key_label": "sage-spec/vectors/ed25519/agent-a",
