@@ -26,6 +26,7 @@ import (
 	"os"
 	"text/tabwriter"
 
+	"github.com/ethereum/go-ethereum/common"
 	"github.com/spf13/cobra"
 
 	"github.com/sage-x-project/sage/adapters/keystore/file"
@@ -226,7 +227,7 @@ func (t *tool) print(s *file.Store, id file.ID, p secret.Bytes) error {
 	w := tabwriter.NewWriter(t.out, 0, 0, 2, ' ', 0)
 	_, _ = fmt.Fprintf(w, "DID\t%s\nrole\t%s\nname\t%s\ntype\t%s\npublic key\t%s\n", id.DID, cli.RoleName(id.Role), id.Name, alg, hex.EncodeToString(public))
 	if id.Role == file.RoleRegistryTx {
-		_, _ = fmt.Fprintf(w, "address\t%s\n", address)
+		_, _ = fmt.Fprintf(w, "address\t%s\n", common.HexToAddress(address).Hex()) // with the EIP-55 checksum
 	}
 	return w.Flush()
 }

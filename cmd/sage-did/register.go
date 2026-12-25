@@ -39,8 +39,6 @@ import (
 	"github.com/sage-x-project/sage/internal/cli"
 )
 
-const maxCapabilitiesFile = did.MaxCapabilitiesBytes + 1
-
 func (t *tool) commit() *cobra.Command {
 	w := &writer{tool: t}
 	var name, description, endpoint, capabilities, application string
@@ -89,7 +87,7 @@ command writes the application to a file, by default below
 		}
 		reg := ethereum.Registration{DID: d, Name: name, Description: description, Endpoint: endpoint}
 		if capabilities != "" {
-			if reg.Capabilities, err = readFile(capabilities, maxCapabilitiesFile); err != nil {
+			if reg.Capabilities, err = readCapabilities(capabilities); err != nil {
 				return err
 			}
 		}
@@ -125,6 +123,9 @@ command writes the application to a file, by default below
 			return errors.Join(err, os.Remove(path))
 		}
 		if err := w.follow(ctx, r, h, err); err != nil {
+			if errors.Is(err, ethereum.ErrRefused) {
+				return errors.Join(err, os.Remove(path))
+			}
 			return err
 		}
 		_, err = fmt.Fprintf(t.out, "committed; the application is in %s\nNext, one minute to one hour from now: sage-did register %s\n", path, d)
@@ -193,7 +194,7 @@ func (t *tool) update() *cobra.Command {
 			var object []byte
 			if capabilities != "" {
 				var err error
-				if object, err = readFile(capabilities, maxCapabilitiesFile); err != nil {
+				if object, err = readCapabilities(capabilities); err != nil {
 					return ethereum.TxHash{}, err
 				}
 			}
@@ -262,12 +263,27 @@ func readApplication(path string) (ethereum.Application, error) {
 	return a, nil
 }
 
-// readFile reads at most limit bytes of a file.
+func readCapabilities(path string) ([]byte, error) {
+	raw, err := readFile(path, did.MaxCapabilitiesBytes)
+	if err != nil {
+		return nil, fmt.Errorf("capabilities: %w", err)
+	}
+	return raw, nil
+}
+
+// readFile reads a file of at most limit bytes.
 func readFile(path string, limit int64) ([]byte, error) {
 	f, err := os.Open(path) // #nosec G304 -- the operator names the file
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = f.Close() }()
-	return io.ReadAll(io.LimitReader(f, limit))
+	raw, err := io.ReadAll(io.LimitReader(f, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(raw)) > limit {
+		return nil, fmt.Errorf("%s is longer than %d bytes", path, limit)
+	}
+	return raw, nil
 }

@@ -30,6 +30,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/sage-x-project/sage/internal/cli"
+	"github.com/sage-x-project/sage/pkg/version"
 )
 
 func main() {
@@ -79,6 +80,7 @@ To register an agent:
   sage-did commit DID --name ... --endpoint ...
   sage-did register DID                     one minute to one hour later
   sage-did activate DID                     after the activation delay`,
+		Version:       version.String(),
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}

@@ -28,6 +28,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/sage-x-project/sage/internal/cli"
+	"github.com/sage-x-project/sage/pkg/version"
 )
 
 func main() {
@@ -59,6 +60,7 @@ A key belongs to a DID and has one role:
 Several keys of one DID and role have different names. A private key never
 leaves the store: no command prints or exports one, and none takes a key or a
 passphrase as an argument.`,
+		Version:       version.String(),
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}

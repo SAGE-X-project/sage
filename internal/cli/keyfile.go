@@ -41,18 +41,24 @@ const privateKeyBytes = 32
 var ErrKeyFile = errors.New("not a private key of this type")
 
 // DecodeKey returns the private key in data as the key store takes it. The
-// format is "hex", 64 digits; "jwk", also inside the {"private_key": ...} that
-// earlier versions of sage-crypto wrote; or "pem".
+// format is "hex", 64 digits; "jwk", also inside the {"private_key": ...} or
+// the {"data": "..."} that earlier versions of sage-crypto wrote; or "pem".
 func DecodeKey(data []byte, format string, want file.KeyType) (secret.Bytes, error) {
 	switch format {
 	case "hex":
 		return decodeHex(data)
 	case "jwk":
 		var old struct {
-			PrivateKey json.RawMessage `json:"private_key"`
+			PrivateKey json.RawMessage `json:"private_key"` // generate --format jwk
+			Data       string          `json:"data"`        // generate --format storage
 		}
-		if json.Unmarshal(data, &old) == nil && len(old.PrivateKey) > 0 {
-			data = old.PrivateKey
+		if json.Unmarshal(data, &old) == nil {
+			switch {
+			case len(old.PrivateKey) > 0:
+				data = old.PrivateKey
+			case old.Data != "":
+				data = []byte(old.Data)
+			}
 		}
 		return decodeLegacy(formats.NewJWKImporter(), data, legacy.KeyFormatJWK, want)
 	case "pem":
@@ -87,7 +93,7 @@ func decodeLegacy(i legacy.KeyImporter, data []byte, format legacy.KeyFormat, wa
 	case *ecdsa.PrivateKey:
 		// The importers also read P-256 and RSA, which no agent key has.
 		if pair.Type() == legacy.KeyTypeSecp256k1 {
-			got, raw = file.KeyTypeSecp256k1, k.D.FillBytes(make([]byte, privateKeyBytes))
+			got, raw = file.KeyTypeSecp256k1, k.D.FillBytes(make([]byte, privateKeyBytes)) //nolint:staticcheck // PrivateKey.Bytes has no secp256k1
 		}
 	case *ecdh.PrivateKey:
 		if k.Curve() == ecdh.X25519() {
