@@ -497,6 +497,10 @@ func TestHintsNameTheApplication(t *testing.T) {
 	if out := c.ok(append(more, "status", testDID)...); !strings.Contains(out, "sage-did withdraw "+testDID+option) {
 		t.Errorf("status printed %q", out)
 	}
+	c.node.edit(func(n *node) { n.made, n.does = n.made.Add(time.Hour), mines })
+	if out := c.ok(append(more, "register", testDID)...); !strings.HasSuffix(out, "sage-did activate "+testDID+"\n") { // it has no --application
+		t.Errorf("register printed %q", out)
+	}
 }
 
 // They have the other flags too: without them the next command would act on
