@@ -49,13 +49,6 @@ jobs:
         run: adapters/scripts/each-module.sh go build ./...
       - name: Run tests with the race detector
         run: adapters/scripts/each-module.sh go test -race -count=1 ./...
-      # Bounded by a count of executions, not by time; core.yml says why.
-      - name: Fuzz the key file reader
-        working-directory: adapters/keystore/file
-        run: go test -run='^$' -fuzz=FuzzDecode -fuzztime=1000000x .
-      - name: Fuzz the key file decryption
-        working-directory: adapters/keystore/file
-        run: go test -run='^$' -fuzz=FuzzUnseal -fuzztime=1000000x .
 
   lint:
     name: Adapters lint

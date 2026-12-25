@@ -306,7 +306,12 @@ func TestLinear(t *testing.T) {
 
 func FuzzParse(f *testing.F) {
 	f.Add(vecSignatureInput, vecSignature)
-	f.Add(`sig1=();keyid="`, `sig1=:`) // the H1 inputs: truncated Signature-Input and Signature
+	// The H1 inputs, a truncated Signature-Input and a truncated Signature:
+	// each made the legacy parser panic. The other field is valid, because
+	// Parse stops at the first field that is not.
+	f.Add(`sig1=();keyid="`, vecSignature)
+	f.Add(vecSignatureInput, `sig1=:`)
+	f.Add(`sig1=();keyid="`, `sig1=:`)
 	f.Add(`sig1=:`, `sig1=();keyid="`)
 	f.Add(`a=("x";p=?1 "y";q=:AA==:);k=1.5;t=tok, b=?0`, `a=:AA==:`)
 	f.Fuzz(func(t *testing.T, input, sig string) {
