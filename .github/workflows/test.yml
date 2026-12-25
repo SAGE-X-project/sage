@@ -46,6 +46,8 @@ jobs:
           cache: true
       - name: Test the suite selector
         run: python3 .github/scripts/test_ci_versions.py
+      - name: Test the module release script
+        run: python3 .github/scripts/test_release_module.py
       - name: Check that every package has a spec version
         run: python3 .github/scripts/ci_versions.py check
       - name: Select suites
