@@ -639,8 +639,10 @@ docs/Todo.md
 **/testdata/verification/
 **/testdata/fuzz/
 testdata/
-# Test inputs of the core module (pinned vectors, API checker fixtures)
+# Test inputs of the core and the adapters (pinned vectors, API checker
+# fixtures, contract bytecode)
 !core/**/testdata/
+!adapters/**/testdata/
 gosec-check.json
 
 # Regenerated code-graph artifacts (see docs/refactoring/README.md)
