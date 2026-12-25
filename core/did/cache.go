@@ -50,11 +50,14 @@ var ErrCache = errors.New("did: invalid cache configuration")
 //     Errors are not kept.
 //   - Calls for one DID that need a read at the same time share one. A call
 //     that waits for it ends with its own context. The read itself does not
-//     end with any context, so that callers that hang up cannot stop it for
-//     the others; the call that makes it can outlive its context. The wrapped
-//     resolver must therefore limit the time of a read.
+//     end with the context of any caller, so that callers that hang up cannot
+//     stop it for the others. Its context ends after MaxResolutionAge, when
+//     what it reads would be too old; the wrapped resolver should limit the
+//     time of a read to much less.
 //   - Lookups of DIDs that are not registered are not bounded: each costs a
-//     read. A host that serves unauthenticated senders needs a rate limit.
+//     read, and the call that makes it, with the message it verifies, stays
+//     until the end of the read, also when the sender has hung up. A host that
+//     serves unauthenticated senders needs a rate limit.
 //
 // It starts no goroutine and is safe for concurrent use if the wrapped
 // resolver is. Every call gets its own copy of the record.
@@ -85,7 +88,8 @@ type read struct {
 // verifiers that use the cache: a verifier with a lower MaxResolutionAge would
 // refuse results that the cache still serves. r must date its observations by
 // the same clock and keep the monotonic reading, without which an entry looks
-// younger after the wall clock was set back.
+// younger after the wall clock was set back. All calls wait while one of them
+// reads c, so c must not block and must not use the cache.
 //
 // A full cache drops the entries that are too old to serve, then the one with
 // the oldest observation, which costs a new read. To find them it looks at
@@ -174,7 +178,9 @@ func (c *CachingResolver) join(key string) (r *read, mine bool, err error) {
 func (c *CachingResolver) run(ctx context.Context, d DID, r *read) {
 	r.err = core.Reject(obs.ReasonResolution, obs.Known("the resolver did not return"))
 	defer c.finish(d, r)
-	rec, o, err := c.resolver.Resolve(context.WithoutCancel(ctx), d)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), c.maxAge)
+	defer cancel()
+	rec, o, err := c.resolver.Resolve(ctx, d)
 	if err != nil {
 		r.err = err
 		return

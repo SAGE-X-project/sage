@@ -990,6 +990,33 @@ func TestCacheCallersThatHangUp(t *testing.T) {
 	})
 }
 
+// TestCacheStalledRead: a registry that stops answering takes a DID away for
+// MaxResolutionAge at most, not until the process ends.
+func TestCacheStalledRead(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := clock.System()
+		r := &registry{answer: func(ctx context.Context, d DID) (Record, Observation, error) {
+			<-ctx.Done()
+			return Record{}, Observation{}, ctx.Err()
+		}}
+		cr := newCache(t, c, r, 8, maxAge(time.Minute))
+		a := cacheDID(t, "a")
+		start := time.Now()
+		first, second := call(context.Background(), cr, a), call(context.Background(), cr, a)
+		for _, res := range []result{<-first, <-second} {
+			if !errors.Is(res.err, context.DeadlineExceeded) {
+				t.Errorf("got %v", res.err)
+			}
+		}
+		if took := time.Since(start); took != time.Minute {
+			t.Errorf("the read ended after %v", took)
+		}
+		r.set(lists(c))
+		resolve(t, cr, a)
+		r.wantReads(t, 2)
+	})
+}
+
 // TestCacheResolverPanics: the panic goes to the call that made the read; the
 // waiting calls are refused, and a later call reads again.
 func TestCacheResolverPanics(t *testing.T) {
