@@ -592,10 +592,15 @@ bindings:
 	@echo "Generating Go bindings from $(CONTRACTS_DIR)/v1/abi..."
 	@CONTRACTS_DIR="$(CONTRACTS_DIR)" GOTOOLCHAIN=$(GOTOOLCHAIN) tools/scripts/gen-bindings.sh
 
-# Fail when the committed bindings differ from freshly generated ones
+# Fail when the committed bindings differ from the ones generated at the pinned
+# commit, or when the frozen bindings of the legacy client were changed
 .PHONY: bindings-check
 bindings-check:
 	@echo "Checking Go contract bindings for drift..."
+	@if [ -d "$(CONTRACTS_DIR)" ] && [ "$$(git -C "$(CONTRACTS_DIR)" rev-parse HEAD)" != "$(CONTRACTS_REF)" ]; then \
+		echo "$(CONTRACTS_DIR) is not at the commit in .contracts-version: run 'make contracts-checkout'"; exit 1; fi
+	@cd pkg/blockchain/ethereum/contracts/agentcardregistry && shasum -a 256 -c SHA256SUMS >/dev/null \
+		|| { echo "The frozen bindings of the legacy client were changed; see the doc.go next to them"; exit 1; }
 	@rm -rf $(REPORTS_DIR)/bindings && CONTRACTS_DIR="$(CONTRACTS_DIR)" GOTOOLCHAIN=$(GOTOOLCHAIN) tools/scripts/gen-bindings.sh $(REPORTS_DIR)/bindings >/dev/null
 	@diff -r $(REPORTS_DIR)/bindings adapters/registry/ethereum/internal/agentcardregistry \
 		|| { echo "Go bindings are out of date: run 'make bindings' and commit the result"; exit 1; }

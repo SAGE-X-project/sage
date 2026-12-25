@@ -16,7 +16,7 @@ version, so a new package must be classified in the same pull request.
 The `core` module is the draft.1.1 implementation. It has its own workflow,
 `core.yml`, which runs on every push, pull request and manual run. The
 modules under `adapters/` are draft.1.1 code too; the Contract Bindings job
-builds the one for the Ethereum registry.
+builds and tests every one of them.
 
 ## What runs
 

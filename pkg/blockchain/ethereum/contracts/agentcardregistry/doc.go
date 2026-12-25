@@ -20,7 +20,8 @@
 // that is deployed today, for the legacy client in pkg/agent/did/ethereum.
 //
 // They were generated from the ABI files of sage-contracts at commit d59fafd
-// and are frozen: `make bindings` no longer writes them, and they go together
-// with the legacy client. The registry of 0.9.0 has its bindings in the module
+// and are frozen: `make bindings` no longer writes them, `make bindings-check`
+// compares them with SHA256SUMS, and they go together with the legacy client.
+// The registry of 0.9.0 has its bindings in the module
 // adapters/registry/ethereum.
 package agentcardregistry

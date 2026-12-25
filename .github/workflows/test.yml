@@ -1298,10 +1298,13 @@ jobs:
       - name: Check Go contract bindings for drift
         run: make bindings-check
 
-      # The adapter is a module of its own, so no ./... of the root reaches it.
-      - name: Build and vet the Ethereum registry adapter
-        working-directory: adapters/registry/ethereum
-        run: test -z "$(gofmt -l .)" && go build ./... && go vet ./...
+      # Every adapter is a module of its own, so no ./... of the root reaches it.
+      - name: Build, vet and test the adapter modules
+        run: |
+          git ls-files 'adapters/**/go.mod' | while read -r mod; do
+            echo "== $mod"
+            (cd "$(dirname "$mod")" && test -z "$(gofmt -l .)" && go build ./... && go vet ./... && go test -race -count=1 ./...) || exit 1
+          done
 
   # Linting and code quality
   lint:

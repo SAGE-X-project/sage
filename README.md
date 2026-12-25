@@ -303,7 +303,7 @@ go test -cover ./...     # Coverage
 
 ### Smart Contract Tests
 
-The contracts and their 219 Hardhat tests live in
+The contracts and their Hardhat tests live in
 [sage-contracts](https://github.com/SAGE-X-project/sage-contracts). This
 repository only checks that the Go bindings in `adapters/registry/ethereum`
 match the ABI published there at the commit pinned in `.contracts-version`.
