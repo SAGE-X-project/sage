@@ -1443,10 +1443,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: SAGE-X-project/sage-spec
-          # Pinned: the vectors this commit is checked against (v1 =
-          # 0.9.0-draft.1.1, published in sage-spec a69e901). Move the pin
-          # in the same pull request that adopts new vectors.
-          ref: a69e9016d30835ee91fa3f7e1c12ebb8e50e0614
+          # Pinned: the vectors this commit is checked against (v1/vectors of
+          # 0.9.0-draft.1.1, sage-spec#86). Move the pin in the same pull
+          # request that adopts new vectors.
+          ref: a4808a724c2184882881fb7ac216e85353f73b91
           path: .sage-spec
 
       - name: Set up Go
@@ -1455,8 +1455,14 @@ jobs:
           go-version: ${{ env.GO_VERSION }}
           cache: true
 
-      - name: Check vectors
-        run: go run ./cmd/sage-vectors check -dir .sage-spec/vectors
+      - name: Check the core against the published vectors
+        run: go run ./cmd/sage-vectors check -dir .sage-spec/v1/vectors
 
-      - name: Check v1 vectors (spec 0.9.0-draft.1.1)
-        run: go run ./cmd/sage-vectors check -dir .sage-spec/v1/vectors -spec 0.9.0-draft.1.1
+      - name: Compare the published vectors with those that the core generates
+        run: diff -r -x README.md -x check core/vectors/suites/testdata .sage-spec/v1/vectors
+
+      # The code outside of core/ implements the older vectors/ of sage-spec.
+      - name: Check the earlier code against its vectors
+        env:
+          SAGE_SPEC_VECTORS: ${{ github.workspace }}/.sage-spec/vectors
+        run: go test -count=1 -run '^TestPublished$' ./pkg/vectors

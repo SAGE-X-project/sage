@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `hpke.CombineSecrets` exported for cross-implementation checks.
 - `adapters/keystore/file`, a module of its own: keeps the signing, KEM and registry transaction keys of agents in encrypted files (XChaCha20-Poly1305, Argon2id). A key is named by its DID, its role and an optional name that allows rotation, never by its KeyID, and the store gives out `crypto.Signer` and `crypto.KEMKey` handles, not private keys. The `Adapter modules` workflow checks every module under `adapters/`.
 - `guard010.CanonicalManifest`: validates an artifact manifest under the same limits as `ManifestCommitment` (up to 8194 JSON members) and returns the canonical bytes that the commitment hashes, so hosts no longer need the lenient `jcs.Canonicalize` for manifests.
+- `sage-vectors` generates and checks the 211 test vectors of 0.9.0-draft.1.1 with the core (`core/vectors/suites.NewRunner`). Its option `-spec` is gone: every file must have that version. `pkg/vectors` still covers the earlier code.
 
 ### Deprecated
 - Legacy APIs with a SAGE 0.10.0 replacement are marked `Deprecated:` (docs/LEGACY_010_DEPRECATION.md, class A). They keep their behavior and, under VERSION_POLICY rule 3, stay at least two minor releases and until v1.8.0:

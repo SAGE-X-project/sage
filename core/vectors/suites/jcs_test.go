@@ -35,8 +35,7 @@ import (
 var update = flag.Bool("update", false, "rewrite testdata/<suite>.json from the suites")
 
 const (
-	spec      = "0.9.0-draft.1.1"
-	generator = "sage-core-vectors 0.9.0-draft.1.1"
+	spec = "0.9.0-draft.1.1"
 	// The published files (sage-spec a69e901 v1/vectors), pinned by
 	// vectors.TestPublishedFiles.
 	published          = "../testdata/v1"
@@ -76,23 +75,11 @@ func TestJCSReproducesPublished(t *testing.T) {
 // that regeneration reproduces it byte for byte. Run with -update to
 // rewrite the files after a deliberate change.
 func TestSuiteFiles(t *testing.T) {
-	crypto, err := Crypto()
+	all, err := NewRunner()
 	if err != nil {
 		t.Fatal(err)
 	}
-	didSuite, err := DID()
-	if err != nil {
-		t.Fatal(err)
-	}
-	sessionSuite, err := Session()
-	if err != nil {
-		t.Fatal(err)
-	}
-	hpkeSuite, err := HPKE()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, s := range []vectors.Suite{JCS(), crypto, didSuite, RFC9421(), sessionSuite, Transport(), hpkeSuite} {
+	for _, s := range all.Suites() {
 		r := runner(t, s, generator)
 		name := vectors.FileName(s.Name)
 		// Verify-mode outputs come from the previous file: this suite's own
