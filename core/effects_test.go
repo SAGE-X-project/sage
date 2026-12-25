@@ -46,7 +46,7 @@ import (
 var background = map[string]string{
 	"session.NewPeer":  "a timer erases an abandoned session (D39)",
 	"session.NewLocal": "a timer erases an abandoned session (D39)",
-	"suites.Session":   "makes test vectors with session.NewLocal",
+	"suites.NewRunner": "makes test vectors with session.NewLocal",
 }
 
 // starts are the functions, by import path, that make something run later.

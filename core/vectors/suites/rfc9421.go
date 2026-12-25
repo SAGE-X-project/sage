@@ -39,9 +39,9 @@ import (
 	"github.com/sage-x-project/sage/core/vectors"
 )
 
-// RFC9421Description is the description of the rfc9421 suite file,
+// rfc9421Description is the description of the rfc9421 suite file,
 // unchanged from draft.1.
-const RFC9421Description = "HTTP Message Signatures profile: covered components, signature base, Signature-Input/Signature headers, Content-Digest (sha-256), keyid = DID#fragment, and response signatures bound to the request with ;req."
+const rfc9421Description = "HTTP Message Signatures profile: covered components, signature base, Signature-Input/Signature headers, Content-Digest (sha-256), keyid = DID#fragment, and response signatures bound to the request with ;req."
 
 // The published vector rfc9421/request-ed25519 and its response.
 const (
@@ -67,16 +67,16 @@ const (
 	respSignature     = `sig1=:9RhFjsLFirHiVYgTKvF3k3rAzD3j//L1Ev6LuFtzQd0WdrOUr5661LAliAkIU/7R+loapmepfaYQPMp8l+/IDA==:`
 )
 
-// RFC9421 returns the rfc9421 suite: the four published vectors, the
+// rfc9421Suite returns the rfc9421 suite: the four published vectors, the
 // errata §11 reject vectors for 03, each rejected at one step of 03 §5, and
 // digest-mismatch-keeps-nonce. Every message is verified with every step of
 // 03 §5 by httpsig.Verifier, whose registry (labelResolver) lists the
 // key_label key for keyid's DID, at the fixed time verify_at (E00-08);
 // request-ecdsa-p256-sha256, whose key type the registry cannot list, is
 // checked by steps 1, 2, 3, 5, 6 and 7.
-func RFC9421() vectors.Suite {
+func rfc9421Suite() vectors.Suite {
 	cases := append(rfc9421Published(), rfc9421Rejects()...)
-	return vectors.Suite{Name: "rfc9421", Description: RFC9421Description,
+	return vectors.Suite{Name: "rfc9421", Description: rfc9421Description,
 		Cases: append(cases, rfc9421KeepsNonce())}
 }
 

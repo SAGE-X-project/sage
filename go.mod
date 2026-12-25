@@ -20,9 +20,9 @@ require (
 	github.com/prometheus/client_golang v1.25.0
 	github.com/sage-x-project/did-go v0.0.0-20261018163844-6cd2c9c6cbe8
 	github.com/sage-x-project/did-go/advanced/sage v0.0.0-20261018163844-6cd2c9c6cbe8
-	github.com/sage-x-project/sage/adapters/keystore/file v0.0.0-00010101000000-000000000000
-	github.com/sage-x-project/sage/adapters/registry/ethereum v0.0.0-00010101000000-000000000000
-	github.com/sage-x-project/sage/core v0.0.0-20261225035949-d88c13b1e3c2
+	github.com/sage-x-project/sage/adapters/keystore/file v0.0.0-20261225123500-3d7ab3b65098
+	github.com/sage-x-project/sage/adapters/registry/ethereum v0.0.0-20261225123500-3d7ab3b65098
+	github.com/sage-x-project/sage/core v0.0.0-20261225123500-3d7ab3b65098
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/pflag v1.0.10
 	github.com/stretchr/testify v1.12.1

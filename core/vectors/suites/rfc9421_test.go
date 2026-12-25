@@ -62,7 +62,7 @@ func publishedRFC9421(t *testing.T) (string, map[string]map[string]any) {
 // published file; the randomised P-256 signature is taken from it and
 // verified.
 func TestRFC9421ReproducesPublished(t *testing.T) {
-	s := RFC9421()
+	s := rfc9421Suite()
 	s.Cases = rfc9421Published()
 	files, err := runner(t, s, publishedGenerator).Generate(os.DirFS(published))
 	if err != nil {

@@ -1,65 +1,103 @@
-// sage-vectors generates and checks the SAGE protocol test vectors published
-// in the sage-spec repository.
+// sage-vectors generates and checks the test vectors of the SAGE specification
+// that this code implements, 0.9.0-draft.1.1, published in sage-spec v1/vectors.
 //
-//	sage-vectors gen   -dir ../sage-spec/vectors   # write (or refresh) every suite
-//	sage-vectors check -dir ../sage-spec/vectors   # verify this implementation against them
-//	sage-vectors list                               # print suites and vector names
+//	sage-vectors check -dir ../sage-spec/v1/vectors   # check this implementation against them
+//	sage-vectors gen   -dir ../sage-spec/v1/vectors   # write every suite again
+//	sage-vectors list                                 # print suites and vector names
 package main
 
 import (
 	"flag"
 	"fmt"
+	"io"
 	"os"
 
-	"github.com/sage-x-project/sage/pkg/vectors"
+	"github.com/sage-x-project/sage/core"
+	"github.com/sage-x-project/sage/core/vectors"
+	"github.com/sage-x-project/sage/core/vectors/suites"
 	"github.com/sage-x-project/sage/pkg/version"
 )
 
-func main() {
-	if len(os.Args) < 2 {
-		usage()
-		os.Exit(2)
-	}
-	fs := flag.NewFlagSet(os.Args[1], flag.ExitOnError)
-	dir := fs.String("dir", "vectors", "directory holding one JSON file per suite")
-	spec := fs.String("spec", "", "check: require this exact spec_version in every file")
-	_ = fs.Parse(os.Args[2:])
+const usage = "usage: sage-vectors <check|gen> -dir DIR, or sage-vectors <list|version>"
 
-	var err error
-	switch os.Args[1] {
-	case "gen", "generate":
-		err = vectors.Generate(*dir)
-		if err == nil {
-			fmt.Printf("wrote %d suites to %s (spec %s, sage %s)\n", len(vectors.Suites()), *dir, vectors.SpecVersion, version.Version)
-		}
-	case "check", "verify":
-		err = vectors.CheckSpec(*dir, *spec)
-		if err == nil {
-			n := 0
-			for _, s := range vectors.Suites() {
-				n += len(s.Cases)
-			}
-			fmt.Printf("ok: %d vectors in %d suites verified against sage %s\n", n, len(vectors.Suites()), version.Version)
-		}
-	case "list":
-		for _, s := range vectors.Suites() {
-			fmt.Printf("%s\n", s.Name)
-			for _, c := range s.Cases {
-				fmt.Printf("  %-32s %s\n", c.Name, c.Mode)
-			}
-		}
-	case "version":
-		fmt.Printf("sage-vectors %s (spec %s)\n", version.Version, vectors.SpecVersion)
-	default:
-		usage()
-		os.Exit(2)
+func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
+
+// run returns the exit status: 1 for a failure and 2 for a wrong command line.
+func run(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		_, _ = fmt.Fprintln(stderr, usage)
+		return 2
+	}
+	flags := flag.NewFlagSet(args[0], flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	dir := flags.String("dir", "", "directory with one JSON file per suite, for check and gen")
+	if err := flags.Parse(args[1:]); err != nil {
+		return 2
+	}
+	command, ok := map[string]func(io.Writer, *vectors.Runner, string) error{
+		"check": check, "gen": generate, "list": list, "version": printVersion,
+	}[args[0]]
+	needsDir := args[0] == "check" || args[0] == "gen"
+	if !ok || flags.NArg() > 0 || needsDir != (*dir != "") {
+		_, _ = fmt.Fprintln(stderr, usage)
+		return 2
+	}
+	runner, err := suites.NewRunner()
+	if err == nil {
+		err = command(stdout, runner, *dir)
 	}
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+		_, _ = fmt.Fprintln(stderr, err)
+		return 1
 	}
+	return 0
 }
 
-func usage() {
-	fmt.Fprintln(os.Stderr, "usage: sage-vectors <gen|check|list|version> [-dir DIR] [-spec VERSION]")
+func check(out io.Writer, runner *vectors.Runner, dir string) error {
+	if err := runner.Check(os.DirFS(dir)); err != nil {
+		return fmt.Errorf("%s: %w", dir, err)
+	}
+	_, err := fmt.Fprintf(out, "ok: %d vectors in %d suites hold (spec %s)\n", runner.Count(), len(runner.Suites()), core.V0_9_0_Draft1_1)
+	return err
+}
+
+// generate keeps the random outputs that the directory already has. It reads
+// and writes inside of the directory only: a link that leads out is refused.
+func generate(out io.Writer, runner *vectors.Runner, dir string) error {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = root.Close() }()
+	files, err := runner.Generate(root.FS())
+	if err != nil {
+		return fmt.Errorf("%s: %w", dir, err)
+	}
+	for _, suite := range runner.Suites() { // always in the same order
+		name := vectors.FileName(suite.Name)
+		if err := root.WriteFile(name, files[name], 0o644); err != nil { // the vectors are public
+			return fmt.Errorf("%s: %w", dir, err)
+		}
+	}
+	_, err = fmt.Fprintf(out, "wrote %d files to %s (spec %s)\n", len(files), dir, core.V0_9_0_Draft1_1)
+	return err
+}
+
+func list(out io.Writer, runner *vectors.Runner, _ string) error {
+	for _, suite := range runner.Suites() {
+		if _, err := fmt.Fprintln(out, suite.Name); err != nil {
+			return err
+		}
+		for _, c := range suite.Cases {
+			if _, err := fmt.Fprintf(out, "  %-32s %s\n", c.Name, c.Mode); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func printVersion(out io.Writer, _ *vectors.Runner, _ string) error {
+	_, err := fmt.Fprintf(out, "sage-vectors %s (spec %s)\n", version.Version, core.V0_9_0_Draft1_1)
+	return err
 }
