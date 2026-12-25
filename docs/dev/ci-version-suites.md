@@ -15,6 +15,8 @@ version, so a new package must be classified in the same pull request.
 
 The `core` module is the draft.1.1 implementation. It has its own workflow,
 `core.yml`, which runs on every push, pull request and manual run.
+`fuzz.yml` fuzzes it, and the modules under `adapters/`, on the pull requests
+that change them and every night.
 
 ## What runs
 
@@ -23,7 +25,7 @@ The `core` module is the draft.1.1 implementation. It has its own workflow,
 | Pull request into a version branch (`spec/**`, `dev`) | always | when affected |
 | Pull request into `main`, any push, manual run | always | always |
 
-- draft.1 suite: `core.yml` (core tests, fuzz, lint, budget), `draft.1 Go
+- draft.1 suite: `core.yml` (core tests, lint, budget), `draft.1 Go
   Tests` (the draft.1 packages with the race detector), Lint, Build,
   Contract Bindings, and Spec Vectors against sage-spec pinned at the commit
   in `test.yml`.
