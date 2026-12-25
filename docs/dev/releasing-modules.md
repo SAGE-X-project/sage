@@ -13,6 +13,12 @@ each by a tag of its own on `main`:
 a tool of this repository; they get no tag. A version from `v2.0.0` on needs a
 module path that ends in `/v2`, which the workflow does not support yet.
 
+While the specification is a draft, a release of `core` or of an adapter has the
+version of the specification that it implements, for example
+`v0.9.0-draft.1.1`. A release that changes only code appends a number,
+`v0.9.0-draft.1.1.1`: the go command takes it for newer than the first one and
+for older than the next draft, `v0.9.0-draft.2`.
+
 Only maintainers may create these tags. GitHub runs the workflow file of the
 commit that a tag names, so the workflow cannot check that itself: the ruleset
 "release tags" of the repository must cover the tags of every module, not only
