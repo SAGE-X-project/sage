@@ -101,7 +101,7 @@ func decodeLegacy(i legacy.KeyImporter, data []byte, format legacy.KeyFormat, wa
 		}
 	}
 	defer clear(raw)
-	if len(raw) != privateKeyBytes || got != want {
+	if got != want {
 		return secret.Bytes{}, fmt.Errorf("%w: want %s", ErrKeyFile, want)
 	}
 	return secret.From(raw), nil
