@@ -74,6 +74,7 @@ func (k TrustedKey) IsZero() bool { return k.pub == nil }
 // recently enough, within the E06-14 limits, and with a signing key chosen by
 // §3.1. Only Evaluate makes one; the zero value holds no agent.
 type Agent struct {
+	rec     **Record // a copy of the accepted record, see Agent.record
 	did     DID
 	signing TrustedKey
 	kem     crypto.X25519PublicKey // the zero value when there is none
@@ -146,7 +147,7 @@ func Evaluate(ctx context.Context, want DID, rec Record, o Observation, p Policy
 	if err != nil {
 		return Agent{}, err
 	}
-	return Agent{did: rec.DID, signing: key, kem: selectKEMKey(rec)}, nil
+	return Agent{did: rec.DID, signing: key, kem: selectKEMKey(rec), rec: keep(rec)}, nil
 }
 
 func checkLimits(rec Record) error {
@@ -196,6 +197,12 @@ func diagnoseFlags(ctx context.Context, rec Record, s core.Settings) {
 	})
 }
 
+// proven reports whether k, which decodes to pub, carries the §4 proof of
+// possession for the DID of rec as stored.
+func proven(rec Record, k Key, pub crypto.PublicKey) bool {
+	return crypto.VerifyPoP(pub, k.KeyData, rec.DID.AsSent(), k.Signature) == nil
+}
+
 func selectSigningKey(rec Record) (TrustedKey, error) {
 	for _, t := range []struct {
 		typ KeyType
@@ -209,7 +216,7 @@ func selectSigningKey(rec Record) (TrustedKey, error) {
 			if err != nil {
 				return TrustedKey{}, core.Reject(obs.ReasonResolution, obs.Known("selected key does not decode"))
 			}
-			if crypto.VerifyPoP(pub, k.KeyData, rec.DID.AsSent(), k.Signature) != nil {
+			if !proven(rec, k, pub) {
 				continue
 			}
 			return TrustedKey{pub: pub, typ: t.typ}, nil
