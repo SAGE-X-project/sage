@@ -122,10 +122,13 @@ func TestPrecheck(t *testing.T) {
 			if ctx.Value(mark{}) != "request" {
 				t.Error("another context")
 			}
-			if v, _ := p.Metadata("trace-id"); v != "a1" {
-				return errors.New("no cookie: secret text")
+			switch v, _ := p.Metadata("trace-id"); v {
+			case "a1":
+				return nil
+			case "rejection":
+				return fmt.Errorf("precheck: %w", core.Reject(obs.ReasonIdentifier, obs.Known("the context id is not a ctxID")))
 			}
-			return nil
+			return errors.New("no cookie: secret text")
 		},
 		before: func(next http.Handler) http.Handler {
 			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -135,16 +138,52 @@ func TestPrecheck(t *testing.T) {
 	})
 	req, _ := signedRequest(t, w.client, w.origin, message(t))
 	w.accepted(t, req)
-	m := message(t)
-	m.Metadata = nil
-	req, _ = signedRequest(t, w.client, w.origin, m)
 	w.reg.take()
-	w.refused(t, w.post(t, req), obs.ReasonCookie)
+	for value, want := range map[string]obs.Reason{"other": obs.ReasonCookie, "rejection": obs.ReasonIdentifier} {
+		m := message(t)
+		m.Metadata = map[string]string{"trace-id": value}
+		req, _ = signedRequest(t, w.client, w.origin, m)
+		w.refused(t, w.post(t, req), want)
+	}
 	if n := w.reg.take(); n != 0 {
 		t.Errorf("%d resolutions", n)
 	}
-	if calls.Load() != 2 {
+	if calls.Load() != 3 {
 		t.Errorf("%d calls", calls.Load())
+	}
+}
+
+// TestRequestContext: the resolver and the handler get the context of the
+// request, so they stop when the peer hangs up or the host's deadline passes.
+func TestRequestContext(t *testing.T) {
+	type mark struct{}
+	marked := func(ctx context.Context) bool { return ctx.Value(mark{}) == "request" }
+	w := newWorld(t, setup{
+		handler: func(ctx context.Context, _ wire.VerifiedMessage) (wire.Response, error) {
+			if !marked(ctx) {
+				t.Error("the handler got another context")
+			}
+			return wire.Response{Outcome: wire.Success}, nil
+		},
+		before: func(next http.Handler) http.Handler {
+			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), mark{}, "request")))
+			})
+		},
+	})
+	resolved := 0
+	w.reg.seen = func(ctx context.Context) {
+		resolved++
+		if !marked(ctx) {
+			t.Error("the resolver got another context")
+		}
+	}
+	req, _ := signedRequest(t, w.client, w.origin, message(t))
+	w.accepted(t, req)
+	w.reg.mu.Lock()
+	defer w.reg.mu.Unlock()
+	if resolved != 2 { // for the HTTP signature and for the envelope
+		t.Errorf("%d resolutions", resolved)
 	}
 }
 

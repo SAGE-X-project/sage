@@ -38,14 +38,18 @@ type ServerOptions struct {
 	// Origin is the scheme and authority under which peers reach this agent,
 	// such as "https://agent-b.example", without a path. Behind a proxy it
 	// is the address of the proxy. A request that was signed for another
-	// address is refused (03 §2, E03-22).
+	// address is refused (03 §2, E03-22), so with a wrong Origin every request
+	// is, with the reason "signature".
 	Origin string
-	// Handler is the application.
+	// Handler is the application. Like Precheck, it is called by several
+	// goroutines at the same time.
 	Handler wire.Handler
 	// Precheck, if set, runs before anything that costs a resolution or a
 	// signature check, and refuses a message by returning an error. It is for
 	// the cookie of 04 §7. Everything it sees is unverified, so it must not
-	// act on it.
+	// act on it. The tracer gets a *core.Rejection as it is, and ReasonCookie
+	// for any other error. An agent that answers HPKE inits must set it, to
+	// hpke.Responder.Precheck.
 	Precheck func(ctx context.Context, p wire.Parsed) error
 }
 
@@ -62,7 +66,11 @@ type ServerOptions struct {
 // net/http knows. It does not recover a panic of the handler.
 //
 // The Server bounds what it reads, not how long it takes: set ReadTimeout and
-// ReadHeaderTimeout on the http.Server.
+// ReadHeaderTimeout on the http.Server. That one answers some requests itself,
+// with another status and without an event: a header section over its
+// MaxHeaderBytes, which must stay above the 64 KiB of 03, malformed HTTP, and an
+// Expect other than 100-continue. A peer that waits for "100 Continue" can see
+// that its headers alone were enough for a refusal.
 type Server struct {
 	agent     *agent
 	responder *wire.Responder
@@ -163,10 +171,21 @@ func (s *Server) read(r *http.Request) (httpsig.Request, wire.Parsed, error) {
 	if err := checkHeaders(r.Header, p); err != nil {
 		return req, p, err
 	}
-	if s.precheck != nil && s.precheck(r.Context(), p) != nil {
-		return req, p, reject(obs.ReasonCookie, "the precheck refused the message")
+	if s.precheck != nil {
+		if err := s.precheck(r.Context(), p); err != nil {
+			return req, p, refusal(err)
+		}
 	}
 	return req, p, nil
+}
+
+// refusal returns the rejection that a Precheck gave, or one for its error.
+func refusal(err error) error {
+	var r *core.Rejection
+	if errors.As(err, &r) {
+		return r
+	}
+	return reject(obs.ReasonCookie, "the precheck refused the message")
 }
 
 // readAll reads a body of at most limit bytes. size is its announced length,
