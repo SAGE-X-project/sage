@@ -1,0 +1,268 @@
+// SAGE - Secure Agent Guarantee Engine
+// Copyright (C) 2025 SAGE-X-project
+//
+// This file is part of SAGE.
+//
+// SAGE is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Lesser General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// SAGE is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU Lesser General Public License for more details.
+//
+// You should have received a copy of the GNU Lesser General Public License
+// along with SAGE. If not, see <https://www.gnu.org/licenses/>.
+package chaintest
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"math/big"
+	"strings"
+	"testing"
+	"time"
+
+	geth "github.com/ethereum/go-ethereum"
+	"github.com/ethereum/go-ethereum/params"
+
+	"github.com/sage-x-project/sage/adapters/registry/ethereum"
+	"github.com/sage-x-project/sage/adapters/registry/ethereum/internal/agentcardregistry"
+	"github.com/sage-x-project/sage/adapters/registry/ethereum/internal/gas"
+	"github.com/sage-x-project/sage/core/crypto"
+	"github.com/sage-x-project/sage/core/did"
+)
+
+func (c *chain) balance() *big.Int {
+	c.t.Helper()
+	b, err := c.backend.Client().BalanceAt(c.t.Context(), c.address, nil)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	return b
+}
+
+// moved returns what the account paid since before, without the fees, which
+// are far below a tenth of the stake here.
+func (c *chain) moved(before, stake *big.Int) string {
+	c.t.Helper()
+	paid := new(big.Int).Sub(before, c.balance())
+	paid.Mul(paid, big.NewInt(10)).Add(paid, new(big.Int).Div(stake, big.NewInt(2))).Div(paid, stake)
+	switch tenths := paid.Int64(); {
+	case tenths >= 10 && tenths <= 11:
+		return "paid"
+	case tenths >= 0 && tenths <= 1:
+		return "nothing"
+	case tenths <= -9:
+		return "returned"
+	default:
+		return fmt.Sprint(tenths)
+	}
+}
+
+// The stake is paid once, comes back before the registration and at the end,
+// and an agent that is closed stays closed.
+func TestStake(t *testing.T) {
+	c := newChain(t)
+	ctx, d, w := t.Context(), parse(t, c.didString()), c.registrar()
+	stake, err := w.Stake(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg := registration(d, signer(t, "ed25519", crypto.NewEd25519Signer))
+	send := func(name, moves string, step func(context.Context) (ethereum.TxHash, error)) {
+		t.Helper()
+		before := c.balance()
+		h, err := step(ctx)
+		c.settle(w, h, err)
+		if got := c.moved(before, stake); got != moves {
+			t.Errorf("%s: %s, want %s", name, got, moves)
+		}
+	}
+	stage := func(a ethereum.Application, want ethereum.Stage) {
+		t.Helper()
+		if p, err := w.Progress(ctx, a); err != nil || p.Stage != want {
+			t.Errorf("stage %d, want %d, %v", p.Stage, want, err)
+		}
+	}
+
+	before := c.balance()
+	a := c.commit(w, reg)
+	if got := c.moved(before, stake); got != "paid" {
+		t.Errorf("commitment: %s", got)
+	}
+	stage(a, ethereum.Committed)
+	if _, err := w.Commit(ctx, a, stake); !errors.Is(err, ethereum.ErrStep) {
+		t.Errorf("committed twice: %v", err)
+	}
+	send("withdrawal", "returned", w.Withdraw)
+	stage(a, ethereum.NotCommitted)
+
+	again := func(ctx context.Context) (ethereum.TxHash, error) { return w.Commit(ctx, a, stake) }
+	send("commitment after the withdrawal", "paid", again)
+	c.pass(time.Hour + time.Minute)
+	stage(a, ethereum.Expired)
+	if _, err := w.Register(ctx, a); !errors.Is(err, ethereum.ErrStep) {
+		t.Errorf("registered too late: %v", err)
+	}
+	send("commitment after the first one expired", "nothing", again)
+
+	// The end of the time that the Registrar gives.
+	p, err := w.Progress(ctx, a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.pass(time.Duration(p.Until.Unix()-int64(c.head().Time)-2) * time.Second)
+	send("registration", "nothing", func(ctx context.Context) (ethereum.TxHash, error) { return w.Register(ctx, a) })
+	stage(a, ethereum.Registered)
+	if _, err := w.Commit(ctx, a, stake); !errors.Is(err, ethereum.ErrStep) {
+		t.Errorf("committed after the registration: %v", err)
+	}
+	c.pass(2 * time.Hour)
+	send("activation", "nothing", func(ctx context.Context) (ethereum.TxHash, error) { return w.Activate(ctx, d) })
+	if _, err := w.Close(ctx, d); !errors.Is(err, ethereum.ErrRefused) {
+		t.Errorf("an active agent was closed: %v", err)
+	}
+	send("deactivation", "nothing", func(ctx context.Context) (ethereum.TxHash, error) { return w.Deactivate(ctx, d) })
+	if _, err := w.Close(ctx, d); !errors.Is(err, ethereum.ErrRefused) {
+		t.Errorf("closed within 30 days: %v", err)
+	}
+	c.pass(30 * 24 * time.Hour)
+	send("deactivation after 30 days", "nothing", func(ctx context.Context) (ethereum.TxHash, error) { return w.Deactivate(ctx, d) })
+	send("activation after 30 days", "nothing", func(ctx context.Context) (ethereum.TxHash, error) { return w.Activate(ctx, d) })
+	send("deactivation before the end", "nothing", func(ctx context.Context) (ethereum.TxHash, error) { return w.Deactivate(ctx, d) })
+	send("end", "returned", func(ctx context.Context) (ethereum.TxHash, error) { return w.Close(ctx, d) })
+	for name, step := range map[string]func(context.Context, did.DID) (ethereum.TxHash, error){"activated": w.Activate, "closed": w.Close} {
+		if _, err := step(ctx, d); !errors.Is(err, ethereum.ErrRefused) {
+			t.Errorf("%s after the end: %v", name, err)
+		}
+	}
+
+	// Nobody gets the DID or the key again, and the stake for the attempt
+	// comes back.
+	taken := registration(d, signer(t, "other", crypto.NewEd25519Signer))
+	reused := registration(parse(t, "did:sage:ethereum:other"), signer(t, "ed25519", crypto.NewEd25519Signer))
+	for name, reg := range map[string]ethereum.Registration{"DID": taken, "key": reused} {
+		a := c.commit(w, reg)
+		c.pass(time.Minute)
+		if _, err := w.Register(ctx, a); !errors.Is(err, ethereum.ErrRefused) {
+			t.Errorf("the %s of a closed agent was registered again: %v", name, err)
+		}
+		send("withdrawal", "returned", w.Withdraw)
+	}
+}
+
+// A node that learns the DID from Register cannot stop the registration to win
+// the time that it needs to register the DID itself.
+func TestOneNodeRefusesARegistration(t *testing.T) {
+	c := newChain(t)
+	reason := map[string]any{"code": 3, "message": "execution reverted: Reveal too soon", "data": "0x08c379a0" +
+		fmt.Sprintf("%064x%064x%x", 32, 15, "Reveal too soon") + strings.Repeat("00", 17)}
+	cfg := ethereum.DefaultConfig(chainID, c.registry.Hex(), c.serve(), c.serveExcept(map[string]map[string]any{"eth_estimateGas": reason}))
+	w, err := ethereum.NewRegistrar(cfg, c.account, big.NewInt(params.Ether/10))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	a, err := w.Apply(ctx, registration(parse(t, c.didString()), signer(t, "ed25519", crypto.NewEd25519Signer)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	warned := func(h ethereum.TxHash, err error) {
+		t.Helper()
+		if !errors.Is(err, ethereum.ErrRefused) || !strings.Contains(err.Error(), "Reveal too soon") {
+			t.Errorf("the refusal is not reported: %v", err)
+		}
+		c.settle(w, h, nil)
+	}
+	warned(w.Commit(ctx, a, big.NewInt(params.Ether/100)))
+	c.pass(time.Minute)
+	warned(w.Register(ctx, a))
+	if p, err := w.Progress(ctx, a); err != nil || p.Stage != ethereum.Registered {
+		t.Errorf("%+v, %v", p, err)
+	}
+}
+
+// The bound for the gas of a registration holds, and is not so high that a
+// Registrar asks for much more than the account needs.
+func TestGasOfARegistration(t *testing.T) {
+	contract, err := agentcardregistry.AgentCardRegistryMetaData.GetAbi()
+	if err != nil {
+		t.Fatal(err)
+	}
+	type shape struct {
+		ed25519, secp256k1                       int
+		kem                                      bool
+		did, name, description, endpoint, skills int
+	}
+	small := []shape{
+		{1, 0, false, 32, 0, 0, 0, 0},
+		{0, 1, false, 32, 0, 0, 0, 0},
+		{0, 1, true, 60, 31, 33, 64, 20},
+		{9, 0, true, 256, 256, 0, 64, 512},
+		{0, 10, false, 256, 1, 1, 1, 9},
+	}
+	// Larger ones need more than a block has under the rules of Amsterdam, or
+	// more than go-ethereum lets an estimate use.
+	large := []shape{
+		{10, 0, false, 256, 256, 4096, 2048, 0},
+		{0, 9, true, 256, 256, 4096, 2048, 512},
+		{1, 0, false, 64, 32, 1024, 256, 16384},
+	}
+	for name, amsterdam := range map[string]bool{"Osaka": false, "Amsterdam": true} {
+		t.Run(name, func(t *testing.T) {
+			c := newChainAt(t, amsterdam)
+			w := c.registrar()
+			shapes := small
+			if !amsterdam {
+				shapes = append(shapes, large...)
+			}
+			for i, s := range shapes {
+				id := fmt.Sprintf("did:sage:ethereum:%d-", i)
+				id += strings.Repeat("x", s.did-len(id))
+				reg := ethereum.Registration{
+					DID: parse(t, id), Name: strings.Repeat("n", s.name),
+					Description: strings.Repeat("d", s.description), Endpoint: strings.Repeat("e", s.endpoint),
+				}
+				if s.skills > 0 {
+					reg.Capabilities = []byte(`{"a":"` + strings.Repeat("c", s.skills-8) + `"}`)
+				}
+				for k := range s.ed25519 {
+					reg.Keys = append(reg.Keys, signer(t, fmt.Sprint("ed", i, k), crypto.NewEd25519Signer))
+				}
+				for k := range s.secp256k1 {
+					reg.Keys = append(reg.Keys, signer(t, fmt.Sprint("k1", i, k), crypto.NewSecp256k1Signer))
+				}
+				if s.kem {
+					reg.KEMKey = kemKey(t, byte(20+i))
+				}
+				a := c.commit(w, reg)
+				c.pass(time.Minute)
+				p := agentcardregistry.AgentCardStorageRegistrationParams{
+					Did: a.DID, Name: a.Name, Description: a.Description, Endpoint: a.Endpoint,
+					Capabilities: a.Capabilities, Salt: [32]byte(a.Salt),
+				}
+				for _, k := range a.Keys {
+					p.Keys, p.KeyTypes, p.Signatures = append(p.Keys, k.Data), append(p.KeyTypes, uint8(k.Type)), append(p.Signatures, k.Proof)
+				}
+				input, err := contract.Pack("registerAgentWithParams", p)
+				if err != nil {
+					t.Fatal(err)
+				}
+				used, err := c.backend.Client().EstimateGas(t.Context(), geth.CallMsg{From: c.address, To: &c.registry, Data: input})
+				if err != nil {
+					t.Fatalf("%+v: %v", s, err)
+				}
+				bound := gas.Register(p, amsterdam)
+				if t.Logf("%+v: %d of %d", s, used, bound); used > bound || used < bound*3/4 {
+					t.Errorf("%+v: uses %d, the bound is %d", s, used, bound)
+				}
+				h, err := w.Withdraw(t.Context())
+				c.settle(w, h, err)
+			}
+		})
+	}
+}

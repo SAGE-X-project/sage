@@ -100,8 +100,12 @@ type node struct {
 type account struct {
 	nonce, pending, gas uint64
 	balance, base, tip  *big.Int
+	blockGas            uint64
+	amsterdam           bool
 	revert              []byte // the answer to eth_estimateGas, if not nil
-	stake               *big.Int
+	revertCode          int
+	stake, deposit      *big.Int
+	committed           commitment
 	sent                []*types.Transaction
 	estimated           []map[string]any
 	receipts            map[common.Hash]receipt
@@ -124,6 +128,7 @@ func newNode(t testing.TB, s state) *node {
 	t.Helper()
 	n := &node{chain: testChain, finalized: 7, account: account{
 		nonce: 5, pending: 5, gas: 100_000, balance: gwei(1e9), base: gwei(10), tip: gwei(1), stake: gwei(1e7),
+		blockGas: 60_000_000, revertCode: 3, deposit: new(big.Int),
 		receipts: map[common.Hash]receipt{},
 	}}
 	for i := range 10 {
@@ -169,7 +174,7 @@ func (n *node) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if name == "eth_estimateGas" && n.account.revert != nil {
 		_ = json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": 1, "error": map[string]any{
-			"code": 3, "message": "execution reverted", "data": hexutil.Bytes(n.account.revert),
+			"code": n.account.revertCode, "message": "execution reverted", "data": hexutil.Bytes(n.account.revert),
 		}})
 		return
 	}
@@ -203,7 +208,11 @@ func (n *node) answer(method string, params []json.RawMessage) (name string, res
 		switch tag {
 		case "finalized":
 		case "latest":
-			return method, types.Header{Difficulty: new(big.Int), Number: big.NewInt(9), BaseFee: n.account.base}, ""
+			h := types.Header{Difficulty: new(big.Int), Number: big.NewInt(9), BaseFee: n.account.base, GasLimit: n.account.blockGas}
+			if n.account.amsterdam {
+				h.BlockAccessListHash = new(common.Hash)
+			}
+			return method, h, ""
 		default:
 			number = hexutil.MustDecodeUint64(tag)
 		}
@@ -229,8 +238,14 @@ func (n *node) answerAccount(method string, params []json.RawMessage) (name stri
 		if string(params[1]) == `"pending"` {
 			return method, hexutil.Uint64(a.pending), ""
 		}
+		if !n.names(params[1], 8) {
+			return method, nil, "not at the block that the other answers come from"
+		}
 		return method, hexutil.Uint64(a.nonce), ""
 	case "eth_getBalance":
+		if !n.names(params[1], 8) {
+			return method, nil, "not at the block that the other answers come from"
+		}
 		return method, (*hexutil.Big)(a.balance), ""
 	case "eth_maxPriorityFeePerGas":
 		return method, (*hexutil.Big)(a.tip), ""
@@ -263,6 +278,14 @@ func (n *node) answerAccount(method string, params []json.RawMessage) (name stri
 	return method, nil, "method not found"
 }
 
+// names reports whether a parameter is the hash of the given block.
+func (n *node) names(param json.RawMessage, number int) bool {
+	var at struct {
+		BlockHash *common.Hash `json:"blockHash"`
+	}
+	return json.Unmarshal(param, &at) == nil && at.BlockHash != nil && *at.BlockHash == n.blocks[number].hash
+}
+
 func (n *node) call(params []json.RawMessage) (name string, result any, failure string) {
 	var msg struct {
 		To    common.Address `json:"to"`
@@ -292,11 +315,23 @@ func (n *node) call(params []json.RawMessage) (name string, result any, failure 
 	if err != nil {
 		return method.Name, nil, err.Error()
 	}
-	if method.Name == "registrationStake" {
-		out, _ := method.Outputs.Pack(n.account.stake)
+	var out []byte
+	switch a := n.account; method.Name {
+	case "registrationStake":
+		out, err = method.Outputs.Pack(a.stake)
+	case "commitmentDeposits":
+		out, err = method.Outputs.Pack(a.deposit)
+	case "registrationCommitments":
+		made := new(big.Int)
+		if !a.committed.made.IsZero() {
+			made.SetInt64(a.committed.made.Unix())
+		}
+		out, err = method.Outputs.Pack(a.committed.hash, made, a.committed.revealed)
+	}
+	if out != nil || err != nil {
 		return method.Name, hexutil.Bytes(out), ""
 	}
-	out, err := n.blocks[i].state.read(method, args)
+	out, err = n.blocks[i].state.read(method, args)
 	if err != nil {
 		return method.Name, nil, err.Error()
 	}

@@ -30,13 +30,14 @@ import (
 	gethcrypto "github.com/ethereum/go-ethereum/crypto"
 
 	"github.com/sage-x-project/sage/adapters/registry/ethereum/internal/agentcardregistry"
+	"github.com/sage-x-project/sage/adapters/registry/ethereum/internal/gas"
 	"github.com/sage-x-project/sage/core/crypto"
 	"github.com/sage-x-project/sage/core/did"
 )
 
-// ErrApplication is returned for a registration that verifiers would not
-// accept, and for an Application that was made for another registry or account
-// or was changed.
+// ErrApplication is returned for a registration that the registry or verifiers
+// would not accept, and for an Application that was made for another registry
+// or account or that is damaged.
 var ErrApplication = errors.New("ethereum: invalid application")
 
 // Registration describes an agent to register.
@@ -52,7 +53,8 @@ type Registration struct {
 	// Keys are the signing keys of the agent, Ed25519 or secp256k1, in the
 	// order in which the registry lists them. Each of them signs its proof of
 	// possession. A verifier uses the first secp256k1 key, and the first
-	// Ed25519 key only if there is none (06-did-sage.md §3.1).
+	// Ed25519 key only if there is none (06-did-sage.md §3.1). The registry
+	// takes ten keys, KEMKey included.
 	Keys []crypto.Signer
 
 	// KEMKey is the key that others encrypt to. Optional: without it the
@@ -63,8 +65,14 @@ type Registration struct {
 // Application is a Registration with the proofs of its keys, for one account
 // on one registry. The registry takes it in two steps, so the host keeps it
 // from Commit to Register; without the salt a committed application cannot be
-// registered. It holds no private key. Whoever reads it before Register learns
-// the DID and the keys that the commitment hides.
+// registered. It holds no private key.
+//
+// Store it where only the owner can read and change it. Whoever reads it before
+// Register learns the DID and the keys that the commitment hides, and can take
+// the DID. Whoever changes it decides what gets registered: a key of their own
+// with a valid proof before Commit, and another endpoint, name, description or
+// capabilities also after it, because the commitment covers only the DID, the
+// keys, the account and the salt.
 type Application struct {
 	ChainID      uint64
 	Registry     string
@@ -86,7 +94,13 @@ type ApplicationKey struct {
 	Proof []byte
 }
 
-const saltBytes = 32
+const (
+	saltBytes = 32
+
+	// maxAgentKeys is how many keys the registry takes for an agent. That is
+	// less than did.MaxKeys, which a verifier accepts.
+	maxAgentKeys = 10
+)
 
 func unfit(why string) error { return fmt.Errorf("%w: %s", ErrApplication, why) }
 
@@ -152,7 +166,8 @@ func prove(ctx context.Context, d did.DID, s crypto.Signer) (ApplicationKey, err
 }
 
 // check makes sure that a, which may come from a file, is for this registry
-// and account, and that a verifier will accept what it registers.
+// and account, and that the registry and a verifier will accept it. It cannot
+// see that a was changed, if the result is still valid.
 func (r *Registrar) check(a Application) error {
 	if a.ChainID != r.reader.chainID || a.Registry != r.address.Hex() || a.Owner != r.from.Hex() {
 		return unfit("made for another registry or account")
@@ -166,8 +181,15 @@ func (r *Registrar) check(a Application) error {
 	if len(a.Salt) != saltBytes {
 		return unfit("the salt is missing")
 	}
-	signing, kem := 0, 0
+	if len(a.Keys) > maxAgentKeys {
+		return unfit("the registry takes at most ten keys")
+	}
+	signing, kem, seen := 0, 0, map[string]bool{}
 	for _, k := range a.Keys {
+		if seen[string(k.Data)] {
+			return unfit("a key is listed twice")
+		}
+		seen[string(k.Data)] = true
 		alg := crypto.AlgEd25519
 		switch k.Type {
 		case did.KeyTypeX25519:
@@ -190,6 +212,9 @@ func (r *Registrar) check(a Application) error {
 	}
 	if signing == 0 || kem > 1 {
 		return unfit("an agent has at least one signing key and at most one X25519 key")
+	}
+	if gas.Register(a.params(), false) > maxTxGas {
+		return unfit("the texts and keys are too large for one transaction")
 	}
 	return nil
 }

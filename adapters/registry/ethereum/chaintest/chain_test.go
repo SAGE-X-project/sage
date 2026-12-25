@@ -19,6 +19,7 @@
 package chaintest
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -104,7 +105,12 @@ type chain struct {
 	node     *rpc.Client // the JSON-RPC interface of the chain
 }
 
-func newChain(t *testing.T) *chain {
+// newChain follows the rules of Ethereum mainnet as of go-ethereum 1.17.10,
+// which end with Osaka. The simulated chain would have those of later forks.
+func newChain(t *testing.T) *chain { return newChainAt(t, false) }
+
+// newChainAt has the rules of Amsterdam too, if asked for, as Sepolia does.
+func newChainAt(t *testing.T, amsterdam bool) *chain {
 	t.Helper()
 	code := bytecode(t)
 	account := signer(t, "account", crypto.NewSecp256k1Signer)
@@ -121,7 +127,15 @@ func newChain(t *testing.T) *chain {
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	socket := filepath.Join(dir, "rpc")
 	c.backend = simulated.NewBackend(types.GenesisAlloc{address: {Balance: big.NewInt(9 * params.Ether)}},
-		func(n *node.Config, _ *ethconfig.Config) { n.IPCPath = socket })
+		func(n *node.Config, e *ethconfig.Config) {
+			n.IPCPath = socket
+			cfg := *e.Genesis.Config
+			cfg.AmsterdamTime, cfg.BogotaTime = nil, nil
+			if amsterdam {
+				cfg.AmsterdamTime = new(uint64)
+			}
+			e.Genesis.Config = &cfg
+		})
 	t.Cleanup(func() { _ = c.backend.Close() })
 	if c.node, err = rpc.DialIPC(t.Context(), socket); err != nil {
 		t.Fatal(err)
@@ -224,14 +238,27 @@ func (c *chain) settle(r *ethereum.Registrar, h ethereum.TxHash, err error) {
 	}
 }
 
-// register registers and activates an agent with the given signing keys.
-func (c *chain) register(r *ethereum.Registrar, d did.DID, keys ...crypto.Signer) {
-	c.t.Helper()
-	ctx := c.t.Context()
-	a, err := r.Apply(ctx, ethereum.Registration{
+// registration describes an agent with the given signing keys.
+func registration(d did.DID, keys ...crypto.Signer) ethereum.Registration {
+	return ethereum.Registration{
 		DID: d, Name: "agent", Description: "an agent", Endpoint: "https://agent.example",
 		Capabilities: []byte(`{"skills":["sum"],"limit":1}`), Keys: keys,
-	})
+	}
+}
+
+// pass adds two blocks, so that the one that a Registrar reads is d later.
+func (c *chain) pass(d time.Duration) {
+	c.t.Helper()
+	c.wait(d)
+	c.backend.Commit()
+	c.backend.Commit()
+}
+
+// commit makes an application and commits the account to it.
+func (c *chain) commit(r *ethereum.Registrar, reg ethereum.Registration) ethereum.Application {
+	c.t.Helper()
+	ctx := c.t.Context()
+	a, err := r.Apply(ctx, reg)
 	if err != nil {
 		c.t.Fatal(err)
 	}
@@ -241,21 +268,34 @@ func (c *chain) register(r *ethereum.Registrar, d did.DID, keys ...crypto.Signer
 	}
 	h, err := r.Commit(ctx, a, stake)
 	c.settle(r, h, err)
-	if _, err := r.Register(ctx, a); !errors.Is(err, ethereum.ErrRefused) || !strings.Contains(err.Error(), "too soon") {
+	return a
+}
+
+// register registers and activates an agent. The second step comes as soon as
+// the Registrar allows it.
+func (c *chain) register(r *ethereum.Registrar, reg ethereum.Registration) {
+	c.t.Helper()
+	ctx := c.t.Context()
+	a := c.commit(r, reg)
+	if _, err := r.Register(ctx, a); !errors.Is(err, ethereum.ErrStep) {
 		c.t.Errorf("registered directly after the commitment: %v", err)
 	}
-	c.wait(2 * time.Minute)
-	c.backend.Commit()
-	h, err = r.Register(ctx, a)
+	c.pass(time.Minute)
+	h, err := r.Register(ctx, a)
 	c.settle(r, h, err)
-	c.wait(2 * time.Hour)
-	c.backend.Commit()
-	h, err = r.Activate(ctx, d)
+	if p, err := r.Progress(ctx, a); err != nil || p.Stage != ethereum.Registered {
+		c.t.Errorf("after the registration: %+v, %v", p, err)
+	}
+	c.pass(2 * time.Hour)
+	h, err = r.Activate(ctx, reg.DID)
 	c.settle(r, h, err)
 }
 
 // serve makes the chain reachable as a JSON-RPC node over HTTP.
-func (c *chain) serve() string {
+func (c *chain) serve() string { return c.serveExcept(nil) }
+
+// serveExcept is serve with other answers to the methods that lie names.
+func (c *chain) serveExcept(lie map[string]map[string]any) string {
 	c.t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
@@ -268,6 +308,11 @@ func (c *chain) serve() string {
 			return
 		}
 		reply := map[string]any{"jsonrpc": "2.0", "id": req.ID}
+		if failure, ok := lie[req.Method]; ok {
+			reply["error"] = failure
+			_ = json.NewEncoder(w).Encode(reply)
+			return
+		}
 		var result json.RawMessage
 		if err := c.node.CallContext(r.Context(), &result, req.Method, req.Params...); err != nil {
 			failure := map[string]any{"code": -32000, "message": err.Error()}
@@ -336,14 +381,25 @@ func TestLifeOfAnAgent(t *testing.T) {
 		"Ed25519":   {ed("ed25519"), k1("secp256k1"), k1("secp256k1")},
 		"secp256k1": {k1("secp256k1"), ed("ed25519"), k1("secp256k1")},
 	} {
-		t.Run(name, func(t *testing.T) { live(t, c.first, c.added, c.both) })
+		t.Run(name, func(t *testing.T) { live(t, newChain(t), c.first, c.added, c.both) })
+		t.Run(name+", Amsterdam", func(t *testing.T) { live(t, newChainAt(t, true), c.first, c.added, c.both) })
 	}
 }
 
-func live(t *testing.T, first, added, both crypto.Signer) {
-	c := newChain(t)
+func kemKey(t *testing.T, fill byte) crypto.X25519PublicKey {
+	t.Helper()
+	k, err := crypto.ParseX25519PublicKey(bytes.Repeat([]byte{fill}, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return k
+}
+
+func live(t *testing.T, c *chain, first, added, both crypto.Signer) {
 	ctx, d, w := t.Context(), parse(t, c.didString()), c.registrar()
-	c.register(w, d, first)
+	reg := registration(d, first)
+	reg.KEMKey = kemKey(t, 9)
+	c.register(w, reg)
 
 	// evaluate returns the key that a verifier uses once the state is final.
 	evaluate := func() (crypto.PublicKey, did.Record, error) {
@@ -368,11 +424,37 @@ func live(t *testing.T, first, added, both crypto.Signer) {
 		rec.Owner != w.Account() || rec.CreatedAt.IsZero() || !rec.Keys[0].Verified {
 		t.Errorf("record %+v", rec)
 	}
+	// kem checks that others encrypt to the key with the given bytes and that
+	// the agent lists it, or that it has none.
+	kem := func(want []byte) {
+		t.Helper()
+		if !bytes.Equal(rec.PublicKEMKey, want) {
+			t.Errorf("KEM key %x, want %x", rec.PublicKEMKey, want)
+		}
+		for _, k := range rec.Keys {
+			if k.Type == did.KeyTypeX25519 && !bytes.Equal(k.KeyData, want) {
+				t.Errorf("the agent lists %x too", k.KeyData)
+			}
+		}
+	}
+	kem(reg.KEMKey.Bytes())
+	h, err := w.SetKEMKey(ctx, d, kemKey(t, 11))
+	c.settle(w, h, err)
+	if _, rec, err = evaluate(); err != nil {
+		t.Fatal(err)
+	}
+	kem(kemKey(t, 11).Bytes())
+	h, err = w.RevokeKey(ctx, d, kemKey(t, 11).Bytes())
+	c.settle(w, h, err)
+	if _, rec, err = evaluate(); err != nil || len(rec.Keys) != 1 {
+		t.Fatalf("after the KEM key was revoked: %v", err)
+	}
+	kem(nil)
 	if _, err := w.RevokeKey(ctx, d, first.Public().Bytes()); !errors.Is(err, ethereum.ErrRefused) {
 		t.Errorf("the last key was revoked: %v", err)
 	}
 
-	h, err := w.Update(ctx, d, "https://moved.example", nil)
+	h, err = w.Update(ctx, d, "https://moved.example", nil)
 	c.settle(w, h, err)
 	h, err = w.AddKey(ctx, d, added)
 	c.settle(w, h, err)
@@ -401,6 +483,14 @@ func live(t *testing.T, first, added, both crypto.Signer) {
 	if _, _, err = evaluate(); !errors.As(err, &refused) || refused.Reason() != obs.ReasonInactive {
 		t.Errorf("deactivated agent: %v", err)
 	}
+	// Again, as after a timeout; the agent still comes back.
+	h, err = w.Deactivate(ctx, d)
+	c.settle(w, h, err)
+	h, err = w.Activate(ctx, d)
+	c.settle(w, h, err)
+	if _, _, err = evaluate(); err != nil {
+		t.Errorf("activated again: %v", err)
+	}
 
 	r, _ := c.resolver()
 	if _, _, err := r.Resolve(ctx, parse(t, "did:sage:ethereum:0x0000000000000000000000000000000000000001")); !errors.Is(err, ethereum.ErrNotFound) {
@@ -413,7 +503,7 @@ func live(t *testing.T, first, added, both crypto.Signer) {
 func TestReorganisation(t *testing.T) {
 	c := newChain(t)
 	name := c.didString()
-	c.register(c.registrar(), parse(t, name), signer(t, "ed25519", crypto.NewEd25519Signer))
+	c.register(c.registrar(), registration(parse(t, name), signer(t, "ed25519", crypto.NewEd25519Signer)))
 	agentID, err := c.bound.DidToAgentId(nil, name)
 	if err != nil {
 		t.Fatal(err)
@@ -479,8 +569,8 @@ func TestReorganisation(t *testing.T) {
 func TestNodesOnDifferentForks(t *testing.T) {
 	a, b := newChain(t), newChain(t)
 	name := a.didString()
-	a.register(a.registrar(), parse(t, name), signer(t, "ed25519", crypto.NewEd25519Signer))
-	b.register(b.registrar(), parse(t, name), signer(t, "other", crypto.NewEd25519Signer))
+	a.register(a.registrar(), registration(parse(t, name), signer(t, "ed25519", crypto.NewEd25519Signer)))
+	b.register(b.registrar(), registration(parse(t, name), signer(t, "other", crypto.NewEd25519Signer)))
 	a.finalize()
 	b.finalize()
 	if a.registry != b.registry {

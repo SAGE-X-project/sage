@@ -17,7 +17,8 @@
 // along with SAGE. If not, see <https://www.gnu.org/licenses/>.
 
 // Package ethereum reads agent records from the AgentCardRegistry of SAGE
-// 0.9.0 on one Ethereum network (06-did-sage.md §3).
+// 0.9.0 on one Ethereum network (06-did-sage.md §3), and writes those of its
+// own agents.
 //
 // Its Resolver is the did.KeyResolver of the chain "ethereum". It returns what
 // the registry says and trusts none of it: did.Evaluate decides which key may
@@ -33,6 +34,9 @@
 // registered pass through a cache, so a host that serves unauthenticated
 // senders limits their rate; otherwise they take the capacity of the nodes
 // from the lookups of others.
+//
+// A Registrar registers agents and changes their keys, in transactions of one
+// account. Only a host that owns agents needs one.
 package ethereum
 
 import (
