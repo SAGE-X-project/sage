@@ -202,16 +202,23 @@ func TestTools(t *testing.T) {
 	}
 	w.run("sage-did", "register", d)
 	applications(0)
-	if err := os.WriteFile(kept[0], application, 0o600); err != nil {
-		t.Fatal(err)
+	// As if "register" had ended before it saw its transaction. Each of these
+	// finds out that the agent is registered, and tidies up.
+	for _, find := range []func(){
+		func() { status("registered") },
+		func() { w.fails("registered already", "sage-did", commit...) },
+		func() { w.run("sage-did", "register", d) },
+	} {
+		if err := os.WriteFile(kept[0], application, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.RemoveAll(filepath.Join(w.home, ".sage", "registered")); err != nil {
+			t.Fatal(err)
+		}
+		find()
+		applications(0)
+		w.fails("registered already", "sage-did", commit...)
 	}
-	if err := os.RemoveAll(filepath.Join(w.home, ".sage", "registered")); err != nil {
-		t.Fatal(err)
-	}
-	status("registered")
-	w.fails("exists", "sage-did", commit...)
-	w.run("sage-did", "register", d)
-	applications(0)
 
 	// The registry would take the stake for the DID again, and refuse only the
 	// next step. That stays so when the account goes on with another DID.

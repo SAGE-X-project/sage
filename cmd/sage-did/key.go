@@ -107,7 +107,9 @@ func (t *tool) change(use, short, done string, send func(context.Context, *ether
 		}
 		if note, err := w.registered(d); err == nil && note == "" {
 			// "register" ended before it saw its transaction, or ran elsewhere.
-			w.tryRemember(d)
+			if err := w.remember(d); err != nil {
+				w.warnNoNote(d, err)
+			}
 		}
 		_, err = fmt.Fprintln(t.out, done)
 		return err

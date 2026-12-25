@@ -114,7 +114,7 @@ func (w *writer) expired(ctx context.Context, r *ethereum.Registrar, d did.DID) 
 	}
 	if p.Stage == ethereum.Registered {
 		// "register" ended before it saw that.
-		if err := w.remember(d); err != nil {
+		if err := w.settle(d, path, a); err != nil {
 			return "", nil, err
 		}
 		return "", nil, w.checkNew(d)
@@ -220,11 +220,22 @@ func (w *writer) remember(d did.DID) error {
 	return locked(func() error { return writeJSON(path, r) })
 }
 
-// tryRemember is remember for a command that has done its work already.
-func (w *writer) tryRemember(d did.DID) {
+// settle notes that d is registered and removes its application a, which no
+// command needs then.
+func (w *writer) settle(d did.DID, path string, a ethereum.Application) error {
 	if err := w.remember(d); err != nil {
-		_, _ = fmt.Fprintf(w.errOut, "warning: \"commit\" will not know that %s is registered: %v\n", d, err)
+		return err
 	}
+	if err := drop(path, a); err != nil {
+		_, _ = fmt.Fprintf(w.errOut, "warning: the agent is registered, but its application is still there: %v\n", err)
+	}
+	return nil
+}
+
+// warnNoNote is for a command that has done its work, but could not note that d
+// is registered.
+func (w *writer) warnNoNote(d did.DID, err error) {
+	_, _ = fmt.Fprintf(w.errOut, "warning: \"commit\" will not know that %s is registered: %v\n", d, err)
 }
 
 // locked calls f while no other run of the tool is in locked.

@@ -141,7 +141,7 @@ func TestOutcomes(t *testing.T) {
 		"register that fails":          {minutes, reverts, []string{"register", testDID}, []string{"in a block and failed", "application is spent", "new DID and new keys", "sage-did withdraw " + testDID}, "", true, 1},
 		"register that nodes refuse":   {minutes, refuses, []string{"register", testDID}, []string{"Not today", "application is spent", "new DID and new keys", "sage-did withdraw " + testDID}, "", true, 0},
 		"register too early":           {time.Second, mines, []string{"register", testDID}, []string{"less than a minute", "sage-did status " + testDID}, "", true, 0},
-		"register too late":            {56 * time.Minute, mines, []string{"register", testDID}, []string{"expired"}, "", true, 0},
+		"register too late":            {56 * time.Minute, mines, []string{"register", testDID}, []string{"too close to its end"}, "", true, 0},
 		"withdraw":                     {minutes, mines, []string{"withdraw", testDID}, nil, "", false, 1},
 		"withdraw, expired":            {expired, mines, []string{"withdraw", testDID}, nil, "", false, 1},
 		"withdraw without an answer":   {minutes, loses, []string{"withdraw", testDID, "--wait", "100ms"}, []string{"may still succeed", `run no "register"`}, "", true, 1},

@@ -64,7 +64,9 @@ nothing. For an agent that is registered, see "resolve".`,
 			if p.Stage == ethereum.Registered {
 				// The registry forgets that this was the application when
 				// the account commits to another one.
-				w.tryRemember(d)
+				if err := w.settle(d, path, a); err != nil {
+					w.warnNoNote(d, err)
+				}
 			}
 		}
 		_, err = fmt.Fprintln(t.out, w.describe(p, d, path))

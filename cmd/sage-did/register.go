@@ -194,12 +194,8 @@ func (w *writer) finish(ctx context.Context, r *ethereum.Registrar, d did.DID) e
 	default:
 		return fmt.Errorf("%w\nThis run sent nothing and showed no node the DID, so you can repeat \"%s\"", err, w.step("register", d))
 	}
-	if err := w.remember(d); err != nil {
+	if err := w.settle(d, path, a); err != nil {
 		return fmt.Errorf("the agent is registered, but \"commit\" would not know that; run \"register\" again: %w", err)
-	}
-	if err := drop(path, a); err != nil {
-		// The note is there, so no command needs the application any more.
-		_, _ = fmt.Fprintf(w.errOut, "warning: the agent is registered, but its application is still there: %v\n", err)
 	}
 	return nil
 }
