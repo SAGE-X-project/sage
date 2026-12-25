@@ -418,8 +418,15 @@ func TestReorganisation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := c.backend.Client().SendTransaction(t.Context(), other); err != nil {
-		t.Fatal(err)
+	// The pool of the node follows the fork a little later. Until then the
+	// nonce is too low for it.
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(time.Millisecond) {
+		if err = c.backend.Client().SendTransaction(t.Context(), other); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal(err)
+		}
 	}
 	c.backend.Commit()
 	c.backend.Commit()
