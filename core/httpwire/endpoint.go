@@ -38,6 +38,8 @@ type EndpointOptions struct {
 	// Origin is the scheme and authority under which peers reach this agent,
 	// as in ServerOptions.
 	Origin string
+	// Plaintext says which requests without TLS are taken, as in ServerOptions.
+	Plaintext Plaintext
 	// Challenge is the constant WWW-Authenticate value of every 401 answer,
 	// such as `Signature realm="agent-b"` (03 §5, Failure reporting).
 	Challenge string
@@ -81,6 +83,7 @@ type EndpointOptions struct {
 type Endpoint struct {
 	agent     *agent
 	origin    string
+	plaintext Plaintext
 	challenge string
 	handler   http.Handler
 	unsigned  []string
@@ -96,10 +99,10 @@ func NewEndpoint(c Config, o EndpointOptions) (*Endpoint, error) {
 		return nil, errors.Join(ErrConfig, err)
 	}
 	unsigned, err := headerNames(o.UnsignedHeaders)
-	if err != nil || o.Handler == nil || o.Challenge == "" || !fieldValue(o.Challenge) {
+	if err != nil || !o.Plaintext.allows(o.Origin) || o.Handler == nil || o.Challenge == "" || !fieldValue(o.Challenge) {
 		return nil, ErrConfig
 	}
-	return &Endpoint{agent: a, origin: o.Origin, challenge: o.Challenge, handler: o.Handler, unsigned: unsigned}, nil
+	return &Endpoint{agent: a, origin: o.Origin, plaintext: o.Plaintext, challenge: o.Challenge, handler: o.Handler, unsigned: unsigned}, nil
 }
 
 type requestKey struct{}
@@ -151,7 +154,10 @@ func (e *Endpoint) diagnose(ctx context.Context, detail string) {
 // read.
 func (e *Endpoint) read(r *http.Request) (httpsig.Request, []string, error) {
 	req := httpsig.Request{Method: r.Method, Header: r.Header}
-	var err error
+	err := e.plaintext.Check(r)
+	if err != nil {
+		return req, nil, err
+	}
 	if req.Target, err = httpsig.TargetFrom(e.origin, r); err != nil {
 		return req, nil, reject(obs.ReasonMalformed, "the request-target is not a path")
 	}

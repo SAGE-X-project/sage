@@ -17,7 +17,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  GO_VERSION: '1.26.11'
+  GO_VERSION: '1.26.12'
   GOTOOLCHAIN: auto
   GOFLAGS: -mod=readonly
 
@@ -27,16 +27,21 @@ defaults:
 
 jobs:
   test:
-    name: Core test
+    name: Core test (Go ${{ matrix.go }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # The two supported Go releases; the first is the toolchain of go.mod.
+        go: ['1.26.12', '1.27.5']
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up Go
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          go-version: ${{ env.GO_VERSION }}
+          go-version: ${{ matrix.go }}
           cache-dependency-path: core/go.mod
       - name: Check formatting
         run: test -z "$(gofmt -l .)"

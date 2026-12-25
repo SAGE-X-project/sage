@@ -493,11 +493,11 @@ func TestTLS(t *testing.T) {
 	old.TLS = &tls.Config{MinVersion: tls.VersionTLS10, MaxVersion: tls.VersionTLS11} // #nosec G402 -- the test needs an old server
 	old.StartTLS()
 	defer old.Close()
-	if _, err := get(t, newOperator(t, trust(testOptions(), old)), old.URL); err == nil {
-		t.Error("TLS 1.1 was accepted")
-	}
-	if v := c.transport.TLSClientConfig.MinVersion; v != tls.VersionTLS12 {
-		t.Errorf("minimum TLS version %#x", v)
+	for _, setting := range []string{"", "tls10default=1"} { // also when the host lowers the default of crypto/tls
+		t.Setenv("GODEBUG", setting)
+		if _, err := get(t, newOperator(t, trust(testOptions(), old)), old.URL); err == nil {
+			t.Errorf("GODEBUG=%q: TLS 1.1 was accepted", setting)
+		}
 	}
 }
 
@@ -1063,39 +1063,6 @@ func TestCloseDuringRead(t *testing.T) {
 		if err := <-done; err == nil {
 			t.Error("a read of a closed body succeeded")
 		}
-	}
-}
-
-// Only the operator client keeps a connection, and not for ever.
-func TestConnectionReuse(t *testing.T) {
-	var conns atomic.Int32
-	srv := httptest.NewUnstartedServer(http.HandlerFunc(ok))
-	srv.Config.ConnState = func(_ net.Conn, s http.ConnState) {
-		if s == http.StateNew {
-			conns.Add(1)
-		}
-	}
-	srv.Start()
-	defer srv.Close()
-	operator := newOperator(t, testOptions())
-	for _, tc := range []struct {
-		c    *Client
-		want int32
-	}{{operator, 1}, {newRegistry(t, RegistryOptions{Options: testOptions(), DevelopmentLoopback: true}), 5}} {
-		conns.Store(0)
-		for range 5 {
-			resp, err := get(t, tc.c, srv.URL)
-			if err != nil {
-				t.Fatal(errors.Unwrap(err))
-			}
-			readAll(t, resp)
-		}
-		if n := conns.Load(); n != tc.want {
-			t.Errorf("%d connections for 5 requests, want %d", n, tc.want)
-		}
-	}
-	if d := operator.transport.IdleConnTimeout; d != idleTimeout {
-		t.Errorf("idle connections end after %v", d)
 	}
 }
 

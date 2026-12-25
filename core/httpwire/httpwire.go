@@ -27,7 +27,9 @@
 // passed every check of both.
 //
 // Signatures do not hide anything: the payload is readable to whoever
-// terminates TLS (08 §5).
+// terminates TLS (08 §5). So both sides need TLS, except to a loopback address
+// when the host allows it: a server by Plaintext, a client by the policy of its
+// fetch.Client (E08-14).
 //
 // For HTTP endpoints that carry no envelope, such as those of an MCP server,
 // there are an Endpoint, which protects an http.Handler, and a Transport, the
