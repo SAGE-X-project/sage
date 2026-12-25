@@ -59,7 +59,8 @@ const (
 )
 
 // bytecode returns the creation bytecode of the contracts, after a check that
-// it is that of the commit the bindings are generated from.
+// the file names the commit that the bindings are generated from. That the
+// bytecode is what this commit compiles to, only running the script shows.
 func bytecode(t *testing.T) map[string]string {
 	t.Helper()
 	raw, err := os.ReadFile("testdata/contracts.json")

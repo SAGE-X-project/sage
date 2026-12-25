@@ -23,6 +23,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strings"
 	"time"
@@ -63,11 +64,14 @@ type Config struct {
 	// Endpoints are the JSON-RPC URLs of the nodes: https, or http to a
 	// loopback address. A record counts only if every one of them returns
 	// the same bytes for the same block, so one endpoint that lies, or that
-	// is on another fork, makes resolution fail instead of deciding it.
+	// is on another fork, makes resolution fail instead of deciding it. What
+	// one endpoint can do is to offer an older block than the others, within
+	// MaxBlockAge.
 	//
 	// There must be at least two, and they must be independent. NewResolver
-	// refuses two URLs with the same host and port; that two hosts belong to
-	// the same operator only the host of the core can know.
+	// refuses two URLs with the same host and port, which catches a mistake
+	// and nothing more: whether two hosts belong to one operator only the
+	// host of the core can know.
 	Endpoints []string
 
 	// SingleTrustedNode allows exactly one endpoint. It is for a node that
@@ -82,9 +86,10 @@ type Config struct {
 	Confirmations uint64
 
 	// MaxBlockAge bounds how far the block that is read may lie behind the
-	// clock. Without it a node that stopped, or one endpoint that names an
-	// old block, would show keys that were revoked long ago. Finality on
-	// Ethereum takes 13 to 20 minutes.
+	// clock. It is also how long one endpoint can hide a revocation, by
+	// offering an old block, so it should be little more than the usual age
+	// of the block that is read. Finality on Ethereum takes 13 to 20 minutes;
+	// with Confirmations a much lower value than the default is right.
 	MaxBlockAge time.Duration
 
 	// Clock dates the observation. It must be the clock of the did.Policy
@@ -164,12 +169,16 @@ func (c Config) endpoints() ([]*endpoint, error) {
 	return out, nil
 }
 
-// origin is the host and port of u, whatever the scheme: http and https on one
-// host are still one node. A trailing dot names the same host.
+// origin is the host and port of u. A trailing dot names the same host, and an
+// IP address has several spellings.
 func origin(u *url.URL) string {
 	port := u.Port()
 	if port == "" {
 		port = map[string]string{"http": "80", "https": "443"}[u.Scheme]
 	}
-	return strings.TrimSuffix(strings.ToLower(u.Hostname()), ".") + "|" + port
+	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
+	if a, err := netip.ParseAddr(host); err == nil {
+		host = a.Unmap().String()
+	}
+	return host + "|" + port
 }

@@ -22,12 +22,14 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -78,8 +80,9 @@ func TestResolve(t *testing.T) {
 	}
 }
 
-// A DID that uses an alias of the chain is looked up in its canonical form,
-// and a stored alias is still the string that the proofs cover (06 §4).
+// A DID that uses an alias of the chain is looked up in its canonical form. The
+// registry stores entries under the string that was registered, so an entry
+// that names another string is not the one that was asked for.
 func TestResolveSpellings(t *testing.T) {
 	s := oneAgent(t)
 	r := newResolver(t, testConfig(newNode(t, s), newNode(t, s)))
@@ -91,9 +94,8 @@ func TestResolveSpellings(t *testing.T) {
 
 	stored := s.with(func(a *agentEntry) { a.Did = alias })
 	r = newResolver(t, testConfig(newNode(t, stored), newNode(t, stored)))
-	rec, _, err = r.Resolve(context.Background(), mustDID(t, testDID))
-	if err != nil || rec.DID.AsSent() != alias {
-		t.Errorf("alias stored: %q, %v", rec.DID.AsSent(), err)
+	if _, _, err = r.Resolve(context.Background(), mustDID(t, testDID)); !errors.Is(err, ErrRecord) {
+		t.Errorf("alias stored: %v", err)
 	}
 }
 
@@ -308,13 +310,50 @@ func TestStale(t *testing.T) {
 	for _, n := range []*node{a, b} {
 		n.edit(func(n *node) { n.blocks[7].time = time.Unix(maxUnix+1, 0) })
 	}
-	if _, _, err := newResolver(t, testConfig(a, b)).Resolve(context.Background(), mustDID(t, testDID)); !errors.Is(err, ErrStale) {
+	if _, _, err := newResolver(t, testConfig(a, b)).Resolve(context.Background(), mustDID(t, testDID)); !errors.Is(err, ErrClock) {
 		t.Errorf("block time out of range: %v", err)
 	}
 	c := testConfig(a, b)
 	c.Clock = clock.NewFixed(time.Time{})
 	if _, _, err := newResolver(t, c).Resolve(context.Background(), mustDID(t, testDID)); !errors.Is(err, clock.ErrNoTime) {
 		t.Errorf("clock without time: %v", err)
+	}
+}
+
+// With a clock that is behind, MaxBlockAge alone would accept an old block. The
+// blocks of the honest endpoints show it, also when another endpoint offers a
+// block that fits the clock.
+func TestClockBehind(t *testing.T) {
+	s := oneAgent(t)
+	for _, tt := range []struct {
+		ahead time.Duration
+		want  error
+	}{{time.Minute, nil}, {time.Minute + time.Second, ErrClock}, {72 * time.Hour, ErrClock}} {
+		a, b, liar := newNode(t, s), newNode(t, s), newNode(t, s)
+		for _, n := range []*node{a, b, liar} {
+			n.edit(func(n *node) { n.blocks[5].time, n.blocks[7].time = testNow, testNow.Add(tt.ahead) })
+		}
+		liar.edit(func(n *node) { n.finalized = 5 })
+		if _, o, err := newResolver(t, testConfig(a, b, liar)).Resolve(context.Background(), mustDID(t, testDID)); !errors.Is(err, tt.want) || (err == nil && o.Block != 5) {
+			t.Errorf("clock behind by %v: block %d, %v", tt.ahead, o.Block, err)
+		}
+	}
+}
+
+type clockFunc func() (time.Time, error)
+
+func (f clockFunc) Now() (time.Time, error) { return f() }
+
+// The observation is dated before the first request, not after the last one.
+func TestObservationTime(t *testing.T) {
+	n := newNode(t, oneAgent(t))
+	c := testConfig(n)
+	c.SingleTrustedNode = true
+	c.Clock = clockFunc(func() (time.Time, error) {
+		return testNow.Add(time.Duration(len(n.seen())) * time.Second), nil
+	})
+	if _, o, err := newResolver(t, c).Resolve(context.Background(), mustDID(t, testDID)); err != nil || !o.At.Equal(testNow) {
+		t.Errorf("observed at %v, %v", o.At, err)
 	}
 }
 
@@ -389,6 +428,12 @@ func TestRecords(t *testing.T) {
 		{"longest capabilities", member(func(a *agentEntry) { a.Capabilities = object(16384) }), nil},
 		{"capabilities too long", member(func(a *agentEntry) { a.Capabilities = object(16385) }), ErrRecord},
 		{"no capabilities", member(func(a *agentEntry) { a.Capabilities = "" }), nil},
+		{"many capabilities", member(func(a *agentEntry) {
+			a.Capabilities = `{"skills":["s"` + strings.Repeat(`,"s"`, 999) + `]}`
+		}), nil},
+		{"nested capabilities", member(func(a *agentEntry) {
+			a.Capabilities = strings.Repeat(`{"a":`, 64) + "1" + strings.Repeat("}", 64)
+		}), nil},
 		{"capabilities with a repeated name", member(func(a *agentEntry) { a.Capabilities = `{"a":1,"a":2}` }), ErrRecord},
 		{"capabilities that are no object", member(func(a *agentEntry) { a.Capabilities = `["a"]` }), ErrRecord},
 		{"capabilities that are no JSON", member(func(a *agentEntry) { a.Capabilities = `{` }), ErrRecord},
@@ -434,8 +479,26 @@ func TestNoContract(t *testing.T) {
 	}
 	a, b := newNode(t, s), newNode(t, s)
 	a.hook, b.hook = empty, empty
-	if _, _, err := newResolver(t, testConfig(a, b)).Resolve(context.Background(), mustDID(t, testDID)); !errors.Is(err, bind.ErrNoCode) {
+	if _, _, err := newResolver(t, testConfig(a, b)).Resolve(context.Background(), mustDID(t, testDID)); !errors.Is(err, bind.ErrNoCode) || !errors.Is(err, ErrNetwork) {
 		t.Errorf("got %v", err)
+	}
+}
+
+// An answer that is not what the contract returns is an invalid record, and
+// the text of the error does not quote it.
+func TestUndecodableAnswer(t *testing.T) {
+	s := oneAgent(t)
+	for _, call := range []string{"getAgentByDID", "getKey"} {
+		a, b := newNode(t, s), newNode(t, s)
+		for _, n := range []*node{a, b} {
+			n.hook = func(w http.ResponseWriter, name string) bool {
+				return name == call && reply(w, "0x"+strings.Repeat("7", 192))
+			}
+		}
+		_, _, err := newResolver(t, testConfig(a, b)).Resolve(context.Background(), mustDID(t, testDID))
+		if !errors.Is(err, ErrRecord) || strings.ContainsAny(err.Error(), "0123456789") {
+			t.Errorf("%s: %v", call, err)
+		}
 	}
 }
 
@@ -456,6 +519,7 @@ func TestConfig(t *testing.T) {
 		{"same origin, other path", func(c *Config) { c.Endpoints = []string{one, "https://RPC.example.:443/other"} }, false},
 		{"same host, other port", func(c *Config) { c.Endpoints = []string{one, "https://rpc.example:8545"} }, true},
 		{"http and https on one port", func(c *Config) { c.Endpoints = []string{"http://127.0.0.1:8545", "https://127.0.0.1:8545"} }, false},
+		{"one address in two spellings", func(c *Config) { c.Endpoints = []string{"https://127.0.0.1", "https://[::ffff:7f00:1]"} }, false},
 		{"third repeats the first", func(c *Config) { c.Endpoints = []string{one, two, one} }, false},
 		{"plain HTTP", func(c *Config) { c.Endpoints[1] = "http://rpc2.example" }, false},
 		{"plain HTTP to loopback", func(c *Config) { c.Endpoints[1] = "http://127.0.0.1:8545" }, true},
@@ -543,6 +607,50 @@ func TestTimeout(t *testing.T) {
 	c := testConfig(newNode(t, s), slow)
 	c.Fetch.Timeout = 250 * time.Millisecond
 	if _, _, err := newResolver(t, c).Resolve(context.Background(), mustDID(t, testDID)); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("got %v", err)
+	}
+}
+
+// Lookups of DIDs that nobody registered can come in any number. All of them
+// together have a bounded number of requests open at one node.
+func TestRequestsAreBounded(t *testing.T) {
+	fake := newNode(t, state{})
+	var open, most atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		now := open.Add(1)
+		defer open.Add(-1)
+		for m := most.Load(); now > m && !most.CompareAndSwap(m, now); m = most.Load() {
+		}
+		time.Sleep(time.Millisecond)
+		fake.ServeHTTP(w, r)
+	}))
+	defer server.Close()
+	c := testConfig(fake)
+	c.Endpoints, c.SingleTrustedNode = []string{server.URL}, true
+	r := newResolver(t, c)
+	var wg sync.WaitGroup
+	for i := range 200 {
+		wg.Go(func() {
+			if _, _, err := r.Resolve(context.Background(), mustDID(t, fmt.Sprintf("did:sage:ethereum:agent-%d", i))); !errors.Is(err, ErrNotFound) {
+				t.Errorf("got %v", err)
+			}
+		})
+	}
+	wg.Wait()
+	if m := most.Load(); m != maxRequests {
+		t.Errorf("%d requests were open at one time, want %d", m, maxRequests)
+	}
+}
+
+// A lookup that waits for a free slot ends with its own context.
+func TestWaitForASlotEnds(t *testing.T) {
+	r := newResolver(t, testConfig(newNode(t, state{}), newNode(t, state{})))
+	for range maxRequests {
+		r.nodes[1].slots <- struct{}{}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	if _, _, err := r.Resolve(ctx, mustDID(t, testDID)); !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("got %v", err)
 	}
 }

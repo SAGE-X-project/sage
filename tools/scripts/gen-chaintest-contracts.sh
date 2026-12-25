@@ -17,7 +17,7 @@ CONTRACTS_DIR="${CONTRACTS_DIR:-$ROOT/.sage-contracts}"
 PIN="$(cat "$ROOT/.contracts-version")"
 OUT="$ROOT/adapters/registry/ethereum/chaintest/testdata/contracts.json"
 
-if [ "$(git -C "$CONTRACTS_DIR" rev-parse HEAD)" != "$PIN" ] || [ -n "$(git -C "$CONTRACTS_DIR" status --porcelain -- v1/ethereum/contracts v1/ethereum/hardhat.config.js)" ]; then
+if [ "$(git -C "$CONTRACTS_DIR" rev-parse HEAD)" != "$PIN" ] || [ -n "$(git -C "$CONTRACTS_DIR" status --porcelain -- v1/ethereum/contracts v1/ethereum/hardhat.config.js v1/ethereum/package.json v1/ethereum/package-lock.json)" ]; then
   echo "gen-chaintest-contracts: $CONTRACTS_DIR is not a clean checkout of $PIN; run 'make contracts-checkout'" >&2
   exit 1
 fi

@@ -26,8 +26,13 @@
 // A host does not have to trust a node. By default two or more independent
 // nodes must return the same bytes for the same finalized block. A failure of
 // any kind is an error; the resolver has no other network, registry or earlier
-// result to fall back to. It does not cache: every call reads the registry, so
-// a host puts did.Cache in front of it.
+// result to fall back to.
+//
+// It does not cache: every call reads the registry, so a host puts
+// did.NewCachingResolver in front of it. Lookups of DIDs that are not
+// registered pass through a cache, so a host that serves unauthenticated
+// senders limits their rate; otherwise they take the capacity of the nodes
+// from the lookups of others.
 package ethereum
 
 import (
@@ -39,6 +44,7 @@ import (
 	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 
 	"github.com/sage-x-project/sage/adapters/registry/ethereum/internal/agentcardregistry"
+	"github.com/sage-x-project/sage/core"
 	"github.com/sage-x-project/sage/core/clock"
 	"github.com/sage-x-project/sage/core/did"
 )
@@ -51,6 +57,11 @@ var ErrNotFound = errors.New("ethereum: agent not registered")
 
 // ErrStale is returned when the block to read is older than MaxBlockAge.
 var ErrStale = errors.New("ethereum: the last readable block is too old")
+
+// ErrClock is returned when an endpoint offers a block that is dated more than
+// a minute after the clock. If the clock is behind, MaxBlockAge would accept
+// blocks that are too old.
+var ErrClock = errors.New("ethereum: a block is dated after the clock")
 
 // Resolver resolves DIDs with one registry on one network. It is safe for
 // concurrent use.
@@ -121,9 +132,14 @@ func (r *Resolver) Resolve(ctx context.Context, d did.DID) (did.Record, did.Obse
 	}
 	ctx, cancel := context.WithTimeout(ctx, r.timeout)
 	defer cancel()
-	b, err := r.nodes.block(ctx, r.confirmations)
+	b, latest, err := r.nodes.block(ctx, r.confirmations)
 	if err != nil {
 		return did.Record{}, did.Observation{}, err
+	}
+	// Of all blocks on offer, not only the one that is read: an endpoint that
+	// offers an old block must not hide that the clock is behind.
+	if newest, ok := unixTime(latest); !ok || newest.Sub(at) > core.RecommendedClockSkew {
+		return did.Record{}, did.Observation{}, ErrClock
 	}
 	if produced, ok := unixTime(b.time); !ok || clock.Elapsed(at, produced) > r.maxBlockAge {
 		return did.Record{}, did.Observation{}, ErrStale

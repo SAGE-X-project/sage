@@ -66,8 +66,11 @@ const (
 	defaultConnectTimeout = 10 * time.Second
 
 	// Bounds of the connections that an operator client keeps for reuse.
-	maxIdleConns = 100
-	idleTimeout  = 90 * time.Second
+	// Without the bound per host, net/http would keep two, and every burst of
+	// requests to one node would open new connections.
+	maxIdleConns        = 100
+	maxIdleConnsPerHost = 16
+	idleTimeout         = 90 * time.Second
 )
 
 // ErrOptions is returned for options without a positive bound, and by a
@@ -172,6 +175,7 @@ func newClient(o Options, p policy, reuse bool) (*Client, error) {
 		DisableCompression:     true, // a signed body must arrive as it was sent
 		DisableKeepAlives:      !reuse,
 		MaxIdleConns:           maxIdleConns,
+		MaxIdleConnsPerHost:    maxIdleConnsPerHost,
 		IdleConnTimeout:        idleTimeout,
 		MaxResponseHeaderBytes: core.SpecMaxHeaderBytes,
 	}

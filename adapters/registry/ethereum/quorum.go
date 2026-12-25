@@ -35,15 +35,17 @@ import (
 	"github.com/ethereum/go-ethereum/rpc"
 )
 
-// maxParallel bounds the requests that one call has open at a time.
-const maxParallel = 8
+// maxRequests bounds the requests that all lookups of a Resolver together have
+// open at one node. Further ones wait, up to the time limit of their lookup.
+const maxRequests = 16
 
 // ErrDisagreement is returned when two endpoints give different answers for
 // the same block.
 var ErrDisagreement = errors.New("ethereum: the endpoints disagree")
 
 // ErrNetwork is returned when an endpoint is on another chain than the
-// configured one, or has no block to read from yet.
+// configured one, has no block to read from yet, or has no contract at the
+// address of the registry.
 var ErrNetwork = errors.New("ethereum: wrong or unready network")
 
 // block is what the resolver needs to know about a block. The hash is the one
@@ -60,6 +62,7 @@ type endpoint struct {
 	chainID uint64
 	rpc     *rpc.Client
 	eth     *ethclient.Client
+	slots   chan struct{} // holds one value for each open request
 }
 
 func newEndpoint(index int, rawURL string, chainID uint64, client *http.Client) (*endpoint, error) {
@@ -67,15 +70,31 @@ func newEndpoint(index int, rawURL string, chainID uint64, client *http.Client) 
 	if err != nil {
 		return nil, err
 	}
-	return &endpoint{index: index, chainID: chainID, rpc: c, eth: ethclient.NewClient(c)}, nil
+	return &endpoint{index: index, chainID: chainID, rpc: c, eth: ethclient.NewClient(c), slots: make(chan struct{}, maxRequests)}, nil
+}
+
+// ask makes one request to the node. Every request goes through it.
+func ask[T any](ctx context.Context, e *endpoint, request func(context.Context) (T, error)) (T, error) {
+	var none T
+	select {
+	case e.slots <- struct{}{}:
+		defer func() { <-e.slots }()
+	case <-ctx.Done():
+		return none, context.Cause(ctx)
+	}
+	answer, err := request(ctx)
+	if err != nil {
+		return none, e.fail(err)
+	}
+	return answer, nil
 }
 
 // checkChain asks the node which chain it is on. It is asked for every
 // resolution, because another node can take over a URL at any time.
 func (e *endpoint) checkChain(ctx context.Context) error {
-	id, err := e.eth.ChainID(ctx)
+	id, err := ask(ctx, e, e.eth.ChainID)
 	if err != nil {
-		return e.fail(err)
+		return err
 	}
 	if !id.IsUint64() || id.Uint64() != e.chainID {
 		return ErrNetwork
@@ -89,9 +108,9 @@ func (e *endpoint) head(ctx context.Context, confirmations uint64) (block, error
 	if confirmations == 0 {
 		return e.block(ctx, "finalized")
 	}
-	latest, err := e.eth.BlockNumber(ctx)
+	latest, err := ask(ctx, e, e.eth.BlockNumber)
 	if err != nil {
-		return block{}, e.fail(err)
+		return block{}, err
 	}
 	if latest < confirmations {
 		return block{}, ErrNetwork
@@ -111,13 +130,17 @@ func (e *endpoint) at(ctx context.Context, number uint64) (block, error) {
 // computes the hash from the members that it knows, which is wrong for a
 // block with members of a later fork.
 func (e *endpoint) block(ctx context.Context, which string) (block, error) {
-	var b *struct {
+	type header struct {
 		Number    *hexutil.Uint64 `json:"number"`
 		Hash      *common.Hash    `json:"hash"`
 		Timestamp *hexutil.Uint64 `json:"timestamp"`
 	}
-	if err := e.rpc.CallContext(ctx, &b, "eth_getBlockByNumber", which, false); err != nil {
-		return block{}, e.fail(err)
+	b, err := ask(ctx, e, func(ctx context.Context) (b *header, err error) {
+		err = e.rpc.CallContext(ctx, &b, "eth_getBlockByNumber", which, false)
+		return b, err
+	})
+	if err != nil {
+		return block{}, err
 	}
 	if b == nil || b.Number == nil || b.Hash == nil || b.Timestamp == nil {
 		return block{}, ErrNetwork
@@ -151,8 +174,9 @@ func (e *endpointError) Unwrap() error { return e.cause }
 type quorum []*endpoint
 
 // block returns the newest block that every endpoint offers for reading, after
-// all of them reported the same hash for it.
-func (q quorum) block(ctx context.Context, confirmations uint64) (block, error) {
+// all of them reported the same hash for it, and the latest time of a block
+// that one of them offers.
+func (q quorum) block(ctx context.Context, confirmations uint64) (read block, latest uint64, err error) {
 	heads, err := parallel(ctx, len(q), func(ctx context.Context, i int) (block, error) {
 		if err := q[i].checkChain(ctx); err != nil {
 			return block{}, err
@@ -160,10 +184,11 @@ func (q quorum) block(ctx context.Context, confirmations uint64) (block, error) 
 		return q[i].head(ctx, confirmations)
 	})
 	if err != nil {
-		return block{}, err
+		return block{}, 0, err
 	}
 	lowest := heads[0]
-	for _, h := range heads[1:] {
+	for _, h := range heads {
+		latest = max(latest, h.time)
 		if h.number < lowest.number {
 			lowest = h
 		}
@@ -175,24 +200,20 @@ func (q quorum) block(ctx context.Context, confirmations uint64) (block, error) 
 		return q[i].at(ctx, lowest.number)
 	})
 	if err != nil {
-		return block{}, err
+		return block{}, 0, err
 	}
 	for _, b := range blocks {
 		if b != lowest {
-			return block{}, ErrDisagreement
+			return block{}, 0, ErrDisagreement
 		}
 	}
-	return lowest, nil
+	return lowest, latest, nil
 }
 
 // same calls f for every endpoint and returns the answer they agree on.
 func (q quorum) same(ctx context.Context, f func(ctx context.Context, e *endpoint) ([]byte, error)) ([]byte, error) {
 	answers, err := parallel(ctx, len(q), func(ctx context.Context, i int) ([]byte, error) {
-		out, err := f(ctx, q[i])
-		if err != nil {
-			return nil, q[i].fail(err)
-		}
-		return out, nil
+		return ask(ctx, q[i], func(ctx context.Context) ([]byte, error) { return f(ctx, q[i]) })
 	})
 	if err != nil {
 		return nil, err
@@ -230,22 +251,16 @@ func (q quorum) CodeAt(context.Context, common.Address, *big.Int) ([]byte, error
 	return nil, ErrNetwork
 }
 
-// parallel calls f(0) to f(n-1), at most maxParallel at a time, and returns
-// the results in order. The first failure ends the other calls and is the one
-// that is returned.
+// parallel calls f(0) to f(n-1) at the same time and returns the results in
+// order. The first failure ends the other calls and is the one that is
+// returned. n is a number of endpoints or of keys, so it is small.
 func parallel[T any](ctx context.Context, n int, f func(ctx context.Context, i int) (T, error)) ([]T, error) {
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	out := make([]T, n)
-	slots := make(chan struct{}, maxParallel)
 	var wg sync.WaitGroup
 	for i := range n {
-		slots <- struct{}{}
 		wg.Go(func() {
-			defer func() { <-slots }()
-			if ctx.Err() != nil {
-				return
-			}
 			v, err := f(ctx, i)
 			if err != nil {
 				cancel(err)

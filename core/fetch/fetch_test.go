@@ -1094,6 +1094,25 @@ func TestConnectionReuse(t *testing.T) {
 			t.Errorf("%d connections for 5 requests, want %d", n, tc.want)
 		}
 	}
+	// Requests at the same time need a connection each, and leave them for the
+	// next ones.
+	conns.Store(0)
+	for range 3 {
+		var open []*http.Response
+		for range maxIdleConnsPerHost {
+			resp, err := get(t, operator, srv.URL)
+			if err != nil {
+				t.Fatal(errors.Unwrap(err))
+			}
+			open = append(open, resp)
+		}
+		for _, resp := range open {
+			readAll(t, resp)
+		}
+	}
+	if n := conns.Load(); n > maxIdleConnsPerHost {
+		t.Errorf("%d connections for 3 times %d requests", n, maxIdleConnsPerHost)
+	}
 	if d := operator.transport.IdleConnTimeout; d != idleTimeout {
 		t.Errorf("idle connections end after %v", d)
 	}

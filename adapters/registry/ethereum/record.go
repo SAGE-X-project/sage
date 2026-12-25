@@ -49,7 +49,7 @@ func invalid(why string) error { return fmt.Errorf("%w: %s", ErrRecord, why) }
 func (r *Resolver) record(opts *bind.CallOpts, d did.DID) (did.Record, error) {
 	agent, err := r.registry.GetAgentByDID(opts, d.String())
 	if err != nil {
-		return did.Record{}, err
+		return did.Record{}, callError(opts.Context, err)
 	}
 	// The registry returns an empty entry for a DID it does not know.
 	if agent.Owner == (common.Address{}) {
@@ -62,7 +62,7 @@ func (r *Resolver) record(opts *bind.CallOpts, d did.DID) (did.Record, error) {
 	rec.Keys, err = parallel(opts.Context, len(agent.KeyHashes), func(ctx context.Context, i int) (did.Key, error) {
 		k, err := r.registry.GetKey(&bind.CallOpts{Context: ctx, BlockHash: opts.BlockHash}, agent.KeyHashes[i])
 		if err != nil {
-			return did.Key{}, err
+			return did.Key{}, callError(ctx, err)
 		}
 		return convertKey(k)
 	})
@@ -72,11 +72,25 @@ func (r *Resolver) record(opts *bind.CallOpts, d did.DID) (did.Record, error) {
 	return rec, nil
 }
 
+// callError returns err if it comes from the quorum. The other errors of the
+// bindings are about the answer that the endpoints agree on, and the text of a
+// decoding error can quote it.
+func callError(ctx context.Context, err error) error {
+	var failed *endpointError
+	switch {
+	case ctx.Err() != nil, errors.As(err, &failed), errors.Is(err, ErrDisagreement):
+		return err
+	case errors.Is(err, bind.ErrNoCode):
+		return fmt.Errorf("%w: %w", ErrNetwork, err)
+	}
+	return invalid("the answer cannot be decoded")
+}
+
 // convert checks everything but the keys, whose number it bounds before they
 // are read.
 func (r *Resolver) convert(a agentcardregistry.AgentCardStorageAgentMetadata, d did.DID) (did.Record, error) {
 	stored, err := did.Parse(a.Did)
-	if err != nil || !stored.Equal(d) {
+	if err != nil || a.Did != d.String() {
 		return did.Record{}, invalid("the stored DID is not the one asked for")
 	}
 	if a.ChainId == nil || !a.ChainId.IsUint64() || a.ChainId.Uint64() != r.chainID {
@@ -116,15 +130,16 @@ func (r *Resolver) convert(a agentcardregistry.AgentCardStorageAgentMetadata, d 
 
 // capabilities returns the member as JSON, or nil when the agent registered
 // none. The strict parser refuses what two readers could read differently,
-// such as a repeated name. Numbers are allowed, because the object is free-form
-// and no signature covers it.
+// such as a repeated name. The object is free-form and no signature covers it,
+// so numbers are allowed and only its size limits the entries; the depth is
+// the most that the parser takes.
 func capabilities(s string) ([]byte, error) {
 	if s == "" {
 		return nil, nil
 	}
-	limits := jcs.TransportLimits()
-	limits.Numbers = true
-	v, err := jcs.Parse([]byte(s), limits)
+	v, err := jcs.Parse([]byte(s), jcs.Limits{
+		MaxBytes: did.MaxCapabilitiesBytes, MaxDepth: jcs.HardMaxDepth, MaxEntries: did.MaxCapabilitiesBytes, Numbers: true,
+	})
 	if err != nil || v.Kind() != jcs.KindObject {
 		return nil, invalid("the capabilities are not a JSON object")
 	}
