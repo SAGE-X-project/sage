@@ -24,6 +24,7 @@ package readme
 import (
 	"context"
 	"crypto/rand"
+	"crypto/x509"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -31,6 +32,7 @@ import (
 
 	"github.com/sage-x-project/sage/adapters/keystore/file"
 	"github.com/sage-x-project/sage/adapters/registry/ethereum"
+	"github.com/sage-x-project/sage/adapters/websocket"
 	"github.com/sage-x-project/sage/core"
 	"github.com/sage-x-project/sage/core/card"
 	"github.com/sage-x-project/sage/core/did"
@@ -89,20 +91,22 @@ func openAgent(self did.DID, keyDir string, passphrase secret.Bytes, network eth
 
 // README: answer messages
 
+// answer is the application.
+func answer(allowed func(did.DID) bool) wire.Handler {
+	return func(_ context.Context, m wire.VerifiedMessage) (wire.Response, error) {
+		// The signature proves who asks. Whether they may is for you to decide.
+		from := m.Provenance().Signer()
+		if !allowed(from) {
+			return wire.Response{Outcome: wire.Failure}, nil
+		}
+		return wire.Response{Outcome: wire.Success, Data: fmt.Appendf(nil, "%s asked %q", from, m.Payload())}, nil
+	}
+}
+
 // newServer answers the messages of other agents at POST /messages. origin is
 // the address that they use, such as "https://agent.example".
-func newServer(agent httpwire.Config, origin string, allowed func(did.DID) bool) (*http.Server, error) {
-	messages, err := httpwire.NewServer(agent, httpwire.ServerOptions{
-		Origin: origin,
-		Handler: func(_ context.Context, m wire.VerifiedMessage) (wire.Response, error) {
-			// The signature proves who asks. Whether they may is for you to decide.
-			from := m.Provenance().Signer()
-			if !allowed(from) {
-				return wire.Response{Outcome: wire.Failure}, nil
-			}
-			return wire.Response{Outcome: wire.Success, Data: fmt.Appendf(nil, "%s asked %q", from, m.Payload())}, nil
-		},
-	})
+func newServer(agent httpwire.Config, origin string, handler wire.Handler) (*http.Server, error) {
+	messages, err := httpwire.NewServer(agent, httpwire.ServerOptions{Origin: origin, Handler: handler})
 	if err != nil {
 		return nil, err
 	}
@@ -115,18 +119,18 @@ func newServer(agent httpwire.Config, origin string, allowed func(did.DID) bool)
 
 // README: send a message
 
-// newClient connects to public addresses only, because the owner of a registry
-// entry chooses its endpoint.
-func newClient(agent httpwire.Config) (*httpwire.Client, error) {
-	connections, err := fetch.NewRegistry(fetch.RegistryOptions{Options: fetch.DefaultOptions()})
-	if err != nil {
-		return nil, err
-	}
-	return httpwire.NewClient(agent, connections)
+// newConnections connects to public addresses only, because the owner of a
+// registry entry chooses its endpoint.
+func newConnections() (*fetch.Client, error) {
+	return fetch.NewRegistry(fetch.RegistryOptions{Options: fetch.DefaultOptions()})
 }
 
 // ask sends a question to the agent peer and returns the answer that it signed.
-func ask(ctx context.Context, agent httpwire.Config, client *httpwire.Client, peer did.DID, question []byte) ([]byte, error) {
+func ask(ctx context.Context, agent httpwire.Config, connections *fetch.Client, peer did.DID, question []byte) ([]byte, error) {
+	client, err := httpwire.NewClient(agent, connections)
+	if err != nil {
+		return nil, err
+	}
 	found, err := did.ResolveAgent(ctx, agent.Resolver, peer, did.Policy{Clock: agent.Clock, Settings: agent.Settings})
 	if err != nil {
 		return nil, err
@@ -143,6 +147,27 @@ func ask(ctx context.Context, agent httpwire.Config, client *httpwire.Client, pe
 
 // README end
 
+// README: use WebSocket
+
+// newSocket answers the same messages over WebSocket. It is an http.Handler.
+func newSocket(agent httpwire.Config, handler wire.Handler) (*websocket.Server, error) {
+	return websocket.NewServer(websocket.Config(agent), websocket.ServerOptions{
+		Handler: handler, Timeouts: websocket.DefaultTimeouts()})
+}
+
+// dial opens a connection, for example to "wss://agent.example/socket". When
+// roots is nil, it trusts the certificate authorities of the system.
+func dial(ctx context.Context, agent httpwire.Config, connections *fetch.Client, roots *x509.CertPool, url string) (*websocket.Conn, error) {
+	client, err := websocket.NewClient(websocket.Config(agent), connections,
+		websocket.ClientOptions{Timeouts: websocket.DefaultTimeouts(), RootCAs: roots})
+	if err != nil {
+		return nil, err
+	}
+	return client.Dial(ctx, url)
+}
+
+// README end
+
 // README: check an agent card
 
 // checkCard verifies a card that should be the one of the agent want. The
@@ -153,6 +178,36 @@ func checkCard(ctx context.Context, agent httpwire.Config, want did.DID, data []
 		return card.VerifiedCard{}, err
 	}
 	return verifier.Verify(ctx, want, data)
+}
+
+// README end
+
+// README: protect an HTTP endpoint
+
+// newEndpoint protects tool, a plain HTTP handler such as that of an MCP
+// server without streaming.
+func newEndpoint(agent httpwire.Config, origin string, tool http.Handler, allowed func(did.DID) bool) (*httpwire.Endpoint, error) {
+	return httpwire.NewEndpoint(agent, httpwire.EndpointOptions{
+		Origin:    origin,
+		Challenge: `Signature realm="my-agent"`,
+		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			request, ok := httpwire.RequestFrom(r.Context())
+			if !ok || !allowed(request.Provenance().Signer()) {
+				w.WriteHeader(http.StatusForbidden)
+				return
+			}
+			tool.ServeHTTP(w, r)
+		}),
+	})
+}
+
+// newHTTPClient signs every request and returns only responses that peer signed.
+func newHTTPClient(agent httpwire.Config, connections *fetch.Client, peer did.DID) (*http.Client, error) {
+	transport, err := httpwire.NewTransport(agent, connections, httpwire.TransportOptions{Peer: peer})
+	if err != nil {
+		return nil, err
+	}
+	return &http.Client{Transport: transport, Timeout: 30 * time.Second}, nil
 }
 
 // README end

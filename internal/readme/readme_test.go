@@ -20,8 +20,10 @@ package readme
 
 import (
 	"context"
+	"crypto/x509"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -42,6 +44,7 @@ import (
 	"github.com/sage-x-project/sage/core/fetch"
 	"github.com/sage-x-project/sage/core/httpwire"
 	"github.com/sage-x-project/sage/core/secret"
+	"github.com/sage-x-project/sage/core/wire"
 )
 
 // goBlocks returns the Go code blocks of a Markdown text.
@@ -155,8 +158,93 @@ func open(t *testing.T, name string, c clock.Clock) httpwire.Config {
 	return agent
 }
 
-// TestExamples runs the examples: alice asks bob over HTTP on a loopback
-// address, and checks his card.
+// serve starts a server with TLS on a loopback address. The result can reach
+// it, which newConnections cannot.
+func serve(t *testing.T, server func(origin string) *http.Server) (string, *fetch.Client, *x509.CertPool) {
+	t.Helper()
+	listener := httptest.NewUnstartedServer(nil)
+	origin := "https://" + listener.Listener.Addr().String()
+	listener.Config = server(origin)
+	listener.Config.ErrorLog = slog.NewLogLogger(slog.DiscardHandler, 0)
+	listener.StartTLS()
+	t.Cleanup(listener.Close)
+	options := fetch.DefaultOptions()
+	options.RootCAs = x509.NewCertPool()
+	options.RootCAs.AddCert(listener.Certificate())
+	connections, err := fetch.NewRegistry(fetch.RegistryOptions{Options: options, DevelopmentLoopback: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return origin, connections, options.RootCAs
+}
+
+// TestEndpoint runs the example of an HTTP endpoint without messages.
+func TestEndpoint(t *testing.T) {
+	now := clock.NewFixed(time.Unix(1788609600, 0))
+	alice, bob, carol := open(t, "alice", now), open(t, "bob", now), open(t, "carol", now)
+	agents := registry{clock: now, records: map[string]did.Record{}}
+	alice.Resolver, bob.Resolver, carol.Resolver = agents, agents, agents
+	for _, a := range []httpwire.Config{alice, bob, carol} {
+		agents.add(t, a, "https://agent.example")
+	}
+	now.Advance(core.RecommendedClockSkew + time.Second)
+
+	tool := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("result")) })
+	origin, loopback, _ := serve(t, func(origin string) *http.Server {
+		endpoint, err := newEndpoint(bob, origin, tool, func(d did.DID) bool { return d.Equal(alice.Self) })
+		if err != nil {
+			t.Fatal(err)
+		}
+		return &http.Server{Handler: endpoint, ReadHeaderTimeout: time.Second}
+	})
+	for _, c := range []struct {
+		name       string
+		from, peer httpwire.Config
+		status     int // 0: no response that the peer signed
+	}{
+		{"allowed", alice, bob, http.StatusOK},
+		{"not allowed", carol, bob, http.StatusForbidden},
+		{"another peer", alice, carol, 0},
+	} {
+		client, err := newHTTPClient(c.from, loopback, c.peer.Self)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, err := client.Post(origin+"/tool", "application/json", strings.NewReader("{}"))
+		if c.status == 0 {
+			if err == nil {
+				_ = r.Body.Close()
+				t.Errorf("%s: status %d", c.name, r.StatusCode)
+			}
+			continue
+		}
+		if err != nil {
+			t.Errorf("%s: %v", c.name, err)
+			continue
+		}
+		body, err := io.ReadAll(r.Body)
+		_ = r.Body.Close()
+		if err != nil || r.StatusCode != c.status || (c.status == http.StatusOK) != (string(body) == "result") {
+			t.Errorf("%s: %d %q, %v", c.name, r.StatusCode, body, err)
+		}
+	}
+	// Without a signature the tool does not run.
+	request, err := http.NewRequestWithContext(t.Context(), http.MethodPost, origin+"/tool", strings.NewReader("{}"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain, err := loopback.RoundTrip(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = plain.Body.Close()
+	if plain.StatusCode != http.StatusUnauthorized {
+		t.Errorf("a request without a signature: %d", plain.StatusCode)
+	}
+}
+
+// TestExamples runs the examples: alice asks bob over HTTP and WebSocket on a
+// loopback address, and checks the card of bob.
 func TestExamples(t *testing.T) {
 	ctx, now := t.Context(), clock.NewFixed(time.Unix(1788609600, 0))
 	if _, err := ethereum.NewResolver(network()); err != nil {
@@ -166,30 +254,30 @@ func TestExamples(t *testing.T) {
 	agents := registry{clock: now, records: map[string]did.Record{}}
 	alice.Resolver, bob.Resolver, carol.Resolver = agents, agents, agents
 
-	listener := httptest.NewUnstartedServer(nil)
-	origin := "http://" + listener.Listener.Addr().String()
-	server, err := newServer(bob, origin, func(d did.DID) bool { return d.Equal(alice.Self) })
+	handler := answer(func(d did.DID) bool { return d.Equal(alice.Self) })
+	socket, err := newSocket(bob, handler)
 	if err != nil {
 		t.Fatal(err)
 	}
-	listener.Config = server
-	listener.Start()
-	t.Cleanup(listener.Close)
+	t.Cleanup(socket.Close)
+	origin, loopback, roots := serve(t, func(origin string) *http.Server {
+		server, err := newServer(bob, origin, handler)
+		if err != nil {
+			t.Fatal(err)
+		}
+		mux := http.NewServeMux()
+		mux.Handle("/", server.Handler)
+		mux.Handle("/socket", socket)
+		server.Handler = mux
+		return server
+	})
 	agents.add(t, alice, "https://alice.example")
 	agents.add(t, bob, origin)
 	agents.add(t, carol, "https://carol.example")
 
-	loopback, err := fetch.NewRegistry(fetch.RegistryOptions{Options: fetch.DefaultOptions(), DevelopmentLoopback: true})
-	if err != nil {
-		t.Fatal(err)
-	}
 	question := func(from httpwire.Config, to did.DID) ([]byte, error) {
 		t.Helper()
-		client, err := httpwire.NewClient(from, loopback)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return ask(ctx, from, client, to, []byte("the time"))
+		return ask(ctx, from, loopback, to, []byte("the time"))
 	}
 
 	// README.md says that a new server refuses every message for a minute.
@@ -205,6 +293,15 @@ func TestExamples(t *testing.T) {
 	if _, err := question(carol, bob.Self); err == nil || errors.Is(err, core.ErrAuthentication) {
 		t.Errorf("an agent that is not allowed: %v", err)
 	}
+	conn, err := dial(ctx, alice, loopback, roots, "wss"+strings.TrimPrefix(origin, "https")+"/socket")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	message := wire.Message{ID: "m-1", Recipient: bob.Self, Payload: []byte("the date")}
+	if r, err := conn.Send(ctx, message); err != nil || string(r.Data()) != fmt.Sprintf("%s asked %q", alice.Self, "the date") {
+		t.Errorf("over WebSocket: %q, %v", r.Data(), err)
+	}
 	delete(agents.records, carol.Self.String())
 	if _, err := question(carol, bob.Self); !errors.Is(err, core.ErrAuthentication) {
 		t.Errorf("an agent that is not registered: %v", err)
@@ -212,11 +309,11 @@ func TestExamples(t *testing.T) {
 	if _, err := question(alice, carol.Self); !errors.Is(err, core.ErrAuthentication) {
 		t.Errorf("a message to an agent that is not registered: %v", err)
 	}
-	client, err := newClient(alice)
+	public, err := newConnections()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ask(ctx, alice, client, bob.Self, nil); !errors.Is(err, fetch.ErrURL) && !errors.Is(err, fetch.ErrAddress) {
+	if _, err := ask(ctx, alice, public, bob.Self, nil); !errors.Is(err, fetch.ErrURL) && !errors.Is(err, fetch.ErrAddress) {
 		t.Errorf("the client of README.md connects to a loopback address: %v", err)
 	}
 

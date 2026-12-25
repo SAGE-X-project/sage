@@ -4,7 +4,7 @@ SAGE is a Go library that you embed in an agent or in an MCP host. It gives a pr
 
 - **Integrity.** Messages, HTTP requests and their responses are signed. A changed, repeated or redirected one is refused.
 - **Origin.** A sender is a decentralized identifier (DID) such as `did:sage:ethereum:my-agent`. Its keys are in a registry contract on Ethereum, each signing key with a proof that the agent holds it.
-- **Encryption.** The core seals records with session keys. The handshake that gives two agents such keys is not in the core yet, so messages between agents rely on TLS for now.
+- **Encryption.** Two agents can agree on session keys with HPKE and seal data with them. This version of the specification defines no message that carries sealed data, so messages between agents rely on TLS, which SAGE requires. See [Session keys](#session-keys).
 
 SAGE is not a server or an agent framework. It does not decide what a sender may do, and it does not inspect the content of a message.
 
@@ -32,7 +32,7 @@ The releases of this repository up to `v1.5.2` are earlier code with another wir
 
 ## What SAGE does not protect against
 
-- **Readers of the content.** A signature hides nothing. Whoever terminates TLS can read a message. Use `https`, as the specification requires for every address except loopback.
+- **Readers of the content.** A signature hides nothing. Whoever terminates TLS can read a message, such as a proxy in front of the agent. Clients and servers refuse to talk without TLS. You can allow it for a loopback address and, for a server, behind a proxy that terminates TLS.
 - **A sender that lies.** A valid signature proves who sent a message, not that it is true, harmless or allowed. The name, the description and the metadata of an agent are its own words.
 - **A stolen key, until it is revoked.** A revocation counts when its block is final, on Ethereum after 13 to 20 minutes. A verifier may use an earlier answer of the registry for up to 5 minutes more.
 - **A mix-up of networks.** A DID does not name its network. Give each program one network and one registry for a chain.
@@ -44,27 +44,29 @@ The chapters of the specification list what else is open, under "Known residual 
 
 | Module | What it does | Direct dependencies |
 |---|---|---|
-| `github.com/sage-x-project/sage/core` | the protocol: signatures, messages, DIDs, agent cards, sessions | `filippo.io/edwards25519`, `github.com/decred/dcrd/dcrec/secp256k1/v4`, `golang.org/x/crypto` |
+| `github.com/sage-x-project/sage/core` | the protocol: signatures, messages over HTTP, DIDs, agent cards, handshake, sessions | `filippo.io/edwards25519`, `github.com/decred/dcrd/dcrec/secp256k1/v4`, `golang.org/x/crypto` |
 | `github.com/sage-x-project/sage/adapters/keystore/file` | keeps private keys in encrypted files | `core`, `golang.org/x/crypto` |
 | `github.com/sage-x-project/sage/adapters/registry/ethereum` | reads the registry, registers agents and changes their entries | `core`, `github.com/ethereum/go-ethereum` |
-| `github.com/sage-x-project/sage` | the command-line tools and the [earlier code](#earlier-code) | `core`, both adapters and those in [go.mod](go.mod) |
+| `github.com/sage-x-project/sage/adapters/websocket` | carries messages over WebSocket | `core`, `github.com/gorilla/websocket` |
+| `github.com/sage-x-project/sage` | the command-line tools and the [earlier code](#earlier-code) | `core`, the adapters and those in [go.mod](go.mod) |
 
-CI fails when `core` or an adapter imports anything else ([core](core/scripts/check-budget.sh), [adapters](adapters/scripts/check-budget.sh)). The core opens no file, reads no environment variable and prints nothing. Only its package `fetch` opens connections.
+CI fails when `core` or an adapter imports anything else ([core](core/scripts/check-budget.sh), [adapters](adapters/scripts/check-budget.sh)). The core opens no file, reads no environment variable and prints nothing. Only its package `fetch` opens connections; for these, Go itself reads the DNS settings and the certificate authorities of the system.
 
 ## Quick start
 
-You need Go 1.26 or later. The modules have no version tag yet, so name a commit of the branch `spec/0.9.0-draft.1.1`:
+You need Go 1.26 or later. The version of a module will be the one of the specification, `v0.9.0-draft.1.1`, with a tag that begins with the directory of the module, such as `core/v0.9.0-draft.1.1`. There are no such tags yet, so name a commit of the branch `spec/0.9.0-draft.1.1`:
 
 ```bash
 git ls-remote https://github.com/SAGE-X-project/sage.git spec/0.9.0-draft.1.1   # prints the newest COMMIT
 go get github.com/sage-x-project/sage/core@COMMIT
 go get github.com/sage-x-project/sage/adapters/keystore/file@COMMIT
 go get github.com/sage-x-project/sage/adapters/registry/ethereum@COMMIT
+go get github.com/sage-x-project/sage/adapters/websocket@COMMIT         # only for WebSocket
 ```
 
 `go get` does not take the name of this branch. For the root module, `@latest` is the earlier code.
 
-The examples leave out the imports: `file` and `ethereum` are the two adapters, the other SAGE packages are in `core/`. CI compiles and runs them ([internal/readme](internal/readme/example_test.go)).
+The examples leave out the imports: `file`, `ethereum` and `websocket` are the adapters, the other SAGE packages are in `core/`. CI compiles and runs them ([internal/readme](internal/readme/example_test.go)).
 
 ### Open an agent
 
@@ -122,20 +124,22 @@ func openAgent(self did.DID, keyDir string, passphrase secret.Bytes, network eth
 `core/httpwire` carries signed messages over HTTP. The handler gets a message only after every check has passed. Every refused message gets the same answer, and the reason goes to your log.
 
 ```go
+// answer is the application.
+func answer(allowed func(did.DID) bool) wire.Handler {
+	return func(_ context.Context, m wire.VerifiedMessage) (wire.Response, error) {
+		// The signature proves who asks. Whether they may is for you to decide.
+		from := m.Provenance().Signer()
+		if !allowed(from) {
+			return wire.Response{Outcome: wire.Failure}, nil
+		}
+		return wire.Response{Outcome: wire.Success, Data: fmt.Appendf(nil, "%s asked %q", from, m.Payload())}, nil
+	}
+}
+
 // newServer answers the messages of other agents at POST /messages. origin is
 // the address that they use, such as "https://agent.example".
-func newServer(agent httpwire.Config, origin string, allowed func(did.DID) bool) (*http.Server, error) {
-	messages, err := httpwire.NewServer(agent, httpwire.ServerOptions{
-		Origin: origin,
-		Handler: func(_ context.Context, m wire.VerifiedMessage) (wire.Response, error) {
-			// The signature proves who asks. Whether they may is for you to decide.
-			from := m.Provenance().Signer()
-			if !allowed(from) {
-				return wire.Response{Outcome: wire.Failure}, nil
-			}
-			return wire.Response{Outcome: wire.Success, Data: fmt.Appendf(nil, "%s asked %q", from, m.Payload())}, nil
-		},
-	})
+func newServer(agent httpwire.Config, origin string, handler wire.Handler) (*http.Server, error) {
+	messages, err := httpwire.NewServer(agent, httpwire.ServerOptions{Origin: origin, Handler: handler})
 	if err != nil {
 		return nil, err
 	}
@@ -145,23 +149,23 @@ func newServer(agent httpwire.Config, origin string, allowed func(did.DID) bool)
 }
 ```
 
-Serve it with `ServeTLS`, or behind a proxy that terminates TLS.
+Serve it with `ServeTLS`. The server refuses every message that arrives without TLS. Behind a proxy that terminates TLS, set `Plaintext: httpwire.PlaintextBehindProxy` in the `ServerOptions`; then nothing but the proxy may reach the server.
 
 ### Send a message
 
 ```go
-// newClient connects to public addresses only, because the owner of a registry
-// entry chooses its endpoint.
-func newClient(agent httpwire.Config) (*httpwire.Client, error) {
-	connections, err := fetch.NewRegistry(fetch.RegistryOptions{Options: fetch.DefaultOptions()})
-	if err != nil {
-		return nil, err
-	}
-	return httpwire.NewClient(agent, connections)
+// newConnections connects to public addresses only, because the owner of a
+// registry entry chooses its endpoint.
+func newConnections() (*fetch.Client, error) {
+	return fetch.NewRegistry(fetch.RegistryOptions{Options: fetch.DefaultOptions()})
 }
 
 // ask sends a question to the agent peer and returns the answer that it signed.
-func ask(ctx context.Context, agent httpwire.Config, client *httpwire.Client, peer did.DID, question []byte) ([]byte, error) {
+func ask(ctx context.Context, agent httpwire.Config, connections *fetch.Client, peer did.DID, question []byte) ([]byte, error) {
+	client, err := httpwire.NewClient(agent, connections)
+	if err != nil {
+		return nil, err
+	}
 	found, err := did.ResolveAgent(ctx, agent.Resolver, peer, did.Policy{Clock: agent.Clock, Settings: agent.Settings})
 	if err != nil {
 		return nil, err
@@ -178,6 +182,31 @@ func ask(ctx context.Context, agent httpwire.Config, client *httpwire.Client, pe
 ```
 
 `Send` returns only a response that the peer signed for this message.
+
+### Use WebSocket
+
+A connection carries the same messages. Give the server the same `httpwire.Config` as `newServer`: with a replay store of its own, it would accept a message a second time that the other server has had already.
+
+```go
+// newSocket answers the same messages over WebSocket. It is an http.Handler.
+func newSocket(agent httpwire.Config, handler wire.Handler) (*websocket.Server, error) {
+	return websocket.NewServer(websocket.Config(agent), websocket.ServerOptions{
+		Handler: handler, Timeouts: websocket.DefaultTimeouts()})
+}
+
+// dial opens a connection, for example to "wss://agent.example/socket". When
+// roots is nil, it trusts the certificate authorities of the system.
+func dial(ctx context.Context, agent httpwire.Config, connections *fetch.Client, roots *x509.CertPool, url string) (*websocket.Conn, error) {
+	client, err := websocket.NewClient(websocket.Config(agent), connections,
+		websocket.ClientOptions{Timeouts: websocket.DefaultTimeouts(), RootCAs: roots})
+	if err != nil {
+		return nil, err
+	}
+	return client.Dial(ctx, url)
+}
+```
+
+`Send` of the connection returns only a signed answer, as over HTTP. The specification names no path for WebSocket, so tell your peers which one you use. `http.Server.Shutdown` does not end these connections; call `Close` of the `websocket.Server`.
 
 ### Check an agent card
 
@@ -197,7 +226,43 @@ func checkCard(ctx context.Context, agent httpwire.Config, want did.DID, data []
 
 ### HTTP endpoints without messages
 
-An MCP server has an HTTP format of its own and cannot use `/messages`. For such endpoints, `core/httpsig` signs and verifies plain HTTP requests and responses (RFC 9421), with the same keys, resolver and replay store. See `Signer` and `Verifier` in the package documentation: `go doc github.com/sage-x-project/sage/core/httpsig`.
+An MCP server has an HTTP format of its own and cannot use `/messages`. An `Endpoint` verifies plain HTTP requests and signs the responses (RFC 9421), with the same keys, resolver and replay store.
+
+```go
+// newEndpoint protects tool, a plain HTTP handler such as that of an MCP
+// server without streaming.
+func newEndpoint(agent httpwire.Config, origin string, tool http.Handler, allowed func(did.DID) bool) (*httpwire.Endpoint, error) {
+	return httpwire.NewEndpoint(agent, httpwire.EndpointOptions{
+		Origin:    origin,
+		Challenge: `Signature realm="my-agent"`,
+		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			request, ok := httpwire.RequestFrom(r.Context())
+			if !ok || !allowed(request.Provenance().Signer()) {
+				w.WriteHeader(http.StatusForbidden)
+				return
+			}
+			tool.ServeHTTP(w, r)
+		}),
+	})
+}
+
+// newHTTPClient signs every request and returns only responses that peer signed.
+func newHTTPClient(agent httpwire.Config, connections *fetch.Client, peer did.DID) (*http.Client, error) {
+	transport, err := httpwire.NewTransport(agent, connections, httpwire.TransportOptions{Peer: peer})
+	if err != nil {
+		return nil, err
+	}
+	return &http.Client{Transport: transport, Timeout: 30 * time.Second}, nil
+}
+```
+
+`connections` comes from `newConnections`. An `Endpoint` holds the whole request and the whole response in memory, and cannot stream.
+
+The client signs the method, the address, the body with its content type, the date and its DID, but no other header, such as `Mcp-Session-Id` of MCP. The handler gets only signed headers, unless you name others in `UnsignedHeaders`. Anyone on the way can change those.
+
+### Session keys
+
+`core/hpke` is the handshake in which two agents agree on a session, and `core/session` seals and opens its records. 0.9.0-draft.1.1 defines no message that carries such a record, so do not expect another implementation to understand one. See `go doc github.com/sage-x-project/sage/core/hpke`.
 
 ## Tools
 
