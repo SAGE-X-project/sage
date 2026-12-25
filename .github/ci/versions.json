@@ -39,6 +39,8 @@
     "docs/...",
     ".github/workflows/core.yml",
     ".github/workflows/adapters.yml",
+    ".github/workflows/fuzz.yml",
+    "scripts/fuzz.sh",
     "*.md"
   ],
   "graph_configs": [

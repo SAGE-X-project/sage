@@ -18,7 +18,10 @@ The `core` module is the draft.1.1 implementation. It has its own workflow,
 modules under `adapters/` are draft.1.1 code too. Their workflow,
 `adapters.yml`, runs on the same events and covers every `go.mod` under
 `adapters/`. A new adapter needs a file `allowed-imports` that lists the
-packages it may import (`adapters/scripts/check-budget.sh`).
+packages it may import (`adapters/scripts/check-budget.sh`). `fuzz.yml` fuzzes
+`core` and the adapters on the pull requests that change them, when such a
+change reaches `dev` or a version branch, and, once it is on `main`, every
+night.
 
 ## What runs
 
@@ -27,10 +30,10 @@ packages it may import (`adapters/scripts/check-budget.sh`).
 | Pull request into a version branch (`spec/**`, `dev`) | always | when affected |
 | Pull request into `main`, any push, manual run | always | always |
 
-- draft.1 suite: `core.yml` (core tests, fuzz, lint, budget), `adapters.yml`
-  (the same for the adapter modules), `draft.1 Go Tests` (the draft.1
-  packages with the race detector), Lint, Build, Contract Bindings, and Spec
-  Vectors against sage-spec pinned at the commit in `test.yml`.
+- draft.1 suite: `core.yml` (core tests, lint, budget), `adapters.yml` (the
+  same for the adapter modules), `draft.1 Go Tests` (the draft.1 packages with
+  the race detector), Lint, Build, Contract Bindings, and Spec Vectors against
+  sage-spec pinned at the commit in `test.yml`.
 - 0.10 and 0.11 jobs: Native Resource Primitives, Registry Fixture Check,
   Registry Source Shard 0-8, Registry Source Checks and Go Tests. Go Tests
   runs every package except registry011 (the shards run it) and holds the
