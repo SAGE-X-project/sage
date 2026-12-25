@@ -80,10 +80,6 @@ func TestSuiteFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	paths, err := filepath.Glob("testdata/*.json")
-	if err != nil || len(paths) != len(all.Suites()) {
-		t.Errorf("%d files for %d suites, %v", len(paths), len(all.Suites()), err)
-	}
 	for _, s := range all.Suites() {
 		r := runner(t, s, generator)
 		name := vectors.FileName(s.Name)
@@ -113,6 +109,10 @@ func TestSuiteFiles(t *testing.T) {
 		if err := r.Check(fstest.MapFS{name: {Data: stored}}); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+	paths, err := filepath.Glob("testdata/*.json")
+	if err != nil || len(paths) != len(all.Suites()) {
+		t.Errorf("%d files for %d suites, %v", len(paths), len(all.Suites()), err)
 	}
 }
 

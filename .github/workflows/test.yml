@@ -1429,8 +1429,8 @@ jobs:
   # implementation must reproduce (deterministic), verify (verify-only) or
   # refuse (reject) every vector. A failure here means the wire format drifted
   # from the specification. Only when the change is intended, regenerate the
-  # files (in core/: go test ./vectors/suites -run TestSuiteFiles -update; in
-  # sage-spec: make vectors) and open a sage-spec PR.
+  # files (in core/: go test ./vectors/suites -run TestSuiteFiles -update), copy
+  # them to v1/vectors of sage-spec and open a pull request there.
   spec-vectors:
     name: Spec Vectors (sage-spec)
     runs-on: ubuntu-latest
