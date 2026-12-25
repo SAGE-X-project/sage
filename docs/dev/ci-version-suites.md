@@ -14,9 +14,9 @@ package that no other version names, including version-neutral packages.
 version, so a new package must be classified in the same pull request.
 
 The `core` module is the draft.1.1 implementation. It has its own workflow,
-`core.yml`, which runs on every push, pull request and manual run. The
-modules under `adapters/` are draft.1.1 code too. Their workflow,
-`adapters.yml`, runs on the same events and covers every `go.mod` under
+`core.yml`, which runs on every push and pull request to `main`, `dev` and
+`spec/**`, and by hand. The modules under `adapters/` are draft.1.1 code too.
+Their workflow, `adapters.yml`, runs on the same events and covers every `go.mod` under
 `adapters/`. A new adapter needs a file `allowed-imports` that lists the
 packages it may import (`adapters/scripts/check-budget.sh`). `fuzz.yml` fuzzes
 `core` and the adapters on the pull requests that change them, when such a
@@ -55,8 +55,9 @@ A changed file maps to a package as follows:
   suite;
 - any other file to the package whose directory is its nearest ancestor
   (testdata, embedded files, C sources);
-- files matching `no_root_effect` (`core/`, `adapters/`, `docs/`, `core.yml`,
-  `adapters.yml`, top-level Markdown) select no suite by themselves. Only
+- files matching `no_root_effect` (`core/`, `adapters/`, `docs/`, top-level
+  Markdown, `core.yml`, `adapters.yml`, `fuzz.yml` with `scripts/fuzz.sh`, and
+  `release-module.yml` with its script) select no suite by themselves. Only
   draft.1 packages import the core and the adapters, and their suite always
   runs; its package `internal/readme` compiles and runs the Go examples of
   `README.md`;

@@ -4,7 +4,7 @@
 
 | Version | Supported |
 |---|---|
-| 1.5.x (latest release: `v1.5.2`) | Yes |
+| 1.5.x (latest release: `v1.5.2`) | Yes, with fixes in the next release. `v1.5.2` does not have those that the [changelog](CHANGELOG.md) lists under "Unreleased" |
 | < 1.5 | No |
 | 0.9.0-draft.1.1, the modules `core/` and `adapters/` and their tools `sage-crypto` and `sage-did` | Not released yet. Please report problems. Fixes go to the development branch only |
 
@@ -21,7 +21,7 @@ Include the affected component (Go package, CLI, contract, workflow), the versio
 
 ## Scope
 
-- The Go modules of 0.9.0: the protocol (`core/`) and the adapters for keys and the registry (`adapters/`)
+- The Go modules of 0.9.0: the protocol (`core/`) and the adapters for keys, the registry and WebSocket (`adapters/`)
 - The CLIs (`cmd/`, `internal/`) and the library of 1.5.x (`pkg/`)
 - The smart contracts, which are now in [sage-contracts](https://github.com/SAGE-X-project/sage-contracts). Please report problems in them with the form above too
 - CI workflows and release artifacts
@@ -62,11 +62,11 @@ sha256sum --ignore-missing -c SHA256SUMS
 # Build provenance
 gh attestation verify sage-vX.Y.Z-linux-amd64.tar.gz --repo SAGE-X-project/sage
 
-# Container image signature and provenance
-cosign verify ghcr.io/sage-x-project/sage:vX.Y.Z \
+# Container image signature and provenance. Its tag has no "v".
+cosign verify ghcr.io/sage-x-project/sage:X.Y.Z \
   --certificate-identity-regexp '^https://github.com/SAGE-X-project/sage/\.github/workflows/release\.yml@refs/tags/v' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
-gh attestation verify oci://ghcr.io/sage-x-project/sage:vX.Y.Z --repo SAGE-X-project/sage
+gh attestation verify oci://ghcr.io/sage-x-project/sage:X.Y.Z --repo SAGE-X-project/sage
 ```
 
 ### Go modules
@@ -86,9 +86,11 @@ repository's `release-module.yml` workflow at the release tag:
 mkdir sage-release && cd sage-release
 gh release download core/vX.Y.Z --repo SAGE-X-project/sage
 sha256sum --check --strict SHA256SUMS
-for file in *; do
+(for file in *; do
   gh attestation verify "$file" --repo SAGE-X-project/sage \
     --signer-workflow SAGE-X-project/sage/.github/workflows/release-module.yml \
-    --source-ref refs/tags/core/vX.Y.Z || break
-done
+    --source-ref refs/tags/core/vX.Y.Z || exit 1
+done) && echo "every file is verified"
 ```
+
+Do not use the files when the last line is missing.

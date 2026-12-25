@@ -35,6 +35,7 @@ The releases of this repository up to `v1.5.2` are earlier code with another wir
 - **Readers of the content.** A signature hides nothing. Whoever terminates TLS can read a message, such as a proxy in front of the agent. Clients and servers refuse to talk without TLS. You can allow it for a loopback address and, for a server, behind a proxy that terminates TLS.
 - **A sender that lies.** A valid signature proves who sent a message, not that it is true, harmless or allowed. The name, the description and the metadata of an agent are its own words.
 - **A stolen key, until it is revoked.** A revocation counts when its block is final, on Ethereum usually after 13 to 20 minutes. The adapter accepts a block that is up to 30 minutes old (`MaxBlockAge`), so a single node that lies can hide a revocation for that long. A verifier may use the answer for up to 5 minutes more, or 1 minute with the settings below.
+- **What the registry shows.** Everybody can read the entry of an agent, and it stays on the chain after the agent is closed. The name and the description cannot be changed. Put no personal data in an entry. The operators of your nodes see which agents you look up.
 - **A mix-up of networks.** A DID does not name its network. Give each program one network and one registry for a chain.
 - **A repeated action.** After an error the peer may have handled the message all the same. A second `Send` is a new message, so make your actions safe to repeat, or compare the message ID in your handler.
 - **Overload.** The size of each input is bounded, but the number of requests is not. A message from an unknown DID costs a read of the registry, so limit the rate of senders you do not know.
@@ -119,10 +120,11 @@ func openAgent(self did.DID, keyDir string, passphrase secret.Bytes, network eth
 }
 ```
 
+- The URL of a node often holds an access key. Load the URLs from a file that only the agent can read, and do not log the `ethereum.Config`.
 - The resolver asks every node for the same finalized block and fails if they differ. The cache keeps a result for at most one minute.
 - `MemStore` forgets everything when the process ends. So that nobody can repeat an old message, a new process refuses messages that are dated earlier than one minute after its start.
 - If several processes serve one agent, they need one common store: a `replay.Store` that you write for your database. It must check and reserve a nonce in one atomic step, keep it for 15 minutes, never drop one earlier to make room, and refuse old messages after a loss of data. `go doc github.com/sage-x-project/sage/core/replay.Store` has the exact rules.
-- Keep the clock of the machine synchronized. When it is more than a minute ahead, peers refuse the messages of the agent.
+- Keep the clock of the machine synchronized. When it is more than a minute ahead, peers refuse the messages of the agent. When it is behind, the agent accepts a revoked key for that much longer.
 - For one local node, set `SingleTrustedNode = true` and `Confirmations = 1` in the `ethereum.Config`. To reach an agent on the same machine, set `DevelopmentLoopback: true` and the `RootCAs` of its certificate in the `fetch.RegistryOptions` of `newConnections`. Use these settings for development only.
 
 ### Answer messages
@@ -266,13 +268,13 @@ func newHTTPClient(agent httpwire.Config, connections *fetch.Client, peer did.DI
 }
 ```
 
-`connections` comes from `newConnections`. An `Endpoint` cannot stream. It holds the request and the response in memory, up to 16 MiB each, and the request before its signature is checked, so bound the number of connections. Serve it like `newServer`, with timeouts and `ServeTLS`.
+`connections` comes from `newConnections`. An `Endpoint` cannot stream. It holds the request and the response in memory, up to 16 MiB each, and the request before its signature is checked, so bound the number of connections. The client takes a response of up to 1 MiB, or `MaxResponseBytes` of its `fetch.Options`. Serve it like `newServer`, with timeouts and `ServeTLS`.
 
 The client signs the method, the address, the body with its content type, the date and its DID, but no other header, such as `Mcp-Session-Id` of MCP. The handler gets only signed headers and those that you name in `UnsignedHeaders`. In the same way the client removes unsigned response headers, unless you name them in `TransportOptions.UnsignedHeaders`. A server that keeps MCP sessions needs `Mcp-Session-Id` in both. Whoever terminates TLS can change such a header, so never decide by it who the caller is.
 
 ### Session keys
 
-`core/hpke` is the handshake in which two agents agree on a session, and `core/session` seals and opens its records. 0.9.0-draft.1.1 defines no message that carries such a record, so do not expect another implementation to understand one. A session does not notice that a key was revoked: call `Recheck` at least every 5 minutes while you use it. There is no forward secrecy within a session. See `go doc github.com/sage-x-project/sage/core/hpke`.
+`core/hpke` is the handshake in which two agents agree on a session, and `core/session` seals and opens its records. The agent that answers a handshake must give `Precheck` of its `hpke.Responder` to the `ServerOptions` too. 0.9.0-draft.1.1 defines no message that carries such a record, so do not expect another implementation to understand one. A session does not notice that a key was revoked: call `Recheck` at least every 5 minutes while you use it. There is no forward secrecy within a session. See `go doc github.com/sage-x-project/sage/core/hpke`.
 
 ## Tools
 
@@ -284,13 +286,13 @@ make build-crypto build-did
 ./build/bin/sage-did --help
 ```
 
-Until the first release of 0.9.0, `--version` still prints `1.5.2`. The guide goes through every task: [English](docs/cli/cli-guide-en.md), [Korean](docs/cli/cli-guide-ko.md).
+`sage-vectors` checks this implementation against the test vectors of the specification. Until the first release of 0.9.0, `--version` still prints `1.5.2`. The guide goes through every task: [English](docs/cli/cli-guide-en.md), [Korean](docs/cli/cli-guide-ko.md).
 
 ## Networks
 
 `ethereum` is the only chain that 0.9.0-draft.1.1 can resolve. The parser accepts `did:sage:solana:...`, but the specification does not define how to look such an agent up.
 
-**There is no deployment of the registry for 0.9.0 yet**, and no default address in the code. You name the network, the contract and the nodes yourself. The contract is in [sage-contracts](https://github.com/SAGE-X-project/sage-contracts/tree/main/v1/ethereum).
+**There is no deployment of the registry for 0.9.0 yet**, and the new code has no default address. You name the network, the contract and the nodes yourself. The contract is in [sage-contracts](https://github.com/SAGE-X-project/sage-contracts/tree/main/v1/ethereum).
 
 The new code does not accept records in the earlier deployments, because they do not meet the rules of 0.9.0-draft.1.1 for key proofs. Register those agents again.
 
@@ -300,6 +302,7 @@ Do not use these parts for new work:
 
 - **`pkg/`** is the library of the releases up to `v1.5.2`, together with packages for later drafts of the specification (`...010`, `...011`). Much of it is marked as deprecated. It does not implement 0.9.0-draft.1.1. The library of `v1.5.2` in it will be deleted.
 - **`examples/`** and **`api/`** belong to that earlier library.
+- **`cmd/sage-registry-worker`** is a part of the packages for later drafts and does nothing on its own.
 - **`cmd/sage-verify`** is a health check of the earlier version and not a tool of 0.9.0. Its command `deployment` prints the contract address of its configuration, but a verifier of 0.9.0 does not trust the earlier registries. Do not share its output: it shows the RPC URL as it is, and such a URL often holds an access key.
 - **`sdk/`** has clients in Python, TypeScript, Rust and Java. They are experimental and do not work with the Go code: they do not implement the HTTP signatures or the handshake of SAGE. Do not rely on them for security.
 
