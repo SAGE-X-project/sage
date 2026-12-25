@@ -60,3 +60,26 @@ cosign verify ghcr.io/sage-x-project/sage:vX.Y.Z \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 gh attestation verify oci://ghcr.io/sage-x-project/sage:vX.Y.Z --repo SAGE-X-project/sage
 ```
+
+### Go modules
+
+The core module and the adapter modules have releases of their own, with tags
+such as `core/vX.Y.Z`. The go command checks them for you: it compares every
+module with `go.sum` and, the first time, with the public checksum database.
+Do not switch that off for this repository with `GOSUMDB=off`, `GONOSUMDB` or
+`GOPRIVATE`.
+The release notes name the checksum that `go.sum` must hold.
+
+Each release also carries the module as a zip, a CycloneDX SBOM and
+`SHA256SUMS`, all three with SLSA build provenance that is signed keyless with
+Sigstore by this repository's `release-module.yml` workflow at the release tag:
+
+```bash
+gh release download core/vX.Y.Z --repo SAGE-X-project/sage
+sha256sum --check --strict SHA256SUMS
+for file in *; do
+  gh attestation verify "$file" --repo SAGE-X-project/sage \
+    --signer-workflow SAGE-X-project/sage/.github/workflows/release-module.yml \
+    --source-ref refs/tags/core/vX.Y.Z
+done
+```

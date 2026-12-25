@@ -41,6 +41,21 @@ jobs:
       - name: Verify module checksums
         run: go mod verify
 
+      # With a replace directive, go install <command>@<version> refuses the
+      # module. The modules below core/ and adapters/ are released first
+      # (docs/dev/releasing-modules.md).
+      - name: Check that nothing is replaced
+        shell: bash
+        run: go mod edit -json | jq --exit-status '.Replace == null'
+
+      # Tags of the other modules can be on the same commit. GoReleaser takes
+      # the highest tag of a commit unless it is told which one.
+      - name: Name the current and the previous tag
+        run: |
+          previous=$(git describe --tags --abbrev=0 --match 'v*' HEAD^)
+          printf 'GORELEASER_CURRENT_TAG=%s\n' "$GITHUB_REF_NAME" >> "$GITHUB_ENV"
+          printf 'GORELEASER_PREVIOUS_TAG=%s\n' "$previous" >> "$GITHUB_ENV"
+
       - name: Install cosign
         uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
 

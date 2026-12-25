@@ -35,6 +35,9 @@
     "adapters/...",
     "docs/...",
     ".github/workflows/core.yml",
+    ".github/workflows/release-module.yml",
+    ".github/scripts/release_module.py",
+    ".github/scripts/test_release_module.py",
     "*.md"
   ],
   "graph_configs": [
