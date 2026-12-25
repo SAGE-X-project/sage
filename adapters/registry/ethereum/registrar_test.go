@@ -26,6 +26,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"math/big"
 	"net/http"
 	"reflect"
@@ -47,7 +48,7 @@ const newDID = "did:sage:ethereum:new-agent"
 
 func newRegistrar(t testing.TB, nodes ...*node) *Registrar {
 	t.Helper()
-	r, err := NewRegistrar(testConfig(nodes...), signer(t, "account", crypto.NewSecp256k1Signer), gwei(1e7))
+	r, err := NewRegistrar(testConfig(nodes...), signer(t, "account", crypto.NewSecp256k1Signer), gwei(1e8))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,6 +151,7 @@ func TestRegistration(t *testing.T) {
 	}
 
 	n.edit(func(n *node) { n.account.sent = nil })
+	commit(t, a, 2*time.Minute, n, o)
 	if _, err := r.Register(t.Context(), a); err != nil {
 		t.Fatal(err)
 	}
@@ -174,12 +176,16 @@ func TestApplicationsAreChecked(t *testing.T) {
 	o := newNode(t, oneAgent(t))
 	r := newRegistrar(t, n, o)
 	for name, change := range map[string]func(*Registration){
-		"no DID":              func(g *Registration) { g.DID = did.DID{} },
-		"other chain":         func(g *Registration) { g.DID = mustDID(t, "did:sage:solana:x") },
-		"no signing key":      func(g *Registration) { g.Keys = nil },
-		"nil signing key":     func(g *Registration) { g.Keys = []crypto.Signer{nil} },
-		"P-256 key":           func(g *Registration) { g.Keys = append(g.Keys, signer(t, "p256", crypto.NewP256Signer)) },
-		"too many keys":       func(g *Registration) { g.Keys = append(g.Keys, manySigners(t, did.MaxKeys-2)...) },
+		"no DID":             func(g *Registration) { g.DID = did.DID{} },
+		"other chain":        func(g *Registration) { g.DID = mustDID(t, "did:sage:solana:x") },
+		"no signing key":     func(g *Registration) { g.Keys = nil },
+		"nil signing key":    func(g *Registration) { g.Keys = []crypto.Signer{nil} },
+		"P-256 key":          func(g *Registration) { g.Keys = append(g.Keys, signer(t, "p256", crypto.NewP256Signer)) },
+		"too many keys":      func(g *Registration) { g.Keys = append(g.Keys, manySigners(t, maxAgentKeys-2)...) },
+		"the same key twice": func(g *Registration) { g.Keys = append(g.Keys, g.Keys[0]) },
+		"too large": func(g *Registration) {
+			g.Description, g.Capabilities = strings.Repeat("d", did.MaxDescriptionBytes), []byte(`{"a":"`+strings.Repeat("c", did.MaxCapabilitiesBytes-8)+`"}`)
+		},
 		"long name":           func(g *Registration) { g.Name = strings.Repeat("n", did.MaxNameBytes+1) },
 		"long description":    func(g *Registration) { g.Description = strings.Repeat("d", did.MaxDescriptionBytes+1) },
 		"long endpoint":       func(g *Registration) { g.Endpoint = strings.Repeat("e", did.MaxEndpointBytes+1) },
@@ -193,7 +199,7 @@ func TestApplicationsAreChecked(t *testing.T) {
 		}
 	}
 	g := registration(t)
-	g.Keys, g.KEMKey, g.Capabilities = manySigners(t, did.MaxKeys), crypto.X25519PublicKey{}, nil
+	g.Keys, g.KEMKey, g.Capabilities = manySigners(t, maxAgentKeys), crypto.X25519PublicKey{}, nil
 	if _, err := r.Apply(t.Context(), g); err != nil {
 		t.Errorf("the largest number of keys: %v", err)
 	}
@@ -218,17 +224,20 @@ func TestApplicationsAreChecked(t *testing.T) {
 				a.Keys[i].Proof = sig.Bytes()
 			}
 		},
-		"no DID":             func(a *Application) { a.DID = "" },
-		"long name":          func(a *Application) { a.Name = strings.Repeat("n", did.MaxNameBytes+1) },
-		"short salt":         func(a *Application) { a.Salt = a.Salt[1:] },
-		"changed key":        func(a *Application) { a.Keys[0].Data[0] ^= 1 },
-		"changed proof":      func(a *Application) { a.Keys[1].Proof[3] ^= 1 },
-		"proof of X25519":    func(a *Application) { a.Keys[2].Proof = []byte{1} },
-		"short X25519":       func(a *Application) { a.Keys[2].Data = a.Keys[2].Data[1:] },
-		"unknown type":       func(a *Application) { a.Keys[0].Type = 3 },
-		"wrong type":         func(a *Application) { a.Keys[0].Type = did.KeyTypeX25519 },
-		"two X25519 keys":    func(a *Application) { a.Keys = append(a.Keys, a.Keys[2]) },
-		"only an X25519 key": func(a *Application) { a.Keys = a.Keys[2:] },
+		"no DID":          func(a *Application) { a.DID = "" },
+		"long name":       func(a *Application) { a.Name = strings.Repeat("n", did.MaxNameBytes+1) },
+		"short salt":      func(a *Application) { a.Salt = a.Salt[1:] },
+		"changed key":     func(a *Application) { a.Keys[0].Data[0] ^= 1 },
+		"changed proof":   func(a *Application) { a.Keys[1].Proof[3] ^= 1 },
+		"proof of X25519": func(a *Application) { a.Keys[2].Proof = []byte{1} },
+		"short X25519":    func(a *Application) { a.Keys[2].Data = a.Keys[2].Data[1:] },
+		"unknown type":    func(a *Application) { a.Keys[0].Type = 3 },
+		"wrong type":      func(a *Application) { a.Keys[0].Type = did.KeyTypeX25519 },
+		"two X25519 keys": func(a *Application) {
+			a.Keys = append(a.Keys, ApplicationKey{Type: did.KeyTypeX25519, Data: bytes.Repeat([]byte{8}, 32)})
+		},
+		"one value as two keys": func(a *Application) { a.Keys[2].Data = a.Keys[0].Data },
+		"only an X25519 key":    func(a *Application) { a.Keys = a.Keys[2:] },
 	} {
 		a := apply(t, r)
 		change(&a)
@@ -237,6 +246,9 @@ func TestApplicationsAreChecked(t *testing.T) {
 		}
 		if _, err := r.Register(t.Context(), a); !errors.Is(err, ErrApplication) {
 			t.Errorf("Register, %s: %v", name, err)
+		}
+		if _, err := r.Progress(t.Context(), a); !errors.Is(err, ErrApplication) {
+			t.Errorf("Progress, %s: %v", name, err)
 		}
 	}
 	for _, stake := range []*big.Int{nil, big.NewInt(-1)} {
@@ -272,6 +284,7 @@ func TestChanges(t *testing.T) {
 	}{
 		"activateAgent":         {func(r *Registrar) (TxHash, error) { return r.Activate(t.Context(), d) }, []any{id}},
 		"deactivateAgentByHash": {func(r *Registrar) (TxHash, error) { return r.Deactivate(t.Context(), d) }, []any{id}},
+		"closeAgent":            {func(r *Registrar) (TxHash, error) { return r.Close(t.Context(), d) }, []any{id}},
 		"updateAgent": {
 			func(r *Registrar) (TxHash, error) {
 				return r.Update(t.Context(), d, "https://moved.example", []byte(`{"skills":[]}`))
@@ -347,6 +360,9 @@ func TestRefusedChanges(t *testing.T) {
 			t.Errorf("capabilities %s: %v", capabilities, err)
 		}
 	}
+	if _, err := r.Update(t.Context(), mustDID(t, testDID), strings.Repeat("e", did.MaxEndpointBytes+1), nil); !errors.Is(err, ErrApplication) {
+		t.Errorf("a long endpoint: %v", err)
+	}
 	if len(n.account.sent)+len(o.account.sent) != 0 {
 		t.Error("a refused change was sent")
 	}
@@ -378,22 +394,23 @@ func TestFee(t *testing.T) {
 		max    *big.Int
 		want   error
 	}{
-		"the limit":        {nil, cost, nil},
-		"under the cost":   {nil, new(big.Int).Sub(cost, big.NewInt(1)), ErrFee},
-		"any gas":          {func(a *account) { a.gas = 1<<64 - 1 }, cost, ErrFee},
-		"any base fee":     {func(a *account) { a.base = gwei(1e15) }, cost, ErrFee},
-		"any tip":          {func(a *account) { a.tip = gwei(1e15) }, cost, ErrFee},
-		"free, but no gas": {func(a *account) { a.gas, a.base, a.tip = 1<<64-1, new(big.Int), new(big.Int) }, cost, ErrFee},
+		"the limit":             {nil, cost, nil},
+		"under the cost":        {nil, new(big.Int).Sub(cost, big.NewInt(1)), ErrFee},
+		"any gas":               {func(a *account) { a.gas = 1<<64 - 1 }, cost, ErrGas},
+		"more gas than a block": {func(a *account) { a.gas = 60_000_000 }, gwei(1e15), ErrGas},
+		"no gas":                {func(a *account) { a.gas = 0 }, cost, ErrNetwork},
+		"any base fee":          {func(a *account) { a.base = gwei(1e15) }, cost, ErrFee},
+		"any tip":               {func(a *account) { a.tip = gwei(1e15) }, cost, ErrFee},
+		"free":                  {func(a *account) { a.base, a.tip = new(big.Int), new(big.Int) }, big.NewInt(1), nil},
 	} {
-		n, o := newNode(t, oneAgent(t)), newNode(t, oneAgent(t))
-		o.account.gas, o.account.base, o.account.tip = 150_000, gwei(12), gwei(2)
-		if c.change != nil {
-			c.change(&o.account)
+		nodes := []*node{newNode(t, oneAgent(t)), newNode(t, oneAgent(t))}
+		for _, n := range nodes {
+			n.account.gas, n.account.base, n.account.tip = 150_000, gwei(12), gwei(2)
+			if c.change != nil {
+				c.change(&n.account)
+			}
 		}
-		if name == "free, but no gas" {
-			n.account.base, n.account.tip = new(big.Int), new(big.Int)
-		}
-		r := newRegistrar(t, n, o)
+		r := newRegistrar(t, nodes...)
 		r.maxFee = c.max
 		if _, err := deactivate(t, r); !errors.Is(err, c.want) {
 			t.Errorf("%s: %v", name, err)
@@ -401,65 +418,106 @@ func TestFee(t *testing.T) {
 	}
 }
 
-// Each condition stops the transaction, whichever of the nodes reports it.
-func TestNotSent(t *testing.T) {
-	revert := func(reason string) []byte {
-		typ, _ := abi.NewType("string", "", nil)
-		packed, _ := abi.Arguments{{Type: typ}}.Pack(reason)
-		return append(gethcrypto.Keccak256([]byte("Error(string)"))[:4], packed...)
+func TestMargin(t *testing.T) {
+	for gas, want := range map[uint64]uint64{
+		100: 120, 13_981_013: 16_777_215, 13_981_014: maxTxGas, maxTxGas: maxTxGas,
+		maxTxGas + 1: maxTxGas + 1 + maxTxGas/5, math.MaxUint64/2 + 1: math.MaxUint64, math.MaxUint64: math.MaxUint64,
+	} {
+		if got := margin(gas); got != want {
+			t.Errorf("margin(%d) = %d, want %d", gas, got, want)
+		}
 	}
+}
+
+// When a transaction is estimated its content is known to the nodes, so one
+// of them must not be able to stop it. What a node says against it is reported
+// with the hash.
+func TestOneNodeRefuses(t *testing.T) {
 	for name, c := range map[string]struct {
 		change func(n *node)
 		want   error
-		text   string
 	}{
-		"pending transaction": {func(n *node) { n.account.pending++ }, ErrPending, ""},
-		"other nonce":         {func(n *node) { n.account.nonce++; n.account.pending++ }, ErrDisagreement, ""},
-		"other balance":       {func(n *node) { n.account.balance = gwei(2e9) }, ErrDisagreement, ""},
-		"other state":         {func(n *node) { n.blocks[8].hash = common.Hash{1} }, ErrDisagreement, ""},
-		"other chain":         {func(n *node) { n.chain++ }, ErrNetwork, ""},
-		"no fee market":       {func(n *node) { n.account.base = nil }, ErrNetwork, ""},
-		"revert":              {func(n *node) { n.account.revert = revert("Not agent owner") }, ErrRefused, `: "Not agent owner"`},
-		"revert, long text": {
-			func(n *node) { n.account.revert = revert("\x1b[2J" + strings.Repeat("x", 500)) }, ErrRefused,
-			`: "\x1b[2J` + strings.Repeat("x", maxReasonBytes-4) + `"`,
-		},
-		"revert without a reason": {func(n *node) { n.account.revert = []byte{} }, ErrRefused, ""},
+		"revert":            {func(n *node) { n.account.revert = revert("Reveal too soon") }, ErrRefused},
+		"any gas":           {func(n *node) { n.account.gas = 1<<64 - 1 }, nil},
+		"no gas":            {func(n *node) { n.account.gas = 1 }, nil},
+		"over the fee":      {func(n *node) { n.account.gas = 20_000_000 }, nil},
+		"does not answer":   {func(n *node) { n.hook = rpcError("eth_estimateGas", "busy") }, nil},
+		"a little more gas": {func(n *node) { n.account.gas = 100_001 }, nil},
 	} {
 		for liar := range 2 {
 			nodes := []*node{newNode(t, oneAgent(t)), newNode(t, oneAgent(t))}
 			c.change(nodes[liar])
-			_, err := deactivate(t, newRegistrar(t, nodes...))
-			if !errors.Is(err, c.want) || (c.want == ErrRefused && err.Error() != ErrRefused.Error()+c.text) {
+			h, err := deactivate(t, newRegistrar(t, nodes...))
+			if h == (TxHash{}) || !errors.Is(err, c.want) {
+				t.Errorf("%s, node %d: %s, %v", name, liar, h, err)
+			}
+			tx, _ := nodes[1-liar].input(t, "deactivateAgentByHash")
+			if want := uint64(120_000); name != "a little more gas" && tx.Gas() != want {
+				t.Errorf("%s, node %d: gas %d", name, liar, tx.Gas())
+			}
+		}
+	}
+	// Both reasons are reported when no node gives an estimate.
+	n, o := newNode(t, oneAgent(t)), newNode(t, oneAgent(t))
+	n.account.revert, o.account.revert = revert("one"), revert("two")
+	if h, err := deactivate(t, newRegistrar(t, n, o)); h != (TxHash{}) || !errors.Is(err, ErrRefused) ||
+		!strings.Contains(err.Error(), "one") || !strings.Contains(err.Error(), "two") {
+		t.Errorf("%s, %v", h, err)
+	}
+}
+
+func revert(reason string) []byte {
+	typ, _ := abi.NewType("string", "", nil)
+	packed, _ := abi.Arguments{{Type: typ}}.Pack(reason)
+	return append(gethcrypto.Keccak256([]byte("Error(string)"))[:4], packed...)
+}
+
+// Each condition stops the transaction, whichever of the nodes reports it.
+func TestNotSent(t *testing.T) {
+	for name, c := range map[string]struct {
+		change func(n *node)
+		want   error
+	}{
+		"pending transaction": {func(n *node) { n.account.pending++ }, ErrPending},
+		"other nonce":         {func(n *node) { n.account.nonce++; n.account.pending++ }, ErrDisagreement},
+		"other balance":       {func(n *node) { n.account.balance = gwei(2e9) }, ErrDisagreement},
+		"other state":         {func(n *node) { n.blocks[8].hash = common.Hash{1} }, ErrDisagreement},
+		"other chain":         {func(n *node) { n.chain++ }, ErrNetwork},
+		"no fee market":       {func(n *node) { n.account.base = nil }, ErrNetwork},
+	} {
+		for liar := range 2 {
+			nodes := []*node{newNode(t, oneAgent(t)), newNode(t, oneAgent(t))}
+			c.change(nodes[liar])
+			if h, err := deactivate(t, newRegistrar(t, nodes...)); !errors.Is(err, c.want) || h != (TxHash{}) {
 				t.Errorf("%s, node %d: %v", name, liar, err)
 			}
-			if len(nodes[0].account.sent)+len(nodes[1].account.sent) != 0 {
-				t.Errorf("%s, node %d: sent", name, liar)
+			if len(nodes[0].account.sent)+len(nodes[1].account.sent)+len(nodes[0].account.estimated)+len(nodes[1].account.estimated) != 0 {
+				t.Errorf("%s, node %d: shown to a node", name, liar)
 			}
 		}
 	}
 }
 
-func TestFunds(t *testing.T) {
-	fee := new(big.Int).Mul(big.NewInt(120_000), gwei(21))
-	stake := gwei(1e7)
+func TestReasons(t *testing.T) {
 	for name, c := range map[string]struct {
-		balance *big.Int
-		want    error
+		data []byte
+		code int
+		text string
 	}{
-		"exact":          {new(big.Int).Add(stake, fee), nil},
-		"one wei short":  {new(big.Int).Sub(new(big.Int).Add(stake, fee), big.NewInt(1)), ErrFunds},
-		"only the stake": {stake, ErrFunds},
-		"less":           {new(big.Int).Sub(stake, big.NewInt(1)), ErrFunds},
+		"reason":     {revert("Not agent owner"), 3, `: "Not agent owner"`},
+		"other code": {revert("Not agent owner"), -32000, `: "Not agent owner"`},
+		"long text":  {revert("\x1b[2J" + strings.Repeat("x", 500)), 3, `: "\x1b[2J` + strings.Repeat("x", maxReasonBytes-4) + `"`},
+		"no reason":  {[]byte{}, 3, ""},
 	} {
 		n, o := newNode(t, oneAgent(t)), newNode(t, oneAgent(t))
-		n.account.balance, o.account.balance = c.balance, c.balance
-		r := newRegistrar(t, n, o)
-		if _, err := r.Commit(t.Context(), apply(t, r), stake); !errors.Is(err, c.want) {
+		for _, n := range []*node{n, o} {
+			n.account.revert, n.account.revertCode = c.data, c.code
+		}
+		if h, err := deactivate(t, newRegistrar(t, n, o)); !errors.Is(err, ErrRefused) || h != (TxHash{}) || err.Error() != ErrRefused.Error()+c.text {
 			t.Errorf("%s: %v", name, err)
 		}
-		if name == "less" && len(n.account.estimated) != 0 {
-			t.Error("gas is estimated for a stake that the account does not have")
+		if len(n.account.sent)+len(o.account.sent) != 0 {
+			t.Errorf("%s: sent", name)
 		}
 	}
 }
@@ -501,6 +559,7 @@ func TestWait(t *testing.T) {
 		"other status":         {ready(8, 1), ready(8, 0), nil, ErrDisagreement},
 		"other block":          {ready(8, 1), ready(7, 1), nil, ErrDisagreement},
 		"another transaction":  {ready(8, 1), wrongReceipt, nil, ErrDisagreement},
+		"no block number":      {noBlock, noBlock, nil, ErrPending},
 		"one node out of work": {ready(8, 1), func(n *node) { n.hook = rpcError("eth_getTransactionReceipt", "busy") }, nil, errAny},
 	} {
 		n, o := newNode(t, oneAgent(t)), newNode(t, oneAgent(t))
@@ -529,6 +588,14 @@ func TestWait(t *testing.T) {
 }
 
 var errAny = errors.New("any error")
+
+func noBlock(n *node) {
+	n.hook = func(w http.ResponseWriter, name string) bool {
+		return name == "eth_getTransactionReceipt" && reply(w, types.Receipt{
+			Type: types.DynamicFeeTxType, Status: 1, TxHash: common.Hash{1}, Logs: []*types.Log{}, BlockHash: n.blocks[8].hash,
+		})
+	}
+}
 
 func wrongReceipt(n *node) {
 	n.hook = func(w http.ResponseWriter, name string) bool {
@@ -568,7 +635,7 @@ func TestRegistrarConfig(t *testing.T) {
 	}
 	for _, v := range []any{good, r, *r.reader} {
 		text := fmt.Sprintf("%v %+v %#v", v, v, v)
-		if strings.Contains(text, hex.EncodeToString(seed[:])) || strings.Contains(text, strings.Trim(fmt.Sprint(seed[:]), "[]")) {
+		if strings.Contains(text, hex.EncodeToString(seed[:])) || strings.Contains(text, strings.Trim(fmt.Sprint(seed), "[]")) {
 			t.Errorf("%T prints the private key", v)
 		}
 	}
@@ -581,7 +648,12 @@ func TestRegistrarConfig(t *testing.T) {
 		_, err2 := r.Apply(t.Context(), registration(t))
 		_, err3 := r.Commit(t.Context(), Application{}, new(big.Int))
 		_, err4 := deactivate(t, r)
-		for i, err := range []error{err1, err2, err3, err4, r.Wait(t.Context(), TxHash{})} {
+		_, err5 := r.Withdraw(t.Context())
+		_, err6 := r.Progress(t.Context(), Application{})
+		if r.Account() != "" {
+			t.Errorf("account %q", r.Account())
+		}
+		for i, err := range []error{err1, err2, err3, err4, err5, err6, r.Wait(t.Context(), TxHash{})} {
 			if !errors.Is(err, ErrConfig) {
 				t.Errorf("call %d of a zero Registrar: %v", i, err)
 			}

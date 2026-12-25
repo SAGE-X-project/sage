@@ -41,8 +41,8 @@ const defaultMaxBlockAge = 30 * time.Minute
 // agent change the state of another agent's key, so 0.9.0 does not trust it.
 const supersededRegistry = "0xc7ecf7ad6ee71cb0d94f0eb00f46f1ddf432a808"
 
-// ErrConfig is returned by NewResolver for a configuration that it refuses,
-// and by a Resolver that NewResolver did not make.
+// ErrConfig is returned by NewResolver and NewRegistrar for a configuration
+// that they refuse, and by a Resolver or Registrar that they did not make.
 var ErrConfig = errors.New("ethereum: invalid configuration")
 
 // Config names the one network and the one registry of the chain "ethereum"
