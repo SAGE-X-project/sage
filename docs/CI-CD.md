@@ -118,8 +118,7 @@ make test-hpke
 
 #### Security Scan
 - Trivy vulnerability scanner
-- Uploads results to GitHub Security
-- Fails on high/critical vulnerabilities
+- Uploads results to GitHub Security. Findings do not fail the job
 
 **Example:**
 ```bash
@@ -188,26 +187,21 @@ gitleaks detect
 
 **Jobs:**
 
-#### Build Release
-- Matrix build for all platforms:
-  - Linux (amd64, arm64)
-  - macOS (amd64, arm64)
-  - Windows (amd64)
-- Creates release packages (.tar.gz, .zip)
-- Generates SHA256 checksums
-
-#### Create Release
-- Downloads all build artifacts
-- Consolidates checksums
-- Generates release notes from git log
-- Creates GitHub Release
-- Attaches all binaries and checksums
+#### Release binaries
+- GoReleaser builds the archives for Linux and macOS (amd64, arm64) and for Windows (amd64)
+- Signs `SHA256SUMS` and writes an SBOM for each archive
+- Stores the provenance of the files and then publishes the GitHub release, which is a draft until then
 
 #### Docker Release
-- Multi-arch Docker image
-- Pushes to ghcr.io with version tags without `v` (`1.0.0`, `1.0`, `1`) and `latest`. A pre-release gets only its full version
-- Signs the image and stores its provenance (see SECURITY.md)
-- Scans the image with Trivy, in a job of its own
+- Builds the multi-architecture image without the build cache of other workflows
+- Pushes it to ghcr.io without a tag, signs it and stores its provenance (see SECURITY.md)
+
+#### Scan the image
+- Scans the image for linux/amd64 with Trivy and uploads the results to GitHub Security. Findings do not stop the release
+
+#### Tag the image
+- Runs only when the image is signed and scanned
+- Sets the version tags without `v` (`1.0.0`, `1.0`, `1`) and `latest`. A pre-release gets only its full version
 
 **Example:**
 ```bash

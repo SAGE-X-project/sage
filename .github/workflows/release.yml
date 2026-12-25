@@ -37,6 +37,7 @@ jobs:
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version: ${{ env.GO_VERSION }}
+          cache: false # nothing that another workflow wrote goes into a release
 
       - name: Verify module checksums
         run: go mod verify
@@ -79,7 +80,16 @@ jobs:
             dist/*.zip
             dist/SHA256SUMS
 
-  # Docker multi-arch release
+      # Until here the release is a draft, so a run that fails above can start
+      # again: GoReleaser replaces the draft, but not the files of a release.
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release edit "$GITHUB_REF_NAME" --verify-tag --draft=false
+
+  # Pushes and signs the multi-architecture image without a tag. It gets its
+  # tags in the last job, so that no tag names an image without a signature.
   docker-release:
     name: Docker Release
     needs: goreleaser # no image of a version that is refused above
@@ -123,35 +133,26 @@ jobs:
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ghcr.io/${{ env.IMAGE_NAME_LOWER }}
-          # The action adds "latest" by itself, but not for a pre-release.
-          tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=semver,pattern={{major}}
+          tags: type=semver,pattern={{version}}
 
+      # Without the build cache, which other workflows write too.
       - name: Build and push Docker image
         id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
+          outputs: type=image,name=ghcr.io/${{ env.IMAGE_NAME_LOWER }},push-by-digest=true,name-canonical=true,push=true
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          no-cache: true
           build-args: |
-            VERSION=${{ github.ref_name }}
+            VERSION=${{ steps.meta.outputs.version }}
             BUILD_DATE=${{ github.event.head_commit.timestamp }}
 
       - name: Sign image (Sigstore keyless)
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
-          TAGS: ${{ steps.meta.outputs.tags }}
-        run: |
-          for tag in $TAGS; do
-            cosign sign --yes "${tag}@${DIGEST}"
-          done
+        run: cosign sign --yes "ghcr.io/$IMAGE_NAME_LOWER@$DIGEST"
 
       - name: Attest image provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
@@ -159,6 +160,7 @@ jobs:
           subject-name: ghcr.io/${{ env.IMAGE_NAME_LOWER }}
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true
+          create-storage-record: false # needs a permission of its own
 
   # Apart from the job above: what runs here cannot sign or push an image.
   image-scan:
@@ -193,10 +195,56 @@ jobs:
           # and its install now fails with 404.
           # Scan OS packages, config files and the Go binaries in the image
           # (Trivy reads Go module metadata from the binaries).
-          scanners: 'vuln,config,secret'
-          severity: 'CRITICAL,HIGH,MEDIUM'
+          scanners: 'vuln,misconfig,secret'
 
       - name: Upload Trivy results to GitHub Security
         uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
         with:
           sarif_file: 'trivy-results.sarif'
+
+  image-tags:
+    name: Tag the image
+    needs: [docker-release, image-scan]
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+
+    steps:
+      - name: Convert repository name to lowercase
+        run: |
+          echo "IMAGE_NAME_LOWER=$(echo ${{ github.repository }} | tr '[:upper:]' '[:lower:]')" >> $GITHUB_ENV
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Name the tags
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/${{ env.IMAGE_NAME_LOWER }}
+          # The action adds "latest" by itself, but not for a pre-release.
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{major}}
+
+      # buildx copies an image index as it is, so the digest stays the signed one.
+      - name: Tag the signed image
+        env:
+          IMAGE: ghcr.io/${{ env.IMAGE_NAME_LOWER }}@${{ needs.docker-release.outputs.digest }}
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          options=()
+          for tag in $TAGS; do options+=(--tag "$tag"); done
+          docker buildx imagetools create "${options[@]}" "$IMAGE"
+          for tag in $TAGS; do
+            digest=$(docker buildx imagetools inspect --format '{{json .Manifest}}' "$tag" | jq --raw-output .digest)
+            [ "$digest" = "${IMAGE#*@}" ] || { echo "$tag names $digest" >&2; exit 1; }
+          done

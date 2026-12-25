@@ -61,11 +61,11 @@ func run(w io.Writer, patterns []string) error {
 		return err
 	}
 	modules := map[string]module{"Go standard library": {goroot, files}}
-	for _, goos := range []string{"linux", "darwin", "windows"} {
+	for _, platform := range []string{"linux/amd64", "linux/arm64", "darwin/amd64", "darwin/arm64", "windows/amd64"} {
 		// The archives are built without cgo, the image with it.
 		for _, cgo := range []string{"0", "1"} {
-			if err := collect(modules, goos, cgo, patterns); err != nil {
-				return fmt.Errorf("GOOS=%s CGO_ENABLED=%s: %w", goos, cgo, err)
+			if err := collect(modules, platform, cgo, patterns); err != nil {
+				return fmt.Errorf("%s CGO_ENABLED=%s: %w", platform, cgo, err)
 			}
 		}
 	}
@@ -75,9 +75,10 @@ func run(w io.Writer, patterns []string) error {
 // collect adds the license files that apply to the packages of a build: those
 // in the folder of a package and in every folder above it in its module. A
 // package with cgo can have a C library with its own license below it.
-func collect(modules map[string]module, goos, cgo string, patterns []string) error {
+func collect(modules map[string]module, platform, cgo string, patterns []string) error {
+	goos, goarch, _ := strings.Cut(platform, "/")
 	cmd := exec.Command("go", append([]string{"list", "-deps", "-json=Dir,Standard,CgoFiles,Module", "--"}, patterns...)...)
-	cmd.Env = append(os.Environ(), "GOOS="+goos, "GOARCH=amd64", "CGO_ENABLED="+cgo)
+	cmd.Env = append(os.Environ(), "GOOS="+goos, "GOARCH="+goarch, "CGO_ENABLED="+cgo)
 	cmd.Stderr = os.Stderr
 	out, err := cmd.Output()
 	if err != nil {

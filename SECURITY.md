@@ -50,7 +50,8 @@ yields identical binaries. Each release carries:
 - a CycloneDX SBOM per archive (`<archive>.cdx.json`).
 
 Put the version that you want in place of `X.Y.Z` everywhere: the commands then
-refuse files of another version, branch or workflow. They need cosign 3.
+refuse files of another version, branch or workflow. They need cosign 3 and
+`gh` 2.68 or later.
 
 ```bash
 # Signature of the checksum file
@@ -76,7 +77,8 @@ gh attestation verify oci://ghcr.io/sage-x-project/sage:X.Y.Z --repo SAGE-X-proj
 ```
 
 The images `main`, `dev` and `sha-...` are builds of a branch and have no
-signature.
+signature. The same holds for `latest` until the first release after `v1.5.2`
+that is not a pre-release.
 
 ### Go modules
 

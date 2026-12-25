@@ -29,7 +29,9 @@ RUN go mod download && go mod verify
 # Copy source code
 COPY . .
 
-# Build all binaries
+# Build all binaries. Without VERSION they have the version in the file VERSION.
+ARG VERSION
+ARG BUILD_DATE
 RUN make build third-party-licenses
 
 # Stage 2: Runtime
