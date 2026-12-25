@@ -88,7 +88,8 @@ func httpCases() []vectors.Case {
 	}
 	s := messageRequest()
 	s.setField("x-sage-did", respDID)
-	add("header-did-mismatch", "E08-06: the request of wire-message-ed25519 with an X-SAGE-DID that is not the did of the envelope; the HTTP signature covers the header as it is",
+	s.params = strings.Replace(s.params, reqKeyID, respKeyID, 1)
+	add("header-did-mismatch", "E08-06: the envelope of wire-message-ed25519 in a request of another agent, whose DID is in X-SAGE-DID and in keyid (03 §3); both signatures are correct",
 		obs.ReasonHeaderMismatch, messageInput(s))
 	s = messageRequest()
 	s.dropField("x-sage-did")
