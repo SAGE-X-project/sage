@@ -41,6 +41,7 @@ System design, decisions and rationale.
 | [`docs/adr/001-transport-layer-abstraction.md`](adr/001-transport-layer-abstraction.md) | ADR-001: Transport Layer Abstraction (Transport layer abstraction decision) | MIXED |
 | [`docs/adr/002-hpke-selection-rationale.md`](adr/002-hpke-selection-rationale.md) | ADR-002: HPKE Selection for End-to-End Encryption (HPKE (RFC 9180) selection) | MIXED |
 | [`docs/adr/003-did-method-selection.md`](adr/003-did-method-selection.md) | ADR-003: DID Method Selection for Agent Identity (did:sage method selection) | MIXED |
+| [`docs/adr/004-license-of-the-go-modules.md`](adr/004-license-of-the-go-modules.md) | ADR-004: License of the Go Modules |  |
 | [`docs/dev/SAGE-secure-session-communication-ko.md`](dev/SAGE-secure-session-communication-ko.md) | Secure Session Communication (HPKE secure session communication overview) | CURRENT |
 | [`docs/dev/agent-embedding.md`](dev/agent-embedding.md) | Embedding SAGE in an Agent |  |
 | [`docs/dev/ci-version-suites.md`](dev/ci-version-suites.md) | CI version suites |  |

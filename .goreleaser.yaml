@@ -65,6 +65,8 @@ archives:
         formats: [zip]
     files:
       - LICENSE
+      - LICENSES/GPL-3.0.txt
+      - NOTICE
       - README.md
       - CHANGELOG.md
 

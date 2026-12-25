@@ -280,3 +280,6 @@ jobs:
           --ignore github.com/gagliardetto/treeout
           --ignore github.com/sage-x-project/sage/core
           --ignore github.com/sage-x-project/sage/adapters
+
+      - name: Check the list in NOTICE
+        run: python3 tools/scripts/gen-notice.py --check

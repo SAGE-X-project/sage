@@ -51,6 +51,7 @@ WORKDIR /home/sage
 
 # Copy binaries from builder
 COPY --from=builder /app/build/bin/* /usr/local/bin/
+COPY LICENSE LICENSES/GPL-3.0.txt NOTICE /usr/share/licenses/sage/
 
 # Copy configuration templates if they exist
 RUN --mount=type=bind,from=builder,source=/app,target=/tmp/app \
