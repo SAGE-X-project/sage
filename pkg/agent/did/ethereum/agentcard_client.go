@@ -328,7 +328,6 @@ func (c *AgentCardClient) GetAgent(ctx context.Context, agentID [32]byte) (*did.
 		Name:         metadata.Name,
 		Description:  metadata.Description,
 		Endpoint:     metadata.Endpoint,
-		Keys:         make([]did.AgentKey, 0, len(metadata.KeyHashes)),
 		Capabilities: make(map[string]interface{}),
 		Owner:        metadata.Owner.Hex(),
 		IsActive:     metadata.Active,
@@ -345,26 +344,33 @@ func (c *AgentCardClient) GetAgent(ctx context.Context, agentID [32]byte) (*did.
 		}
 	}
 
-	// Fetch keys for each key hash
-	for _, keyHash := range metadata.KeyHashes {
-		keyData, err := c.contract.GetKey(&bind.CallOpts{Context: ctx}, keyHash)
-		if err != nil {
-			continue // Skip keys that can't be fetched
-		}
-
-		agent.Keys = append(agent.Keys, did.AgentKey{
-			Type:      did.KeyType(keyData.KeyType),
-			KeyData:   keyData.KeyData,
-			Signature: keyData.Signature,
-			Verified:  keyData.Verified,
-			CreatedAt: time.Unix(keyData.RegisteredAt.Int64(), 0),
-		})
+	if agent.Keys, err = c.agentKeys(ctx, metadata.KeyHashes); err != nil {
+		return nil, err
 	}
-
 	if err := applyKeyPolicy(agent); err != nil {
 		return nil, err
 	}
 	return agent, nil
+}
+
+// agentKeys reads the keys of an agent in the order of the registry. A key that
+// cannot be read is an error: without it the key policy would select another key.
+func (c *AgentCardClient) agentKeys(ctx context.Context, hashes [][32]byte) ([]did.AgentKey, error) {
+	keys := make([]did.AgentKey, 0, len(hashes))
+	for _, hash := range hashes {
+		k, err := c.contract.GetKey(&bind.CallOpts{Context: ctx}, hash)
+		if err != nil {
+			return nil, fmt.Errorf("getKey: %w", err)
+		}
+		keys = append(keys, did.AgentKey{
+			Type:      did.KeyType(k.KeyType),
+			KeyData:   k.KeyData,
+			Signature: k.Signature,
+			Verified:  k.Verified,
+			CreatedAt: time.Unix(k.RegisteredAt.Int64(), 0),
+		})
+	}
+	return keys, nil
 }
 
 // GetAgentByDID retrieves agent metadata by DID string
@@ -385,7 +391,6 @@ func (c *AgentCardClient) GetAgentByDID(ctx context.Context, didStr string) (*di
 		Name:         md.Name,
 		Description:  md.Description,
 		Endpoint:     md.Endpoint,
-		Keys:         make([]did.AgentKey, 0, len(md.KeyHashes)),
 		Capabilities: map[string]interface{}{},
 		Owner:        md.Owner.Hex(),
 		IsActive:     md.Active,
@@ -402,22 +407,10 @@ func (c *AgentCardClient) GetAgentByDID(ctx context.Context, didStr string) (*di
 		}
 	}
 
-	// 4) Resolve each keyHash with getKey and append to result
-	for _, kh := range md.KeyHashes {
-		k, err := c.contract.GetKey(&bind.CallOpts{Context: ctx}, kh)
-		if err != nil {
-			// Skip keys that cannot be fetched
-			continue
-		}
-		agent.Keys = append(agent.Keys, did.AgentKey{
-			Type:      did.KeyType(k.KeyType),
-			KeyData:   k.KeyData,
-			Signature: k.Signature,
-			Verified:  k.Verified,
-			CreatedAt: time.Unix(k.RegisteredAt.Int64(), 0),
-		})
+	// 4) Resolve each keyHash with getKey
+	if agent.Keys, err = c.agentKeys(ctx, md.KeyHashes); err != nil {
+		return nil, err
 	}
-
 	if err := applyKeyPolicy(agent); err != nil {
 		return nil, err
 	}
