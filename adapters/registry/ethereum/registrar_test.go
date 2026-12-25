@@ -644,6 +644,20 @@ func TestBroadcast(t *testing.T) {
 	}
 }
 
+// The end of the context ends the attempts.
+func TestBroadcastEnds(t *testing.T) {
+	n, o := newNode(t, oneAgent(t)), newNode(t, oneAgent(t))
+	n.hook = rpcError("eth_sendRawTransaction", "busy")
+	r := newRegistrar(t, n, o)
+	r.patience = time.Minute
+	ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
+	defer cancel()
+	began := time.Now()
+	if h, err := r.Deactivate(ctx, mustDID(t, testDID)); h == (TxHash{}) || err == nil || time.Since(began) > 5*time.Second {
+		t.Errorf("%s, %v, after %s", h, err, time.Since(began))
+	}
+}
+
 // A node that fails for a moment gets the transaction again, while another one
 // takes it and says nothing, or does not answer. One that has it does not.
 func TestShortFailure(t *testing.T) {

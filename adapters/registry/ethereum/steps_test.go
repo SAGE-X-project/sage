@@ -439,6 +439,14 @@ func TestRegisterIsSent(t *testing.T) {
 		t.Errorf("a node that does not answer: %s, %v, after %s", h, err, time.Since(began))
 	}
 
+	// All the gas that the transaction can use is not too much.
+	n, o = newNode(t, oneAgent(t)), newNode(t, oneAgent(t))
+	r, a = registering(t, timeout, account, n, o)
+	n.account.gas = margin(gas.Register(a.params(), false), false)
+	if h, err := r.Register(t.Context(), a); h == (TxHash{}) || err != nil {
+		t.Errorf("a node asks for all the gas: %s, %v", h, err)
+	}
+
 	// What all nodes say counts. Every reason is reported.
 	n, o = newNode(t, oneAgent(t)), newNode(t, oneAgent(t))
 	r, a = registering(t, timeout, account, n, o)
