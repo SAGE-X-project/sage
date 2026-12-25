@@ -83,7 +83,7 @@ func didSuite() (vectors.Suite, error) {
 	} {
 		cases = append(cases, vectors.Case{
 			Name: r.name, Mode: vectors.ModeReject,
-			Description: rule(r.name) + ": the DID parser rejects " + r.desc + ".",
+			Description: rule(r.name) + ": the DID parser rejects " + r.desc + "; rejected when the DID is parsed (06 §1).",
 			Input:       map[string]any{"did": r.in}, Reject: rejectDID, Reason: obs.ReasonIdentifier,
 		})
 	}

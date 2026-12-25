@@ -162,7 +162,7 @@
     {
       "name": "init-payload-only-signature",
       "mode": "reject",
-      "description": "E04-04 (SN-1): the draft.1 form, a signature over the payload bytes only. envelope is the WireMessage as the responder recipient, whose KEM key is that of kem_label, receives it at verify_at (Unix seconds).",
+      "description": "E04-04 (SN-1): the draft.1 form, a signature over the payload bytes only; rejected when the signature of the envelope is verified (04 §6.0). envelope is the WireMessage as the responder recipient, whose KEM key is that of kem_label, receives it at verify_at (Unix seconds).",
       "input": {
         "envelope": "{\"context_id\":\"ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-hpke-1\",\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"eyJlbmMiOiI4XzJrUkhTVGhETUIxbWpjSFRxMl9qQ1NfamVydWFCeWlId3p3YkFFUTBrIiwiZXBoQyI6Illxd3gycm5yYmdPS05mWUNLUUk5QW9VUVdkNzBmTWtNd3FqQWhSTnZIVnMiLCJleHBvcnRDdHgiOiJzYWdlL2hwa2UtZXhwb3J0fHYxfHN1aXRlPWhwa2UtYmFzZSt4MjU1MTkraGtkZi1zaGEyNTZ8Y29tYmluZXI9ZTJlLXgyNTUxOS1oa2RmLXYxfGN0eD1jdHgtN2QyZjBjMWUtNGI4YS00ZjVlLTljM2QtMWEyYjNjNGQ1ZTZmIiwiaW5mbyI6InNhZ2UvaHBrZS1pbmZvfHYxfHN1aXRlPWhwa2UtYmFzZSt4MjU1MTkraGtkZi1zaGEyNTZ8Y29tYmluZXI9ZTJlLXgyNTUxOS1oa2RmLXYxfGN0eD1jdHgtN2QyZjBjMWUtNGI4YS00ZjVlLTljM2QtMWEyYjNjNGQ1ZTZmfGluaXQ9ZGlkOnNhZ2U6ZXRoZXJldW06MHgxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExfHJlc3A9ZGlkOnNhZ2U6ZXRoZXJldW06MHgyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIiwiaW5pdERpZCI6ImRpZDpzYWdlOmV0aGVyZXVtOjB4MTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMSIsIm5vbmNlIjoiOWMxZDJlM2YtNGE1Yi02YzdkLThlOWYtMGExYjJjM2Q0ZTVmIiwicmVzcERpZCI6ImRpZDpzYWdlOmV0aGVyZXVtOjB4MjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMiIsInRzIjoiMjAyNi0wOS0wNVQxMjowMDowMC4wMDAwMDAwMDBaIn0=\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"signature\":\"3q0LaUXWiAUApXlG9Ayj2rKBcUbcvmI7awTZE+f3HEJJ5sHH6y2pBm2q8OwwvA5DM039VPtwGlsPdii2JivjBg==\",\"task_id\":\"hpke/complete@v1\"}",
         "kem_label": "sage-spec/vectors/x25519/agent-b",
@@ -178,7 +178,7 @@
     {
       "name": "info-mismatch",
       "mode": "reject",
-      "description": "E04-06: info names another context. envelope is the WireMessage as the responder recipient, whose KEM key is that of kem_label, receives it at verify_at (Unix seconds).",
+      "description": "E04-06: info names another context; rejected when info and exportCtx are recomputed (04 §6). envelope is the WireMessage as the responder recipient, whose KEM key is that of kem_label, receives it at verify_at (Unix seconds).",
       "input": {
         "envelope": "{\"context_id\":\"ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-hpke-1\",\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"eyJlbmMiOiI4XzJrUkhTVGhETUIxbWpjSFRxMl9qQ1NfamVydWFCeWlId3p3YkFFUTBrIiwiZXBoQyI6Illxd3gycm5yYmdPS05mWUNLUUk5QW9VUVdkNzBmTWtNd3FqQWhSTnZIVnMiLCJleHBvcnRDdHgiOiJzYWdlL2hwa2UtZXhwb3J0fHYxfHN1aXRlPWhwa2UtYmFzZSt4MjU1MTkraGtkZi1zaGEyNTZ8Y29tYmluZXI9ZTJlLXgyNTUxOS1oa2RmLXYxfGN0eD1jdHgtN2QyZjBjMWUtNGI4YS00ZjVlLTljM2QtMWEyYjNjNGQ1ZTZmIiwiaW5mbyI6InNhZ2UvaHBrZS1pbmZvfHYxfHN1aXRlPWhwa2UtYmFzZSt4MjU1MTkraGtkZi1zaGEyNTZ8Y29tYmluZXI9ZTJlLXgyNTUxOS1oa2RmLXYxfGN0eD1jdHgtb3RoZXJ8aW5pdD1kaWQ6c2FnZTpldGhlcmV1bToweDExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTF8cmVzcD1kaWQ6c2FnZTpldGhlcmV1bToweDIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIiLCJpbml0RGlkIjoiZGlkOnNhZ2U6ZXRoZXJldW06MHgxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIiwibm9uY2UiOiI5YzFkMmUzZi00YTViLTZjN2QtOGU5Zi0wYTFiMmMzZDRlNWYiLCJyZXNwRGlkIjoiZGlkOnNhZ2U6ZXRoZXJldW06MHgyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIiwidHMiOiIyMDI2LTA5LTA1VDEyOjAwOjAwLjAwMDAwMDAwMFoifQ==\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"signature\":\"SUsQkYzT1wCZ7W7ZR8HioqTlCr3G6Rd/xZ4MeqhXI1KzdP/nXrgmDpeHdRY0q8CKwnaBjN4AOWMwbT7Vj9iQDw==\",\"task_id\":\"hpke/complete@v1\"}",
         "kem_label": "sage-spec/vectors/x25519/agent-b",
@@ -194,7 +194,7 @@
     {
       "name": "exportctx-mismatch",
       "mode": "reject",
-      "description": "E04-06: exportCtx names another context. envelope is the WireMessage as the responder recipient, whose KEM key is that of kem_label, receives it at verify_at (Unix seconds).",
+      "description": "E04-06: exportCtx names another context; rejected when info and exportCtx are recomputed (04 §6). envelope is the WireMessage as the responder recipient, whose KEM key is that of kem_label, receives it at verify_at (Unix seconds).",
       "input": {
         "envelope": "{\"context_id\":\"ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-hpke-1\",\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"eyJlbmMiOiI4XzJrUkhTVGhETUIxbWpjSFRxMl9qQ1NfamVydWFCeWlId3p3YkFFUTBrIiwiZXBoQyI6Illxd3gycm5yYmdPS05mWUNLUUk5QW9VUVdkNzBmTWtNd3FqQWhSTnZIVnMiLCJleHBvcnRDdHgiOiJzYWdlL2hwa2UtZXhwb3J0fHYxfHN1aXRlPWhwa2UtYmFzZSt4MjU1MTkraGtkZi1zaGEyNTZ8Y29tYmluZXI9ZTJlLXgyNTUxOS1oa2RmLXYxfGN0eD1jdHgtb3RoZXIiLCJpbmZvIjoic2FnZS9ocGtlLWluZm98djF8c3VpdGU9aHBrZS1iYXNlK3gyNTUxOStoa2RmLXNoYTI1Nnxjb21iaW5lcj1lMmUteDI1NTE5LWhrZGYtdjF8Y3R4PWN0eC03ZDJmMGMxZS00YjhhLTRmNWUtOWMzZC0xYTJiM2M0ZDVlNmZ8aW5pdD1kaWQ6c2FnZTpldGhlcmV1bToweDExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTF8cmVzcD1kaWQ6c2FnZTpldGhlcmV1bToweDIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIiLCJpbml0RGlkIjoiZGlkOnNhZ2U6ZXRoZXJldW06MHgxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIiwibm9uY2UiOiI5YzFkMmUzZi00YTViLTZjN2QtOGU5Zi0wYTFiMmMzZDRlNWYiLCJyZXNwRGlkIjoiZGlkOnNhZ2U6ZXRoZXJldW06MHgyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIiwidHMiOiIyMDI2LTA5LTA1VDEyOjAwOjAwLjAwMDAwMDAwMFoifQ==\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"signature\":\"OR9uV/ApHbpLRnObqkym53z/s1vZtpuL1xm++P19Jnfu4vjwm24ivlSu3JS7IXwA2PgquAX6pKxb6IL3vM1XDA==\",\"task_id\":\"hpke/complete@v1\"}",
         "kem_label": "sage-spec/vectors/x25519/agent-b",
@@ -210,7 +210,7 @@
     {
       "name": "initdid-not-signer",
       "mode": "reject",
-      "description": "E04-06: initDid is not the did of the envelope. envelope is the WireMessage as the responder recipient, whose KEM key is that of kem_label, receives it at verify_at (Unix seconds).",
+      "description": "E04-06: initDid is not the did of the envelope; rejected when initDid and respDid are checked (04 §6). envelope is the WireMessage as the responder recipient, whose KEM key is that of kem_label, receives it at verify_at (Unix seconds).",
       "input": {
         "envelope": "{\"context_id\":\"ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-hpke-1\",\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"eyJlbmMiOiI4XzJrUkhTVGhETUIxbWpjSFRxMl9qQ1NfamVydWFCeWlId3p3YkFFUTBrIiwiZXBoQyI6Illxd3gycm5yYmdPS05mWUNLUUk5QW9VUVdkNzBmTWtNd3FqQWhSTnZIVnMiLCJleHBvcnRDdHgiOiJzYWdlL2hwa2UtZXhwb3J0fHYxfHN1aXRlPWhwa2UtYmFzZSt4MjU1MTkraGtkZi1zaGEyNTZ8Y29tYmluZXI9ZTJlLXgyNTUxOS1oa2RmLXYxfGN0eD1jdHgtN2QyZjBjMWUtNGI4YS00ZjVlLTljM2QtMWEyYjNjNGQ1ZTZmIiwiaW5mbyI6InNhZ2UvaHBrZS1pbmZvfHYxfHN1aXRlPWhwa2UtYmFzZSt4MjU1MTkraGtkZi1zaGEyNTZ8Y29tYmluZXI9ZTJlLXgyNTUxOS1oa2RmLXYxfGN0eD1jdHgtN2QyZjBjMWUtNGI4YS00ZjVlLTljM2QtMWEyYjNjNGQ1ZTZmfGluaXQ9ZGlkOnNhZ2U6ZXRoZXJldW06MHgzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzfHJlc3A9ZGlkOnNhZ2U6ZXRoZXJldW06MHgyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIiwiaW5pdERpZCI6ImRpZDpzYWdlOmV0aGVyZXVtOjB4MzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMyIsIm5vbmNlIjoiOWMxZDJlM2YtNGE1Yi02YzdkLThlOWYtMGExYjJjM2Q0ZTVmIiwicmVzcERpZCI6ImRpZDpzYWdlOmV0aGVyZXVtOjB4MjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMiIsInRzIjoiMjAyNi0wOS0wNVQxMjowMDowMC4wMDAwMDAwMDBaIn0=\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"signature\":\"L3nR7vRgykkKB68Gzq5xg//oRcaRSsHc7MyVaF5AY8eJbR2qR3zg+NmNWfKeIVbYbRJeQtQ6s6h4U0xS3FbvDA==\",\"task_id\":\"hpke/complete@v1\"}",
         "kem_label": "sage-spec/vectors/x25519/agent-b",
@@ -226,7 +226,7 @@
     {
       "name": "respdid-other",
       "mode": "reject",
-      "description": "E04-06: respDid is another agent than the receiver. envelope is the WireMessage as the responder recipient, whose KEM key is that of kem_label, receives it at verify_at (Unix seconds).",
+      "description": "E04-06: respDid is another agent than the receiver; rejected when initDid and respDid are checked (04 §6). envelope is the WireMessage as the responder recipient, whose KEM key is that of kem_label, receives it at verify_at (Unix seconds).",
       "input": {
         "envelope": "{\"context_id\":\"ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-hpke-1\",\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"eyJlbmMiOiI4XzJrUkhTVGhETUIxbWpjSFRxMl9qQ1NfamVydWFCeWlId3p3YkFFUTBrIiwiZXBoQyI6Illxd3gycm5yYmdPS05mWUNLUUk5QW9VUVdkNzBmTWtNd3FqQWhSTnZIVnMiLCJleHBvcnRDdHgiOiJzYWdlL2hwa2UtZXhwb3J0fHYxfHN1aXRlPWhwa2UtYmFzZSt4MjU1MTkraGtkZi1zaGEyNTZ8Y29tYmluZXI9ZTJlLXgyNTUxOS1oa2RmLXYxfGN0eD1jdHgtN2QyZjBjMWUtNGI4YS00ZjVlLTljM2QtMWEyYjNjNGQ1ZTZmIiwiaW5mbyI6InNhZ2UvaHBrZS1pbmZvfHYxfHN1aXRlPWhwa2UtYmFzZSt4MjU1MTkraGtkZi1zaGEyNTZ8Y29tYmluZXI9ZTJlLXgyNTUxOS1oa2RmLXYxfGN0eD1jdHgtN2QyZjBjMWUtNGI4YS00ZjVlLTljM2QtMWEyYjNjNGQ1ZTZmfGluaXQ9ZGlkOnNhZ2U6ZXRoZXJldW06MHgxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExfHJlc3A9ZGlkOnNhZ2U6ZXRoZXJldW06MHgzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzIiwiaW5pdERpZCI6ImRpZDpzYWdlOmV0aGVyZXVtOjB4MTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMSIsIm5vbmNlIjoiOWMxZDJlM2YtNGE1Yi02YzdkLThlOWYtMGExYjJjM2Q0ZTVmIiwicmVzcERpZCI6ImRpZDpzYWdlOmV0aGVyZXVtOjB4MzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMyIsInRzIjoiMjAyNi0wOS0wNVQxMjowMDowMC4wMDAwMDAwMDBaIn0=\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"signature\":\"X4Dni3+cQ4Tbemifld/D8ynzF3nTuNtxUezwDwY/jJn3Am6FyoQKghZpvkN0wta9DjsRXb5G0Sqp/pqKEsDHAw==\",\"task_id\":\"hpke/complete@v1\"}",
         "kem_label": "sage-spec/vectors/x25519/agent-b",
@@ -242,7 +242,7 @@
     {
       "name": "ts-outside-window",
       "mode": "reject",
-      "description": "04 §6: ts is 121 s before the responder's time. envelope is the WireMessage as the responder recipient, whose KEM key is that of kem_label, receives it at verify_at (Unix seconds).",
+      "description": "04 §6: ts is 121 s before the responder's time; rejected when ts is checked (04 §6). envelope is the WireMessage as the responder recipient, whose KEM key is that of kem_label, receives it at verify_at (Unix seconds).",
       "input": {
         "envelope": "{\"context_id\":\"ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-hpke-1\",\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"eyJlbmMiOiI4XzJrUkhTVGhETUIxbWpjSFRxMl9qQ1NfamVydWFCeWlId3p3YkFFUTBrIiwiZXBoQyI6Illxd3gycm5yYmdPS05mWUNLUUk5QW9VUVdkNzBmTWtNd3FqQWhSTnZIVnMiLCJleHBvcnRDdHgiOiJzYWdlL2hwa2UtZXhwb3J0fHYxfHN1aXRlPWhwa2UtYmFzZSt4MjU1MTkraGtkZi1zaGEyNTZ8Y29tYmluZXI9ZTJlLXgyNTUxOS1oa2RmLXYxfGN0eD1jdHgtN2QyZjBjMWUtNGI4YS00ZjVlLTljM2QtMWEyYjNjNGQ1ZTZmIiwiaW5mbyI6InNhZ2UvaHBrZS1pbmZvfHYxfHN1aXRlPWhwa2UtYmFzZSt4MjU1MTkraGtkZi1zaGEyNTZ8Y29tYmluZXI9ZTJlLXgyNTUxOS1oa2RmLXYxfGN0eD1jdHgtN2QyZjBjMWUtNGI4YS00ZjVlLTljM2QtMWEyYjNjNGQ1ZTZmfGluaXQ9ZGlkOnNhZ2U6ZXRoZXJldW06MHgxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExfHJlc3A9ZGlkOnNhZ2U6ZXRoZXJldW06MHgyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIiwiaW5pdERpZCI6ImRpZDpzYWdlOmV0aGVyZXVtOjB4MTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMSIsIm5vbmNlIjoiOWMxZDJlM2YtNGE1Yi02YzdkLThlOWYtMGExYjJjM2Q0ZTVmIiwicmVzcERpZCI6ImRpZDpzYWdlOmV0aGVyZXVtOjB4MjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMiIsInRzIjoiMjAyNi0wOS0wNVQxMTo1Nzo1OS4wMDAwMDAwMDBaIn0=\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"signature\":\"mW6CdOfxaXXarN7bzT4hvx302oA8HiluRNZJ1vmerLcwAY1EHYG5YuoGLHM37ZrPw3sMR3PDAieaHpIGloaFBg==\",\"task_id\":\"hpke/complete@v1\"}",
         "kem_label": "sage-spec/vectors/x25519/agent-b",
@@ -258,7 +258,7 @@
     {
       "name": "ts-outside-window-future",
       "mode": "reject",
-      "description": "04 §6: ts is 121 s after the responder's time. envelope is the WireMessage as the responder recipient, whose KEM key is that of kem_label, receives it at verify_at (Unix seconds).",
+      "description": "04 §6: ts is 121 s after the responder's time; rejected when ts is checked (04 §6). envelope is the WireMessage as the responder recipient, whose KEM key is that of kem_label, receives it at verify_at (Unix seconds).",
       "input": {
         "envelope": "{\"context_id\":\"ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-hpke-1\",\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"eyJlbmMiOiI4XzJrUkhTVGhETUIxbWpjSFRxMl9qQ1NfamVydWFCeWlId3p3YkFFUTBrIiwiZXBoQyI6Illxd3gycm5yYmdPS05mWUNLUUk5QW9VUVdkNzBmTWtNd3FqQWhSTnZIVnMiLCJleHBvcnRDdHgiOiJzYWdlL2hwa2UtZXhwb3J0fHYxfHN1aXRlPWhwa2UtYmFzZSt4MjU1MTkraGtkZi1zaGEyNTZ8Y29tYmluZXI9ZTJlLXgyNTUxOS1oa2RmLXYxfGN0eD1jdHgtN2QyZjBjMWUtNGI4YS00ZjVlLTljM2QtMWEyYjNjNGQ1ZTZmIiwiaW5mbyI6InNhZ2UvaHBrZS1pbmZvfHYxfHN1aXRlPWhwa2UtYmFzZSt4MjU1MTkraGtkZi1zaGEyNTZ8Y29tYmluZXI9ZTJlLXgyNTUxOS1oa2RmLXYxfGN0eD1jdHgtN2QyZjBjMWUtNGI4YS00ZjVlLTljM2QtMWEyYjNjNGQ1ZTZmfGluaXQ9ZGlkOnNhZ2U6ZXRoZXJldW06MHgxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExfHJlc3A9ZGlkOnNhZ2U6ZXRoZXJldW06MHgyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIiwiaW5pdERpZCI6ImRpZDpzYWdlOmV0aGVyZXVtOjB4MTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMSIsIm5vbmNlIjoiOWMxZDJlM2YtNGE1Yi02YzdkLThlOWYtMGExYjJjM2Q0ZTVmIiwicmVzcERpZCI6ImRpZDpzYWdlOmV0aGVyZXVtOjB4MjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMiIsInRzIjoiMjAyNi0wOS0wNVQxMjowMjowMS4wMDAwMDAwMDBaIn0=\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"signature\":\"6NhBvvwLnKawm5oqZyX5BYkkx00gCHeQsZLU58bvCAak0dBBVr71kfx8zbOlnWsFaHLg57NcLMbA2BQqhM+JDA==\",\"task_id\":\"hpke/complete@v1\"}",
         "kem_label": "sage-spec/vectors/x25519/agent-b",
@@ -274,7 +274,7 @@
     {
       "name": "nonce-replay",
       "mode": "reject",
-      "description": "E04-14: the init of prior, which was accepted, in a second envelope. envelope is the WireMessage as the responder recipient, whose KEM key is that of kem_label, receives it at verify_at (Unix seconds).",
+      "description": "E04-14: the init of prior, which was accepted, in a second envelope; rejected when the nonce of the init payload is reserved (04 §6). envelope is the WireMessage as the responder recipient, whose KEM key is that of kem_label, receives it at verify_at (Unix seconds).",
       "input": {
         "envelope": "{\"context_id\":\"ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-hpke-1\",\"nonce\":\"8e3f1d2c-5b9a-4a6f-8d4e-2b3c4d5e6f70\",\"payload\":\"eyJlbmMiOiI4XzJrUkhTVGhETUIxbWpjSFRxMl9qQ1NfamVydWFCeWlId3p3YkFFUTBrIiwiZXBoQyI6Illxd3gycm5yYmdPS05mWUNLUUk5QW9VUVdkNzBmTWtNd3FqQWhSTnZIVnMiLCJleHBvcnRDdHgiOiJzYWdlL2hwa2UtZXhwb3J0fHYxfHN1aXRlPWhwa2UtYmFzZSt4MjU1MTkraGtkZi1zaGEyNTZ8Y29tYmluZXI9ZTJlLXgyNTUxOS1oa2RmLXYxfGN0eD1jdHgtN2QyZjBjMWUtNGI4YS00ZjVlLTljM2QtMWEyYjNjNGQ1ZTZmIiwiaW5mbyI6InNhZ2UvaHBrZS1pbmZvfHYxfHN1aXRlPWhwa2UtYmFzZSt4MjU1MTkraGtkZi1zaGEyNTZ8Y29tYmluZXI9ZTJlLXgyNTUxOS1oa2RmLXYxfGN0eD1jdHgtN2QyZjBjMWUtNGI4YS00ZjVlLTljM2QtMWEyYjNjNGQ1ZTZmfGluaXQ9ZGlkOnNhZ2U6ZXRoZXJldW06MHgxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExfHJlc3A9ZGlkOnNhZ2U6ZXRoZXJldW06MHgyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIiwiaW5pdERpZCI6ImRpZDpzYWdlOmV0aGVyZXVtOjB4MTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMSIsIm5vbmNlIjoiOWMxZDJlM2YtNGE1Yi02YzdkLThlOWYtMGExYjJjM2Q0ZTVmIiwicmVzcERpZCI6ImRpZDpzYWdlOmV0aGVyZXVtOjB4MjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMiIsInRzIjoiMjAyNi0wOS0wNVQxMjowMDowMC4wMDAwMDAwMDBaIn0=\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"signature\":\"kiOdnyys5Mtv5dtK0JSnpxWmNCzCzyVsNPI6hXe7ZzMZyCMkDsRuIV1ixQuR5oRLK4cjcc44yqDtVasDm4omCA==\",\"task_id\":\"hpke/complete@v1\"}",
         "kem_label": "sage-spec/vectors/x25519/agent-b",
@@ -293,7 +293,7 @@
     {
       "name": "nonce-not-uuid",
       "mode": "reject",
-      "description": "E04-06: nonce is text that is no UUID. envelope is the WireMessage as the responder recipient, whose KEM key is that of kem_label, receives it at verify_at (Unix seconds).",
+      "description": "E04-06: nonce is text that is no UUID; rejected when the init payload is parsed (04 §6). envelope is the WireMessage as the responder recipient, whose KEM key is that of kem_label, receives it at verify_at (Unix seconds).",
       "input": {
         "envelope": "{\"context_id\":\"ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-hpke-1\",\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"eyJlbmMiOiI4XzJrUkhTVGhETUIxbWpjSFRxMl9qQ1NfamVydWFCeWlId3p3YkFFUTBrIiwiZXBoQyI6Illxd3gycm5yYmdPS05mWUNLUUk5QW9VUVdkNzBmTWtNd3FqQWhSTnZIVnMiLCJleHBvcnRDdHgiOiJzYWdlL2hwa2UtZXhwb3J0fHYxfHN1aXRlPWhwa2UtYmFzZSt4MjU1MTkraGtkZi1zaGEyNTZ8Y29tYmluZXI9ZTJlLXgyNTUxOS1oa2RmLXYxfGN0eD1jdHgtN2QyZjBjMWUtNGI4YS00ZjVlLTljM2QtMWEyYjNjNGQ1ZTZmIiwiaW5mbyI6InNhZ2UvaHBrZS1pbmZvfHYxfHN1aXRlPWhwa2UtYmFzZSt4MjU1MTkraGtkZi1zaGEyNTZ8Y29tYmluZXI9ZTJlLXgyNTUxOS1oa2RmLXYxfGN0eD1jdHgtN2QyZjBjMWUtNGI4YS00ZjVlLTljM2QtMWEyYjNjNGQ1ZTZmfGluaXQ9ZGlkOnNhZ2U6ZXRoZXJldW06MHgxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExfHJlc3A9ZGlkOnNhZ2U6ZXRoZXJldW06MHgyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIiwiaW5pdERpZCI6ImRpZDpzYWdlOmV0aGVyZXVtOjB4MTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMSIsIm5vbmNlIjoibi0wMTIzNDU2Nzg5YWJjZGVmIiwicmVzcERpZCI6ImRpZDpzYWdlOmV0aGVyZXVtOjB4MjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMiIsInRzIjoiMjAyNi0wOS0wNVQxMjowMDowMC4wMDAwMDAwMDBaIn0=\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"signature\":\"8+ndTftiLBlJlHVplHvsfOy5aAEp7G3aN/LuMri0TYTwLEycCHkHTX96OpgxYGWnvpsYiFk2h0duCcRKaYTbBg==\",\"task_id\":\"hpke/complete@v1\"}",
         "kem_label": "sage-spec/vectors/x25519/agent-b",
@@ -309,7 +309,7 @@
     {
       "name": "nonce-not-uuid-upper-case",
       "mode": "reject",
-      "description": "E04-06: nonce is a UUID in upper case. envelope is the WireMessage as the responder recipient, whose KEM key is that of kem_label, receives it at verify_at (Unix seconds).",
+      "description": "E04-06: nonce is a UUID in upper case; rejected when the init payload is parsed (04 §6). envelope is the WireMessage as the responder recipient, whose KEM key is that of kem_label, receives it at verify_at (Unix seconds).",
       "input": {
         "envelope": "{\"context_id\":\"ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-hpke-1\",\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"eyJlbmMiOiI4XzJrUkhTVGhETUIxbWpjSFRxMl9qQ1NfamVydWFCeWlId3p3YkFFUTBrIiwiZXBoQyI6Illxd3gycm5yYmdPS05mWUNLUUk5QW9VUVdkNzBmTWtNd3FqQWhSTnZIVnMiLCJleHBvcnRDdHgiOiJzYWdlL2hwa2UtZXhwb3J0fHYxfHN1aXRlPWhwa2UtYmFzZSt4MjU1MTkraGtkZi1zaGEyNTZ8Y29tYmluZXI9ZTJlLXgyNTUxOS1oa2RmLXYxfGN0eD1jdHgtN2QyZjBjMWUtNGI4YS00ZjVlLTljM2QtMWEyYjNjNGQ1ZTZmIiwiaW5mbyI6InNhZ2UvaHBrZS1pbmZvfHYxfHN1aXRlPWhwa2UtYmFzZSt4MjU1MTkraGtkZi1zaGEyNTZ8Y29tYmluZXI9ZTJlLXgyNTUxOS1oa2RmLXYxfGN0eD1jdHgtN2QyZjBjMWUtNGI4YS00ZjVlLTljM2QtMWEyYjNjNGQ1ZTZmfGluaXQ9ZGlkOnNhZ2U6ZXRoZXJldW06MHgxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExfHJlc3A9ZGlkOnNhZ2U6ZXRoZXJldW06MHgyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIiwiaW5pdERpZCI6ImRpZDpzYWdlOmV0aGVyZXVtOjB4MTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMSIsIm5vbmNlIjoiOUMxRDJFM0YtNEE1Qi02QzdELThFOUYtMEExQjJDM0Q0RTVGIiwicmVzcERpZCI6ImRpZDpzYWdlOmV0aGVyZXVtOjB4MjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMiIsInRzIjoiMjAyNi0wOS0wNVQxMjowMDowMC4wMDAwMDAwMDBaIn0=\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"signature\":\"7dlATVOckJXoP/D4dvb3Sy8TY1odhxfyrJ3KqkdidQ3VGQ+Zhv8adIb9dca+N0kMqK2FYBna6bVTDXkBHAi0Aw==\",\"task_id\":\"hpke/complete@v1\"}",
         "kem_label": "sage-spec/vectors/x25519/agent-b",
@@ -325,7 +325,7 @@
     {
       "name": "enc-31-bytes",
       "mode": "reject",
-      "description": "E04-06: enc decodes to 31 bytes. envelope is the WireMessage as the responder recipient, whose KEM key is that of kem_label, receives it at verify_at (Unix seconds).",
+      "description": "E04-06: enc decodes to 31 bytes; rejected when the init payload is parsed (04 §6). envelope is the WireMessage as the responder recipient, whose KEM key is that of kem_label, receives it at verify_at (Unix seconds).",
       "input": {
         "envelope": "{\"context_id\":\"ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-hpke-1\",\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"eyJlbmMiOiJ1T2RlUG9BaVRkYWhOdzcya1NJTndEcW0xN1V0MjJveUJ6d3I4QkltdmciLCJlcGhDIjoiWXF3eDJybnJiZ09LTmZZQ0tRSTlBb1VRV2Q3MGZNa013cWpBaFJOdkhWcyIsImV4cG9ydEN0eCI6InNhZ2UvaHBrZS1leHBvcnR8djF8c3VpdGU9aHBrZS1iYXNlK3gyNTUxOStoa2RmLXNoYTI1Nnxjb21iaW5lcj1lMmUteDI1NTE5LWhrZGYtdjF8Y3R4PWN0eC03ZDJmMGMxZS00YjhhLTRmNWUtOWMzZC0xYTJiM2M0ZDVlNmYiLCJpbmZvIjoic2FnZS9ocGtlLWluZm98djF8c3VpdGU9aHBrZS1iYXNlK3gyNTUxOStoa2RmLXNoYTI1Nnxjb21iaW5lcj1lMmUteDI1NTE5LWhrZGYtdjF8Y3R4PWN0eC03ZDJmMGMxZS00YjhhLTRmNWUtOWMzZC0xYTJiM2M0ZDVlNmZ8aW5pdD1kaWQ6c2FnZTpldGhlcmV1bToweDExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTF8cmVzcD1kaWQ6c2FnZTpldGhlcmV1bToweDIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIiLCJpbml0RGlkIjoiZGlkOnNhZ2U6ZXRoZXJldW06MHgxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIiwibm9uY2UiOiI5YzFkMmUzZi00YTViLTZjN2QtOGU5Zi0wYTFiMmMzZDRlNWYiLCJyZXNwRGlkIjoiZGlkOnNhZ2U6ZXRoZXJldW06MHgyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIiwidHMiOiIyMDI2LTA5LTA1VDEyOjAwOjAwLjAwMDAwMDAwMFoifQ==\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"signature\":\"FzzM9wSlF1St1CqT/3slK0l2tuS6HrrN2XWuHu8FtUPAO6GRX38biAClD9SXqb0Vf/8QZq0AktPGshHL1C4XBg==\",\"task_id\":\"hpke/complete@v1\"}",
         "kem_label": "sage-spec/vectors/x25519/agent-b",
@@ -341,7 +341,7 @@
     {
       "name": "ephc-padded",
       "mode": "reject",
-      "description": "E04-06: ephC has base64 padding. envelope is the WireMessage as the responder recipient, whose KEM key is that of kem_label, receives it at verify_at (Unix seconds).",
+      "description": "E04-06: ephC has base64 padding; rejected when the init payload is parsed (04 §6). envelope is the WireMessage as the responder recipient, whose KEM key is that of kem_label, receives it at verify_at (Unix seconds).",
       "input": {
         "envelope": "{\"context_id\":\"ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-hpke-1\",\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"eyJlbmMiOiI4XzJrUkhTVGhETUIxbWpjSFRxMl9qQ1NfamVydWFCeWlId3p3YkFFUTBrIiwiZXBoQyI6Illxd3gycm5yYmdPS05mWUNLUUk5QW9VUVdkNzBmTWtNd3FqQWhSTnZIVnM9IiwiZXhwb3J0Q3R4Ijoic2FnZS9ocGtlLWV4cG9ydHx2MXxzdWl0ZT1ocGtlLWJhc2UreDI1NTE5K2hrZGYtc2hhMjU2fGNvbWJpbmVyPWUyZS14MjU1MTktaGtkZi12MXxjdHg9Y3R4LTdkMmYwYzFlLTRiOGEtNGY1ZS05YzNkLTFhMmIzYzRkNWU2ZiIsImluZm8iOiJzYWdlL2hwa2UtaW5mb3x2MXxzdWl0ZT1ocGtlLWJhc2UreDI1NTE5K2hrZGYtc2hhMjU2fGNvbWJpbmVyPWUyZS14MjU1MTktaGtkZi12MXxjdHg9Y3R4LTdkMmYwYzFlLTRiOGEtNGY1ZS05YzNkLTFhMmIzYzRkNWU2Znxpbml0PWRpZDpzYWdlOmV0aGVyZXVtOjB4MTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMXxyZXNwPWRpZDpzYWdlOmV0aGVyZXVtOjB4MjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMiIsImluaXREaWQiOiJkaWQ6c2FnZTpldGhlcmV1bToweDExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTEiLCJub25jZSI6IjljMWQyZTNmLTRhNWItNmM3ZC04ZTlmLTBhMWIyYzNkNGU1ZiIsInJlc3BEaWQiOiJkaWQ6c2FnZTpldGhlcmV1bToweDIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIiLCJ0cyI6IjIwMjYtMDktMDVUMTI6MDA6MDAuMDAwMDAwMDAwWiJ9\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"signature\":\"NLxBz9EB4h//mnVbdZPf9eX4qj8e+UtJB0m/8OfER3NCILL6lK17nNjFZn9aoxAPRp+c+ZKWRwCMyVj32sBABg==\",\"task_id\":\"hpke/complete@v1\"}",
         "kem_label": "sage-spec/vectors/x25519/agent-b",
@@ -357,7 +357,7 @@
     {
       "name": "ctx-with-pipe",
       "mode": "reject",
-      "description": "E04-05: ctxID is \"a|init=b\"; info and exportCtx are computed with it. envelope is the WireMessage as the responder recipient, whose KEM key is that of kem_label, receives it at verify_at (Unix seconds).",
+      "description": "E04-05: ctxID is \"a|init=b\"; info and exportCtx are computed with it; rejected when the syntax of ctxID is checked (04 §2). envelope is the WireMessage as the responder recipient, whose KEM key is that of kem_label, receives it at verify_at (Unix seconds).",
       "input": {
         "envelope": "{\"context_id\":\"a|init=b\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-hpke-1\",\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"eyJlbmMiOiI4XzJrUkhTVGhETUIxbWpjSFRxMl9qQ1NfamVydWFCeWlId3p3YkFFUTBrIiwiZXBoQyI6Illxd3gycm5yYmdPS05mWUNLUUk5QW9VUVdkNzBmTWtNd3FqQWhSTnZIVnMiLCJleHBvcnRDdHgiOiJzYWdlL2hwa2UtZXhwb3J0fHYxfHN1aXRlPWhwa2UtYmFzZSt4MjU1MTkraGtkZi1zaGEyNTZ8Y29tYmluZXI9ZTJlLXgyNTUxOS1oa2RmLXYxfGN0eD1hfGluaXQ9YiIsImluZm8iOiJzYWdlL2hwa2UtaW5mb3x2MXxzdWl0ZT1ocGtlLWJhc2UreDI1NTE5K2hrZGYtc2hhMjU2fGNvbWJpbmVyPWUyZS14MjU1MTktaGtkZi12MXxjdHg9YXxpbml0PWJ8aW5pdD1kaWQ6c2FnZTpldGhlcmV1bToweDExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTF8cmVzcD1kaWQ6c2FnZTpldGhlcmV1bToweDIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIiLCJpbml0RGlkIjoiZGlkOnNhZ2U6ZXRoZXJldW06MHgxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIiwibm9uY2UiOiI5YzFkMmUzZi00YTViLTZjN2QtOGU5Zi0wYTFiMmMzZDRlNWYiLCJyZXNwRGlkIjoiZGlkOnNhZ2U6ZXRoZXJldW06MHgyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIiwidHMiOiIyMDI2LTA5LTA1VDEyOjAwOjAwLjAwMDAwMDAwMFoifQ==\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"signature\":\"LpvT0/I0ire8qyHD6P16+2L5UyzRdLLnlN8/OI7AvMSlDCHu04ogSmd19PVuVnePtsUJV6EMTEBIqX2FJYhOAw==\",\"task_id\":\"hpke/complete@v1\"}",
         "kem_label": "sage-spec/vectors/x25519/agent-b",
@@ -373,7 +373,7 @@
     {
       "name": "init-unknown-member",
       "mode": "reject",
-      "description": "E04-06: a ninth member. envelope is the WireMessage as the responder recipient, whose KEM key is that of kem_label, receives it at verify_at (Unix seconds).",
+      "description": "E04-06: a ninth member; rejected when the init payload is parsed (04 §6). envelope is the WireMessage as the responder recipient, whose KEM key is that of kem_label, receives it at verify_at (Unix seconds).",
       "input": {
         "envelope": "{\"context_id\":\"ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-hpke-1\",\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"eyJlbmMiOiI4XzJrUkhTVGhETUIxbWpjSFRxMl9qQ1NfamVydWFCeWlId3p3YkFFUTBrIiwiZXBoQyI6Illxd3gycm5yYmdPS05mWUNLUUk5QW9VUVdkNzBmTWtNd3FqQWhSTnZIVnMiLCJleHBvcnRDdHgiOiJzYWdlL2hwa2UtZXhwb3J0fHYxfHN1aXRlPWhwa2UtYmFzZSt4MjU1MTkraGtkZi1zaGEyNTZ8Y29tYmluZXI9ZTJlLXgyNTUxOS1oa2RmLXYxfGN0eD1jdHgtN2QyZjBjMWUtNGI4YS00ZjVlLTljM2QtMWEyYjNjNGQ1ZTZmIiwiaW5mbyI6InNhZ2UvaHBrZS1pbmZvfHYxfHN1aXRlPWhwa2UtYmFzZSt4MjU1MTkraGtkZi1zaGEyNTZ8Y29tYmluZXI9ZTJlLXgyNTUxOS1oa2RmLXYxfGN0eD1jdHgtN2QyZjBjMWUtNGI4YS00ZjVlLTljM2QtMWEyYjNjNGQ1ZTZmfGluaXQ9ZGlkOnNhZ2U6ZXRoZXJldW06MHgxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExfHJlc3A9ZGlkOnNhZ2U6ZXRoZXJldW06MHgyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIiwiaW5pdERpZCI6ImRpZDpzYWdlOmV0aGVyZXVtOjB4MTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMSIsIm5vbmNlIjoiOWMxZDJlM2YtNGE1Yi02YzdkLThlOWYtMGExYjJjM2Q0ZTVmIiwicmVzcERpZCI6ImRpZDpzYWdlOmV0aGVyZXVtOjB4MjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMiIsInRzIjoiMjAyNi0wOS0wNVQxMjowMDowMC4wMDAwMDAwMDBaIiwidiI6InYxIn0=\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"signature\":\"qdPFiBZuGx4MDENrjRs3FFju0bMwKPKJppdXH9wRDhntqG7s5SGfys0RJtd8xZfh5juJJqes4cbObVBW8+qmAg==\",\"task_id\":\"hpke/complete@v1\"}",
         "kem_label": "sage-spec/vectors/x25519/agent-b",
@@ -389,7 +389,7 @@
     {
       "name": "init-duplicate-member",
       "mode": "reject",
-      "description": "E04-06, E02-02: nonce is there twice, with the same value. envelope is the WireMessage as the responder recipient, whose KEM key is that of kem_label, receives it at verify_at (Unix seconds).",
+      "description": "E04-06, E02-02: nonce is there twice, with the same value; rejected when the init payload is parsed (04 §6). envelope is the WireMessage as the responder recipient, whose KEM key is that of kem_label, receives it at verify_at (Unix seconds).",
       "input": {
         "envelope": "{\"context_id\":\"ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-hpke-1\",\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"eyJub25jZSI6IjljMWQyZTNmLTRhNWItNmM3ZC04ZTlmLTBhMWIyYzNkNGU1ZiIsImVuYyI6IjhfMmtSSFNUaERNQjFtamNIVHEyX2pDU19qZXJ1YUJ5aUh3endiQUVRMGsiLCJlcGhDIjoiWXF3eDJybnJiZ09LTmZZQ0tRSTlBb1VRV2Q3MGZNa013cWpBaFJOdkhWcyIsImV4cG9ydEN0eCI6InNhZ2UvaHBrZS1leHBvcnR8djF8c3VpdGU9aHBrZS1iYXNlK3gyNTUxOStoa2RmLXNoYTI1Nnxjb21iaW5lcj1lMmUteDI1NTE5LWhrZGYtdjF8Y3R4PWN0eC03ZDJmMGMxZS00YjhhLTRmNWUtOWMzZC0xYTJiM2M0ZDVlNmYiLCJpbmZvIjoic2FnZS9ocGtlLWluZm98djF8c3VpdGU9aHBrZS1iYXNlK3gyNTUxOStoa2RmLXNoYTI1Nnxjb21iaW5lcj1lMmUteDI1NTE5LWhrZGYtdjF8Y3R4PWN0eC03ZDJmMGMxZS00YjhhLTRmNWUtOWMzZC0xYTJiM2M0ZDVlNmZ8aW5pdD1kaWQ6c2FnZTpldGhlcmV1bToweDExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTF8cmVzcD1kaWQ6c2FnZTpldGhlcmV1bToweDIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIiLCJpbml0RGlkIjoiZGlkOnNhZ2U6ZXRoZXJldW06MHgxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIiwibm9uY2UiOiI5YzFkMmUzZi00YTViLTZjN2QtOGU5Zi0wYTFiMmMzZDRlNWYiLCJyZXNwRGlkIjoiZGlkOnNhZ2U6ZXRoZXJldW06MHgyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIiwidHMiOiIyMDI2LTA5LTA1VDEyOjAwOjAwLjAwMDAwMDAwMFoifQ==\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"signature\":\"WDZ0eyFHblGklaZZZoawO4dFqE3IczHjew6wX0ZLxGR63mSi6N/dUJgLiKsfnpaukwnA7kio1/P3E6bRremCCA==\",\"task_id\":\"hpke/complete@v1\"}",
         "kem_label": "sage-spec/vectors/x25519/agent-b",
@@ -405,7 +405,7 @@
     {
       "name": "ephc-low-order",
       "mode": "reject",
-      "description": "E04-10: ephC is a point of order 8, so ssE2E is all zero. envelope is the WireMessage as the responder recipient, whose KEM key is that of kem_label, receives it at verify_at (Unix seconds).",
+      "description": "E04-10: ephC is a point of order 8, so ssE2E is all zero; rejected when the shared secret ssE2E is checked (04 §3). envelope is the WireMessage as the responder recipient, whose KEM key is that of kem_label, receives it at verify_at (Unix seconds).",
       "input": {
         "envelope": "{\"context_id\":\"ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-hpke-1\",\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"eyJlbmMiOiI4XzJrUkhTVGhETUIxbWpjSFRxMl9qQ1NfamVydWFCeWlId3p3YkFFUTBrIiwiZXBoQyI6IjRPdDZmRHRCdUs0V1Z1UDY4Wl9FYXRvSmpldWNNckg5aG1JRkZsOUp1QUEiLCJleHBvcnRDdHgiOiJzYWdlL2hwa2UtZXhwb3J0fHYxfHN1aXRlPWhwa2UtYmFzZSt4MjU1MTkraGtkZi1zaGEyNTZ8Y29tYmluZXI9ZTJlLXgyNTUxOS1oa2RmLXYxfGN0eD1jdHgtN2QyZjBjMWUtNGI4YS00ZjVlLTljM2QtMWEyYjNjNGQ1ZTZmIiwiaW5mbyI6InNhZ2UvaHBrZS1pbmZvfHYxfHN1aXRlPWhwa2UtYmFzZSt4MjU1MTkraGtkZi1zaGEyNTZ8Y29tYmluZXI9ZTJlLXgyNTUxOS1oa2RmLXYxfGN0eD1jdHgtN2QyZjBjMWUtNGI4YS00ZjVlLTljM2QtMWEyYjNjNGQ1ZTZmfGluaXQ9ZGlkOnNhZ2U6ZXRoZXJldW06MHgxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExfHJlc3A9ZGlkOnNhZ2U6ZXRoZXJldW06MHgyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIiwiaW5pdERpZCI6ImRpZDpzYWdlOmV0aGVyZXVtOjB4MTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMSIsIm5vbmNlIjoiOWMxZDJlM2YtNGE1Yi02YzdkLThlOWYtMGExYjJjM2Q0ZTVmIiwicmVzcERpZCI6ImRpZDpzYWdlOmV0aGVyZXVtOjB4MjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMiIsInRzIjoiMjAyNi0wOS0wNVQxMjowMDowMC4wMDAwMDAwMDBaIn0=\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"signature\":\"boochWug/6hRZt2c0bcoM+BAn1sBzsmEQwaM+45Z4xaGfkR/9hNN/m7DP2aE0w4n7IubWYysWgDmz17/GvwGBw==\",\"task_id\":\"hpke/complete@v1\"}",
         "kem_label": "sage-spec/vectors/x25519/agent-b",
@@ -421,7 +421,7 @@
     {
       "name": "resp-v2",
       "mode": "reject",
-      "description": "E04-09: v is \"v2\"; signed as it is. response is the response envelope as the initiator of response-envelope receives it.",
+      "description": "E04-09: v is \"v2\"; signed as it is; rejected when the values in the response envelope are checked (04 §6). response is the response envelope as the initiator of response-envelope receives it.",
       "input": {
         "context_id": "ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f",
         "enc_label": "sage-spec/vectors/hpke/enc-private",
@@ -441,7 +441,7 @@
     {
       "name": "resp-task",
       "mode": "reject",
-      "description": "E04-09: task is another one; signed as it is. response is the response envelope as the initiator of response-envelope receives it.",
+      "description": "E04-09: task is another one; signed as it is; rejected when the values in the response envelope are checked (04 §6). response is the response envelope as the initiator of response-envelope receives it.",
       "input": {
         "context_id": "ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f",
         "enc_label": "sage-spec/vectors/hpke/enc-private",
@@ -461,7 +461,7 @@
     {
       "name": "resp-ctx",
       "mode": "reject",
-      "description": "E04-09: ctx is another context; signed as it is. response is the response envelope as the initiator of response-envelope receives it.",
+      "description": "E04-09: ctx is another context; signed as it is; rejected when the values in the response envelope are checked (04 §6). response is the response envelope as the initiator of response-envelope receives it.",
       "input": {
         "context_id": "ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f",
         "enc_label": "sage-spec/vectors/hpke/enc-private",
@@ -481,7 +481,7 @@
     {
       "name": "resp-did",
       "mode": "reject",
-      "description": "E04-09: did is not the responder; signed as it is. response is the response envelope as the initiator of response-envelope receives it.",
+      "description": "E04-09: did is not the responder; signed as it is; rejected when the values in the response envelope are checked (04 §6). response is the response envelope as the initiator of response-envelope receives it.",
       "input": {
         "context_id": "ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f",
         "enc_label": "sage-spec/vectors/hpke/enc-private",
@@ -501,7 +501,7 @@
     {
       "name": "resp-enc-echo",
       "mode": "reject",
-      "description": "E04-09: enc is not that of the init; signed as it is. response is the response envelope as the initiator of response-envelope receives it.",
+      "description": "E04-09: enc is not that of the init; signed as it is; rejected when the values in the response envelope are checked (04 §6). response is the response envelope as the initiator of response-envelope receives it.",
       "input": {
         "context_id": "ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f",
         "enc_label": "sage-spec/vectors/hpke/enc-private",
@@ -521,7 +521,7 @@
     {
       "name": "resp-ephc-echo",
       "mode": "reject",
-      "description": "E04-09: ephC is not that of the init; signed as it is. response is the response envelope as the initiator of response-envelope receives it.",
+      "description": "E04-09: ephC is not that of the init; signed as it is; rejected when the values in the response envelope are checked (04 §6). response is the response envelope as the initiator of response-envelope receives it.",
       "input": {
         "context_id": "ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f",
         "enc_label": "sage-spec/vectors/hpke/enc-private",
@@ -541,7 +541,7 @@
     {
       "name": "resp-infohash",
       "mode": "reject",
-      "description": "E04-09: infoHash is not that of info; signed as it is. response is the response envelope as the initiator of response-envelope receives it.",
+      "description": "E04-09: infoHash is not that of info; signed as it is; rejected when the values in the response envelope are checked (04 §6). response is the response envelope as the initiator of response-envelope receives it.",
       "input": {
         "context_id": "ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f",
         "enc_label": "sage-spec/vectors/hpke/enc-private",
@@ -561,7 +561,7 @@
     {
       "name": "resp-exportctxhash",
       "mode": "reject",
-      "description": "E04-09: exportCtxHash is not that of exportCtx; signed as it is. response is the response envelope as the initiator of response-envelope receives it.",
+      "description": "E04-09: exportCtxHash is not that of exportCtx; signed as it is; rejected when the values in the response envelope are checked (04 §6). response is the response envelope as the initiator of response-envelope receives it.",
       "input": {
         "context_id": "ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f",
         "enc_label": "sage-spec/vectors/hpke/enc-private",
@@ -581,7 +581,7 @@
     {
       "name": "resp-kid-129-characters",
       "mode": "reject",
-      "description": "E04-09: kid has 129 characters, and the ackTag is right for it; signed as it is. response is the response envelope as the initiator of response-envelope receives it.",
+      "description": "E04-09: kid has 129 characters, and the ackTag is right for it; signed as it is; rejected when the response envelope is parsed (04 §6). response is the response envelope as the initiator of response-envelope receives it.",
       "input": {
         "context_id": "ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f",
         "enc_label": "sage-spec/vectors/hpke/enc-private",
@@ -601,7 +601,7 @@
     {
       "name": "resp-ephs-31-bytes",
       "mode": "reject",
-      "description": "E04-09: ephS decodes to 31 bytes; signed as it is. response is the response envelope as the initiator of response-envelope receives it.",
+      "description": "E04-09: ephS decodes to 31 bytes; signed as it is; rejected when the response envelope is parsed (04 §6). response is the response envelope as the initiator of response-envelope receives it.",
       "input": {
         "context_id": "ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f",
         "enc_label": "sage-spec/vectors/hpke/enc-private",
@@ -621,7 +621,7 @@
     {
       "name": "resp-ephs-low-order",
       "mode": "reject",
-      "description": "E04-10: ephS is a point of order 8, so ssE2E is all zero, and the ackTag is right for that; signed as it is. response is the response envelope as the initiator of response-envelope receives it.",
+      "description": "E04-10: ephS is a point of order 8, so ssE2E is all zero, and the ackTag is right for that; signed as it is; rejected when the shared secret ssE2E is checked (04 §3). response is the response envelope as the initiator of response-envelope receives it.",
       "input": {
         "context_id": "ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f",
         "enc_label": "sage-spec/vectors/hpke/enc-private",
@@ -641,7 +641,7 @@
     {
       "name": "resp-unknown-member",
       "mode": "reject",
-      "description": "E04-09: a fourteenth member; signed as it is. response is the response envelope as the initiator of response-envelope receives it.",
+      "description": "E04-09: a fourteenth member; signed as it is; rejected when the response envelope is parsed (04 §6). response is the response envelope as the initiator of response-envelope receives it.",
       "input": {
         "context_id": "ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f",
         "enc_label": "sage-spec/vectors/hpke/enc-private",
@@ -661,7 +661,7 @@
     {
       "name": "resp-acktag-bitflip",
       "mode": "reject",
-      "description": "E04-09: one bit of ackTagB64 changed; signed as it is. response is the response envelope as the initiator of response-envelope receives it.",
+      "description": "E04-09: one bit of ackTagB64 changed; signed as it is; rejected when ackTag is compared (04 §6). response is the response envelope as the initiator of response-envelope receives it.",
       "input": {
         "context_id": "ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f",
         "enc_label": "sage-spec/vectors/hpke/enc-private",
@@ -681,7 +681,7 @@
     {
       "name": "resp-sig-bad",
       "mode": "reject",
-      "description": "E04-09: sigB64 is a well-formed signature by the key of key_label, but over the same response with a ts one second later. response is the response envelope as the initiator of response-envelope receives it.",
+      "description": "E04-09: sigB64 is a well-formed signature by the key of key_label, but over the same response with a ts one second later; rejected when sigB64 is verified (04 §6). response is the response envelope as the initiator of response-envelope receives it.",
       "input": {
         "context_id": "ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f",
         "enc_label": "sage-spec/vectors/hpke/enc-private",
@@ -701,7 +701,7 @@
     {
       "name": "kem-key-revoked",
       "mode": "reject",
-      "description": "E04-02 (SN-8): the KEM field is set, and its type-2 entry has been removed from keys[]; the record has no usable KEM key, so the handshake does not start. kem_public_key is the dedicated KEM field.",
+      "description": "E04-02 (SN-8): the KEM field is set, and its type-2 entry has been removed from keys[]; the record has no usable KEM key, so the handshake does not start; rejected when the KEM key is selected (04 §3). kem_public_key is the dedicated KEM field.",
       "input": {
         "record": {
           "did": "did:sage:ethereum:0x1111111111111111111111111111111111111111",
@@ -725,7 +725,7 @@
     {
       "name": "kem-field-not-listed",
       "mode": "reject",
-      "description": "E04-02 (SN-8): the KEM field was updated without an entry in keys[], where an older type-2 entry is listed; the record has no usable KEM key, so the handshake does not start. kem_public_key is the dedicated KEM field.",
+      "description": "E04-02 (SN-8): the KEM field was updated without an entry in keys[], where an older type-2 entry is listed; the record has no usable KEM key, so the handshake does not start; rejected when the KEM key is selected (04 §3). kem_public_key is the dedicated KEM field.",
       "input": {
         "record": {
           "did": "did:sage:ethereum:0x1111111111111111111111111111111111111111",

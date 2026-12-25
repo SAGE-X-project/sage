@@ -179,29 +179,35 @@ func hpkeResponseRejects() ([]vectors.Case, error) {
 	}
 	other := sha256.Sum256([]byte("another info"))
 	later := good.with("ts", initTime(time.Second)).signed()
+	const (
+		parsed    = "rejected when the response envelope is parsed (04 §6)"
+		compared  = "rejected when the values in the response envelope are checked (04 §6)"
+		signature = "rejected when sigB64 is verified (04 §6)"
+		confirmed = "rejected when ackTag is compared (04 §6)"
+	)
 	var cases []vectors.Case
-	add := func(name, desc string, reason obs.Reason, r hpkeReply) {
+	add := func(name, desc, stage string, reason obs.Reason, r hpkeReply) {
 		in := hpkeInput()
 		delete(in, "eph_s_label")
 		in["key_label"], in["response"] = labelEd25519B, r.text()
 		cases = append(cases, vectors.Case{Name: name, Mode: vectors.ModeReject, Input: in, Reject: rejectReply, Reason: reason,
-			Description: desc + ". response is the response envelope as the initiator of response-envelope receives it."})
+			Description: desc + "; " + stage + ". response is the response envelope as the initiator of response-envelope receives it."})
 	}
 	resigned := func(name, value string) hpkeReply { return good.with(name, value).signed() }
-	add("resp-v2", "E04-09: v is \"v2\"; signed as it is", obs.ReasonParameters, resigned("v", "v2"))
-	add("resp-task", "E04-09: task is another one; signed as it is", obs.ReasonParameters, resigned("task", "hpke/complete@v2"))
-	add("resp-ctx", "E04-09: ctx is another context; signed as it is", obs.ReasonParameters, resigned("ctx", "ctx-other"))
-	add("resp-did", "E04-09: did is not the responder; signed as it is", obs.ReasonPeerMismatch, resigned("did", "did:sage:ethereum:0x3333333333333333333333333333333333333333"))
-	add("resp-enc-echo", "E04-09: enc is not that of the init; signed as it is", obs.ReasonParameters, resigned("enc", flip(good["enc"])))
-	add("resp-ephc-echo", "E04-09: ephC is not that of the init; signed as it is", obs.ReasonParameters, resigned("ephC", flip(good["ephC"])))
-	add("resp-infohash", "E04-09: infoHash is not that of info; signed as it is", obs.ReasonParameters, resigned("infoHash", b64url(other[:])))
-	add("resp-exportctxhash", "E04-09: exportCtxHash is not that of exportCtx; signed as it is", obs.ReasonParameters, resigned("exportCtxHash", b64url(other[:])))
-	add("resp-kid-129-characters", "E04-09: kid has 129 characters, and the ackTag is right for it; signed as it is", obs.ReasonIdentifier, longKid.signed())
-	add("resp-ephs-31-bytes", "E04-09: ephS decodes to 31 bytes; signed as it is", obs.ReasonMalformed, resigned("ephS", b64url(labelSeed(labelEphS)[:31])))
-	add("resp-ephs-low-order", "E04-10: ephS is a point of order 8, so ssE2E is all zero, and the ackTag is right for that; signed as it is", obs.ReasonSignature, zeroShared.signed())
-	add("resp-unknown-member", "E04-09: a fourteenth member; signed as it is", obs.ReasonUnknownMember, resigned("alg", "ed25519"))
-	add("resp-acktag-bitflip", "E04-09: one bit of ackTagB64 changed; signed as it is", obs.ReasonSignature, resigned("ackTagB64", flip(good["ackTagB64"])))
-	add("resp-sig-bad", "E04-09: sigB64 is a well-formed signature by the key of key_label, but over the same response with a ts one second later", obs.ReasonSignature, good.with("sigB64", later["sigB64"]))
+	add("resp-v2", "E04-09: v is \"v2\"; signed as it is", compared, obs.ReasonParameters, resigned("v", "v2"))
+	add("resp-task", "E04-09: task is another one; signed as it is", compared, obs.ReasonParameters, resigned("task", "hpke/complete@v2"))
+	add("resp-ctx", "E04-09: ctx is another context; signed as it is", compared, obs.ReasonParameters, resigned("ctx", "ctx-other"))
+	add("resp-did", "E04-09: did is not the responder; signed as it is", compared, obs.ReasonPeerMismatch, resigned("did", "did:sage:ethereum:0x3333333333333333333333333333333333333333"))
+	add("resp-enc-echo", "E04-09: enc is not that of the init; signed as it is", compared, obs.ReasonParameters, resigned("enc", flip(good["enc"])))
+	add("resp-ephc-echo", "E04-09: ephC is not that of the init; signed as it is", compared, obs.ReasonParameters, resigned("ephC", flip(good["ephC"])))
+	add("resp-infohash", "E04-09: infoHash is not that of info; signed as it is", compared, obs.ReasonParameters, resigned("infoHash", b64url(other[:])))
+	add("resp-exportctxhash", "E04-09: exportCtxHash is not that of exportCtx; signed as it is", compared, obs.ReasonParameters, resigned("exportCtxHash", b64url(other[:])))
+	add("resp-kid-129-characters", "E04-09: kid has 129 characters, and the ackTag is right for it; signed as it is", parsed, obs.ReasonIdentifier, longKid.signed())
+	add("resp-ephs-31-bytes", "E04-09: ephS decodes to 31 bytes; signed as it is", parsed, obs.ReasonMalformed, resigned("ephS", b64url(labelSeed(labelEphS)[:31])))
+	add("resp-ephs-low-order", "E04-10: ephS is a point of order 8, so ssE2E is all zero, and the ackTag is right for that; signed as it is", atSharedSecret, obs.ReasonSignature, zeroShared.signed())
+	add("resp-unknown-member", "E04-09: a fourteenth member; signed as it is", parsed, obs.ReasonUnknownMember, resigned("alg", "ed25519"))
+	add("resp-acktag-bitflip", "E04-09: one bit of ackTagB64 changed; signed as it is", confirmed, obs.ReasonSignature, resigned("ackTagB64", flip(good["ackTagB64"])))
+	add("resp-sig-bad", "E04-09: sigB64 is a well-formed signature by the key of key_label, but over the same response with a ts one second later", signature, obs.ReasonSignature, good.with("sigB64", later["sigB64"]))
 	return cases, nil
 }
 
@@ -396,7 +402,7 @@ func hpkeKEMRejects() ([]vectors.Case, error) {
 		in := record(true, keys...)
 		in["record"].(map[string]any)["kem_public_key"] = hex.EncodeToString(field)
 		return vectors.Case{Name: name, Mode: vectors.ModeReject, Input: in, Reject: rejectKEM, Reason: obs.ReasonKeyNotEligible,
-			Description: desc + "; the record has no usable KEM key, so the handshake does not start. kem_public_key is the dedicated KEM field."}
+			Description: desc + "; the record has no usable KEM key, so the handshake does not start; rejected when the KEM key is selected (04 §3). kem_public_key is the dedicated KEM field."}
 	}
 	return []vectors.Case{
 		fixture("kem-key-revoked", "E04-02 (SN-8): the KEM field is set, and its type-2 entry has been removed from keys[]", kem(labelX25519B), signing),

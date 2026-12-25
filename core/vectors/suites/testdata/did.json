@@ -104,7 +104,7 @@
     {
       "name": "parse-reject-percent",
       "mode": "reject",
-      "description": "E06-02: the DID parser rejects a percent-encoded byte.",
+      "description": "E06-02: the DID parser rejects a percent-encoded byte; rejected when the DID is parsed (06 §1).",
       "input": {
         "did": "did:sage:ethereum:0x11%20"
       },
@@ -116,7 +116,7 @@
     {
       "name": "parse-reject-fragment",
       "mode": "reject",
-      "description": "E06-02: the DID parser rejects a DID URL with a fragment.",
+      "description": "E06-02: the DID parser rejects a DID URL with a fragment; rejected when the DID is parsed (06 §1).",
       "input": {
         "did": "did:sage:ethereum:a#b"
       },
@@ -128,7 +128,7 @@
     {
       "name": "parse-reject-query",
       "mode": "reject",
-      "description": "E06-02: the DID parser rejects a query.",
+      "description": "E06-02: the DID parser rejects a query; rejected when the DID is parsed (06 §1).",
       "input": {
         "did": "did:sage:ethereum:a?b"
       },
@@ -140,7 +140,7 @@
     {
       "name": "parse-reject-slash",
       "mode": "reject",
-      "description": "E06-02: the DID parser rejects a path.",
+      "description": "E06-02: the DID parser rejects a path; rejected when the DID is parsed (06 §1).",
       "input": {
         "did": "did:sage:ethereum:a/b"
       },
@@ -152,7 +152,7 @@
     {
       "name": "parse-reject-pipe",
       "mode": "reject",
-      "description": "E06-02: the DID parser rejects a pipe.",
+      "description": "E06-02: the DID parser rejects a pipe; rejected when the DID is parsed (06 §1).",
       "input": {
         "did": "did:sage:ethereum:a|b"
       },
@@ -164,7 +164,7 @@
     {
       "name": "parse-reject-space",
       "mode": "reject",
-      "description": "E06-02: the DID parser rejects a space.",
+      "description": "E06-02: the DID parser rejects a space; rejected when the DID is parsed (06 §1).",
       "input": {
         "did": "did:sage:ethereum:a b"
       },
@@ -176,7 +176,7 @@
     {
       "name": "parse-reject-non-ascii",
       "mode": "reject",
-      "description": "E06-02: the DID parser rejects a non-ASCII letter.",
+      "description": "E06-02: the DID parser rejects a non-ASCII letter; rejected when the DID is parsed (06 §1).",
       "input": {
         "did": "did:sage:ethereum:ä"
       },
@@ -188,7 +188,7 @@
     {
       "name": "parse-reject-empty-identifier",
       "mode": "reject",
-      "description": "E06-02: the DID parser rejects an identifier of two empty segments.",
+      "description": "E06-02: the DID parser rejects an identifier of two empty segments; rejected when the DID is parsed (06 §1).",
       "input": {
         "did": "did:sage:ethereum::"
       },
@@ -200,7 +200,7 @@
     {
       "name": "parse-reject-empty-segment",
       "mode": "reject",
-      "description": "E06-02: the DID parser rejects an empty segment between colons.",
+      "description": "E06-02: the DID parser rejects an empty segment between colons; rejected when the DID is parsed (06 §1).",
       "input": {
         "did": "did:sage:ethereum:a::b"
       },
@@ -212,7 +212,7 @@
     {
       "name": "parse-reject-trailing-colon",
       "mode": "reject",
-      "description": "E06-02: the DID parser rejects an empty last segment.",
+      "description": "E06-02: the DID parser rejects an empty last segment; rejected when the DID is parsed (06 §1).",
       "input": {
         "did": "did:sage:ethereum:a:"
       },
@@ -224,7 +224,7 @@
     {
       "name": "parse-reject-257-bytes",
       "mode": "reject",
-      "description": "E06-03: the DID parser rejects a DID of 257 bytes.",
+      "description": "E06-03: the DID parser rejects a DID of 257 bytes; rejected when the DID is parsed (06 §1).",
       "input": {
         "did": "did:sage:ethereum:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
       },
@@ -236,7 +236,7 @@
     {
       "name": "parse-reject-method-upper",
       "mode": "reject",
-      "description": "E06-02: the DID parser rejects an upper-case \"DID\" scheme.",
+      "description": "E06-02: the DID parser rejects an upper-case \"DID\" scheme; rejected when the DID is parsed (06 §1).",
       "input": {
         "did": "DID:sage:ethereum:a"
       },
@@ -248,7 +248,7 @@
     {
       "name": "parse-reject-method-name-upper",
       "mode": "reject",
-      "description": "E06-02: the DID parser rejects an upper-case method name.",
+      "description": "E06-02: the DID parser rejects an upper-case method name; rejected when the DID is parsed (06 §1).",
       "input": {
         "did": "did:SAGE:ethereum:a"
       },
@@ -375,7 +375,7 @@
     {
       "name": "pop-wrong-did",
       "mode": "reject",
-      "description": "E06-10: the proof is the §4 signature over SHA-256(challenge) for the record's did and key_data as stored; a proof made for another DID (observed at the evaluation time).",
+      "description": "E06-10: the proof is the §4 signature over SHA-256(challenge) for the record's did and key_data as stored; a proof made for another DID (observed at the evaluation time); rejected when the proof of possession is verified (06 §4).",
       "input": {
         "record": {
           "did": "did:sage:ethereum:0x1111111111111111111111111111111111111111",
@@ -398,7 +398,7 @@
     {
       "name": "pop-wrong-key",
       "mode": "reject",
-      "description": "E06-10: the proof is the §4 signature over SHA-256(challenge) for the record's did and key_data as stored; another key's signature over this key's digest (observed at the evaluation time).",
+      "description": "E06-10: the proof is the §4 signature over SHA-256(challenge) for the record's did and key_data as stored; another key's signature over this key's digest (observed at the evaluation time); rejected when the proof of possession is verified (06 §4).",
       "input": {
         "record": {
           "did": "did:sage:ethereum:0x1111111111111111111111111111111111111111",
@@ -421,7 +421,7 @@
     {
       "name": "pop-secp256k1-high-s",
       "mode": "reject",
-      "description": "E06-10: the proof is the §4 signature over SHA-256(challenge) for the record's did and key_data as stored; a valid secp256k1 proof re-encoded with high S (E01-05) (observed at the evaluation time).",
+      "description": "E06-10: the proof is the §4 signature over SHA-256(challenge) for the record's did and key_data as stored; a valid secp256k1 proof re-encoded with high S (E01-05) (observed at the evaluation time); rejected when the proof of possession is verified (06 §4).",
       "input": {
         "record": {
           "did": "did:sage:ethereum:0x1111111111111111111111111111111111111111",
@@ -444,7 +444,7 @@
     {
       "name": "pop-signed-raw-challenge",
       "mode": "reject",
-      "description": "E06-10: the proof is the §4 signature over SHA-256(challenge) for the record's did and key_data as stored; an Ed25519 signature over the challenge itself instead of its SHA-256 (E01-07) (observed at the evaluation time).",
+      "description": "E06-10: the proof is the §4 signature over SHA-256(challenge) for the record's did and key_data as stored; an Ed25519 signature over the challenge itself instead of its SHA-256 (E01-07) (observed at the evaluation time); rejected when the proof of possession is verified (06 §4).",
       "input": {
         "record": {
           "did": "did:sage:ethereum:0x1111111111111111111111111111111111111111",
@@ -467,7 +467,7 @@
     {
       "name": "select-no-eligible-key",
       "mode": "reject",
-      "description": "E06-11: every signing entry lacks a valid proof, so the record has no signing key (observed at the evaluation time).",
+      "description": "E06-11: every signing entry lacks a valid proof, so the record has no signing key (observed at the evaluation time); rejected when the signing key is selected (06 §3.1).",
       "input": {
         "record": {
           "did": "did:sage:ethereum:0x1111111111111111111111111111111111111111",
@@ -496,7 +496,7 @@
     {
       "name": "select-malformed-fails",
       "mode": "reject",
-      "description": "E06-11: the first secp256k1 entry's key_data (40 bytes) does not decode; resolution fails and does not fall back to the second entry, which has a valid proof (observed at the evaluation time).",
+      "description": "E06-11: the first secp256k1 entry's key_data (40 bytes) does not decode; resolution fails and does not fall back to the second entry, which has a valid proof (observed at the evaluation time); rejected when the signing key is selected (06 §3.1).",
       "input": {
         "record": {
           "did": "did:sage:ethereum:0x1111111111111111111111111111111111111111",
@@ -525,7 +525,7 @@
     {
       "name": "inactive-agent",
       "mode": "reject",
-      "description": "06 §3: an inactive agent (is_active false) has no usable keys, although its key has a valid proof (observed at the evaluation time).",
+      "description": "06 §3: an inactive agent (is_active false) has no usable keys, although its key has a valid proof (observed at the evaluation time); rejected when is_active of the record is checked (06 §3).",
       "input": {
         "record": {
           "did": "did:sage:ethereum:0x1111111111111111111111111111111111111111",
@@ -582,7 +582,7 @@
     {
       "name": "card-proof-tampered",
       "mode": "reject",
-      "description": "07 §3: name changed after signing, and the card not signed again. card_json is the card received at verify_at, when the registry returns record for its id.",
+      "description": "07 §3: name changed after signing, and the card not signed again; rejected when the signature of the proof is verified (07 §3 step 4). card_json is the card received at verify_at, when the registry returns record for its id.",
       "input": {
         "card_json": "{\"@context\":[\"https://www.w3.org/ns/did/v1\",\"https://w3id.org/security/suites/ed25519-2020/v1\",\"https://w3id.org/security/suites/secp256k1-2019/v1\"],\"capabilities\":[\"message-signing\",\"message-verification\"],\"created\":\"2026-09-01T12:00:00Z\",\"description\":\"SAGE test vector agent\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"name\":\"another-agent\",\"proof\":{\"created\":\"2026-09-05T12:00:00Z\",\"proofPurpose\":\"assertionMethod\",\"proofValue\":\"wzAuk4JvFv38WbafT9dw3SNsBfN9Q7eFbx5c8WCgaArnjQ3t4EdMNDByZJSsjtLdnzQVh8GG7FxixKNH8cACzme\",\"type\":\"Ed25519Signature2020\",\"verificationMethod\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-1\"},\"publicKey\":[{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-1\",\"publicKeyBase58\":\"2EDSduzb2PKnQxsNW9XUsPceLEPrrvTAkeahqz3hU6AT\",\"publicKeyHex\":\"123e4e4034bebe7db6edcbb65d0f95bf10dab35729cd218da51a72abe7bc7610\",\"type\":\"Ed25519VerificationKey2020\"},{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-2\",\"publicKeyBase58\":\"7eBFAmv25C3CaeLFb6oNLbbXNZDw9YpNpdnrRaE9gxan\",\"publicKeyHex\":\"62ac31dab9eb6e038a35f60229023d02851059def47cc90cc2a8c085136f1d5b\",\"type\":\"X25519KeyAgreementKey2019\"}],\"service\":[{\"type\":\"MessageService\",\"uri\":\"https://agent-a.example/a2a\"}],\"type\":[\"Agent\",\"AIAgent\"],\"updated\":\"2026-09-01T12:00:00Z\"}",
         "record": {
@@ -614,7 +614,7 @@
     {
       "name": "card-hex-base58-differ",
       "mode": "reject",
-      "description": "E07-03: publicKeyHex of #key-2, which is not the key of the proof, holds another key than publicKeyBase58. card_json is the card received at verify_at, when the registry returns record for its id.",
+      "description": "E07-03: publicKeyHex of #key-2, which is not the key of the proof, holds another key than publicKeyBase58; rejected when the key encodings of the card are checked (07 §1). card_json is the card received at verify_at, when the registry returns record for its id.",
       "input": {
         "card_json": "{\"@context\":[\"https://www.w3.org/ns/did/v1\",\"https://w3id.org/security/suites/ed25519-2020/v1\",\"https://w3id.org/security/suites/secp256k1-2019/v1\"],\"capabilities\":[\"message-signing\",\"message-verification\"],\"created\":\"2026-09-01T12:00:00Z\",\"description\":\"SAGE test vector agent\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"name\":\"vector-agent\",\"proof\":{\"created\":\"2026-09-05T12:00:00Z\",\"proofPurpose\":\"assertionMethod\",\"proofValue\":\"4RgVmzQoAJPWvGPXMxKBeymCGiwSVVX2Zxb86tbP3nDEpSkQREfA3CAh42meYsiPTa4stZW6yHK6GoEWvYLvuKD\",\"type\":\"Ed25519Signature2020\",\"verificationMethod\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-1\"},\"publicKey\":[{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-1\",\"publicKeyBase58\":\"2EDSduzb2PKnQxsNW9XUsPceLEPrrvTAkeahqz3hU6AT\",\"publicKeyHex\":\"123e4e4034bebe7db6edcbb65d0f95bf10dab35729cd218da51a72abe7bc7610\",\"type\":\"Ed25519VerificationKey2020\"},{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-2\",\"publicKeyBase58\":\"7eBFAmv25C3CaeLFb6oNLbbXNZDw9YpNpdnrRaE9gxan\",\"publicKeyHex\":\"16b0bdfa44da20778e90ceb3e6361be3f77bbbc627bef2b467e97df28b426418\",\"type\":\"X25519KeyAgreementKey2019\"}],\"service\":[{\"type\":\"MessageService\",\"uri\":\"https://agent-a.example/a2a\"}],\"type\":[\"Agent\",\"AIAgent\"],\"updated\":\"2026-09-01T12:00:00Z\"}",
         "record": {
@@ -646,7 +646,7 @@
     {
       "name": "card-hex-missing",
       "mode": "reject",
-      "description": "E07-03: #key-2, which is not the key of the proof, has no publicKeyHex. card_json is the card received at verify_at, when the registry returns record for its id.",
+      "description": "E07-03: #key-2, which is not the key of the proof, has no publicKeyHex; rejected when the key encodings of the card are checked (07 §1). card_json is the card received at verify_at, when the registry returns record for its id.",
       "input": {
         "card_json": "{\"@context\":[\"https://www.w3.org/ns/did/v1\",\"https://w3id.org/security/suites/ed25519-2020/v1\",\"https://w3id.org/security/suites/secp256k1-2019/v1\"],\"capabilities\":[\"message-signing\",\"message-verification\"],\"created\":\"2026-09-01T12:00:00Z\",\"description\":\"SAGE test vector agent\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"name\":\"vector-agent\",\"proof\":{\"created\":\"2026-09-05T12:00:00Z\",\"proofPurpose\":\"assertionMethod\",\"proofValue\":\"4UGSQ7jPSLwRJPpNesSAvahJed1uoJsyXo6hvAB2npGLckw4tF2kMqFGm6BriJbRBTLvvhWFH5yjMf2JHaAdhews\",\"type\":\"Ed25519Signature2020\",\"verificationMethod\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-1\"},\"publicKey\":[{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-1\",\"publicKeyBase58\":\"2EDSduzb2PKnQxsNW9XUsPceLEPrrvTAkeahqz3hU6AT\",\"publicKeyHex\":\"123e4e4034bebe7db6edcbb65d0f95bf10dab35729cd218da51a72abe7bc7610\",\"type\":\"Ed25519VerificationKey2020\"},{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-2\",\"publicKeyBase58\":\"7eBFAmv25C3CaeLFb6oNLbbXNZDw9YpNpdnrRaE9gxan\",\"type\":\"X25519KeyAgreementKey2019\"}],\"service\":[{\"type\":\"MessageService\",\"uri\":\"https://agent-a.example/a2a\"}],\"type\":[\"Agent\",\"AIAgent\"],\"updated\":\"2026-09-01T12:00:00Z\"}",
         "record": {
@@ -678,7 +678,7 @@
     {
       "name": "card-vm-other-did",
       "mode": "reject",
-      "description": "E07-04: verificationMethod is #key-1 of another DID than id. card_json is the card received at verify_at, when the registry returns record for its id.",
+      "description": "E07-04: verificationMethod is #key-1 of another DID than id; rejected when verificationMethod is checked (07 §3 step 2). card_json is the card received at verify_at, when the registry returns record for its id.",
       "input": {
         "card_json": "{\"@context\":[\"https://www.w3.org/ns/did/v1\",\"https://w3id.org/security/suites/ed25519-2020/v1\",\"https://w3id.org/security/suites/secp256k1-2019/v1\"],\"capabilities\":[\"message-signing\",\"message-verification\"],\"created\":\"2026-09-01T12:00:00Z\",\"description\":\"SAGE test vector agent\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"name\":\"vector-agent\",\"proof\":{\"created\":\"2026-09-05T12:00:00Z\",\"proofPurpose\":\"assertionMethod\",\"proofValue\":\"wzAuk4JvFv38WbafT9dw3SNsBfN9Q7eFbx5c8WCgaArnjQ3t4EdMNDByZJSsjtLdnzQVh8GG7FxixKNH8cACzme\",\"type\":\"Ed25519Signature2020\",\"verificationMethod\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222#key-1\"},\"publicKey\":[{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-1\",\"publicKeyBase58\":\"2EDSduzb2PKnQxsNW9XUsPceLEPrrvTAkeahqz3hU6AT\",\"publicKeyHex\":\"123e4e4034bebe7db6edcbb65d0f95bf10dab35729cd218da51a72abe7bc7610\",\"type\":\"Ed25519VerificationKey2020\"},{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-2\",\"publicKeyBase58\":\"7eBFAmv25C3CaeLFb6oNLbbXNZDw9YpNpdnrRaE9gxan\",\"publicKeyHex\":\"62ac31dab9eb6e038a35f60229023d02851059def47cc90cc2a8c085136f1d5b\",\"type\":\"X25519KeyAgreementKey2019\"}],\"service\":[{\"type\":\"MessageService\",\"uri\":\"https://agent-a.example/a2a\"}],\"type\":[\"Agent\",\"AIAgent\"],\"updated\":\"2026-09-01T12:00:00Z\"}",
         "record": {
@@ -710,7 +710,7 @@
     {
       "name": "card-vm-not-key-id",
       "mode": "reject",
-      "description": "E07-04: verificationMethod ends in #key-1x. card_json is the card received at verify_at, when the registry returns record for its id.",
+      "description": "E07-04: verificationMethod ends in #key-1x; rejected when verificationMethod is checked (07 §3 step 2). card_json is the card received at verify_at, when the registry returns record for its id.",
       "input": {
         "card_json": "{\"@context\":[\"https://www.w3.org/ns/did/v1\",\"https://w3id.org/security/suites/ed25519-2020/v1\",\"https://w3id.org/security/suites/secp256k1-2019/v1\"],\"capabilities\":[\"message-signing\",\"message-verification\"],\"created\":\"2026-09-01T12:00:00Z\",\"description\":\"SAGE test vector agent\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"name\":\"vector-agent\",\"proof\":{\"created\":\"2026-09-05T12:00:00Z\",\"proofPurpose\":\"assertionMethod\",\"proofValue\":\"wzAuk4JvFv38WbafT9dw3SNsBfN9Q7eFbx5c8WCgaArnjQ3t4EdMNDByZJSsjtLdnzQVh8GG7FxixKNH8cACzme\",\"type\":\"Ed25519Signature2020\",\"verificationMethod\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-1x\"},\"publicKey\":[{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-1\",\"publicKeyBase58\":\"2EDSduzb2PKnQxsNW9XUsPceLEPrrvTAkeahqz3hU6AT\",\"publicKeyHex\":\"123e4e4034bebe7db6edcbb65d0f95bf10dab35729cd218da51a72abe7bc7610\",\"type\":\"Ed25519VerificationKey2020\"},{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-2\",\"publicKeyBase58\":\"7eBFAmv25C3CaeLFb6oNLbbXNZDw9YpNpdnrRaE9gxan\",\"publicKeyHex\":\"62ac31dab9eb6e038a35f60229023d02851059def47cc90cc2a8c085136f1d5b\",\"type\":\"X25519KeyAgreementKey2019\"}],\"service\":[{\"type\":\"MessageService\",\"uri\":\"https://agent-a.example/a2a\"}],\"type\":[\"Agent\",\"AIAgent\"],\"updated\":\"2026-09-01T12:00:00Z\"}",
         "record": {
@@ -742,7 +742,7 @@
     {
       "name": "card-controller-other",
       "mode": "reject",
-      "description": "E07-04: the controller of #key-1 is another DID than id. card_json is the card received at verify_at, when the registry returns record for its id.",
+      "description": "E07-04: the controller of #key-1 is another DID than id; rejected when the key and the options of the proof are checked (07 §3 step 3). card_json is the card received at verify_at, when the registry returns record for its id.",
       "input": {
         "card_json": "{\"@context\":[\"https://www.w3.org/ns/did/v1\",\"https://w3id.org/security/suites/ed25519-2020/v1\",\"https://w3id.org/security/suites/secp256k1-2019/v1\"],\"capabilities\":[\"message-signing\",\"message-verification\"],\"created\":\"2026-09-01T12:00:00Z\",\"description\":\"SAGE test vector agent\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"name\":\"vector-agent\",\"proof\":{\"created\":\"2026-09-05T12:00:00Z\",\"proofPurpose\":\"assertionMethod\",\"proofValue\":\"2TjeXkn6RGpKH5KbVG7QFwuyiFo3QpkAZhrTTCxfW21Cc75815RvvwSY5Y7efzZqYKPdsqh8nJsCtB6QFFfGbdVW\",\"type\":\"Ed25519Signature2020\",\"verificationMethod\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-1\"},\"publicKey\":[{\"controller\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-1\",\"publicKeyBase58\":\"2EDSduzb2PKnQxsNW9XUsPceLEPrrvTAkeahqz3hU6AT\",\"publicKeyHex\":\"123e4e4034bebe7db6edcbb65d0f95bf10dab35729cd218da51a72abe7bc7610\",\"type\":\"Ed25519VerificationKey2020\"},{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-2\",\"publicKeyBase58\":\"7eBFAmv25C3CaeLFb6oNLbbXNZDw9YpNpdnrRaE9gxan\",\"publicKeyHex\":\"62ac31dab9eb6e038a35f60229023d02851059def47cc90cc2a8c085136f1d5b\",\"type\":\"X25519KeyAgreementKey2019\"}],\"service\":[{\"type\":\"MessageService\",\"uri\":\"https://agent-a.example/a2a\"}],\"type\":[\"Agent\",\"AIAgent\"],\"updated\":\"2026-09-01T12:00:00Z\"}",
         "record": {
@@ -774,7 +774,7 @@
     {
       "name": "card-type-mismatch",
       "mode": "reject",
-      "description": "E07-04: an Ed25519 key with the proof type EcdsaSecp256k1Signature2019. card_json is the card received at verify_at, when the registry returns record for its id.",
+      "description": "E07-04: an Ed25519 key with the proof type EcdsaSecp256k1Signature2019; rejected when the key and the options of the proof are checked (07 §3 step 3). card_json is the card received at verify_at, when the registry returns record for its id.",
       "input": {
         "card_json": "{\"@context\":[\"https://www.w3.org/ns/did/v1\",\"https://w3id.org/security/suites/ed25519-2020/v1\",\"https://w3id.org/security/suites/secp256k1-2019/v1\"],\"capabilities\":[\"message-signing\",\"message-verification\"],\"created\":\"2026-09-01T12:00:00Z\",\"description\":\"SAGE test vector agent\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"name\":\"vector-agent\",\"proof\":{\"created\":\"2026-09-05T12:00:00Z\",\"proofPurpose\":\"assertionMethod\",\"proofValue\":\"wzAuk4JvFv38WbafT9dw3SNsBfN9Q7eFbx5c8WCgaArnjQ3t4EdMNDByZJSsjtLdnzQVh8GG7FxixKNH8cACzme\",\"type\":\"EcdsaSecp256k1Signature2019\",\"verificationMethod\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-1\"},\"publicKey\":[{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-1\",\"publicKeyBase58\":\"2EDSduzb2PKnQxsNW9XUsPceLEPrrvTAkeahqz3hU6AT\",\"publicKeyHex\":\"123e4e4034bebe7db6edcbb65d0f95bf10dab35729cd218da51a72abe7bc7610\",\"type\":\"Ed25519VerificationKey2020\"},{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-2\",\"publicKeyBase58\":\"7eBFAmv25C3CaeLFb6oNLbbXNZDw9YpNpdnrRaE9gxan\",\"publicKeyHex\":\"62ac31dab9eb6e038a35f60229023d02851059def47cc90cc2a8c085136f1d5b\",\"type\":\"X25519KeyAgreementKey2019\"}],\"service\":[{\"type\":\"MessageService\",\"uri\":\"https://agent-a.example/a2a\"}],\"type\":[\"Agent\",\"AIAgent\"],\"updated\":\"2026-09-01T12:00:00Z\"}",
         "record": {
@@ -806,7 +806,7 @@
     {
       "name": "card-vm-x25519",
       "mode": "reject",
-      "description": "E07-04: verificationMethod names the X25519 key #key-2. card_json is the card received at verify_at, when the registry returns record for its id.",
+      "description": "E07-04: verificationMethod names the X25519 key #key-2; rejected when the key and the options of the proof are checked (07 §3 step 3). card_json is the card received at verify_at, when the registry returns record for its id.",
       "input": {
         "card_json": "{\"@context\":[\"https://www.w3.org/ns/did/v1\",\"https://w3id.org/security/suites/ed25519-2020/v1\",\"https://w3id.org/security/suites/secp256k1-2019/v1\"],\"capabilities\":[\"message-signing\",\"message-verification\"],\"created\":\"2026-09-01T12:00:00Z\",\"description\":\"SAGE test vector agent\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"name\":\"vector-agent\",\"proof\":{\"created\":\"2026-09-05T12:00:00Z\",\"proofPurpose\":\"assertionMethod\",\"proofValue\":\"wzAuk4JvFv38WbafT9dw3SNsBfN9Q7eFbx5c8WCgaArnjQ3t4EdMNDByZJSsjtLdnzQVh8GG7FxixKNH8cACzme\",\"type\":\"Ed25519Signature2020\",\"verificationMethod\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-2\"},\"publicKey\":[{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-1\",\"publicKeyBase58\":\"2EDSduzb2PKnQxsNW9XUsPceLEPrrvTAkeahqz3hU6AT\",\"publicKeyHex\":\"123e4e4034bebe7db6edcbb65d0f95bf10dab35729cd218da51a72abe7bc7610\",\"type\":\"Ed25519VerificationKey2020\"},{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-2\",\"publicKeyBase58\":\"7eBFAmv25C3CaeLFb6oNLbbXNZDw9YpNpdnrRaE9gxan\",\"publicKeyHex\":\"62ac31dab9eb6e038a35f60229023d02851059def47cc90cc2a8c085136f1d5b\",\"type\":\"X25519KeyAgreementKey2019\"}],\"service\":[{\"type\":\"MessageService\",\"uri\":\"https://agent-a.example/a2a\"}],\"type\":[\"Agent\",\"AIAgent\"],\"updated\":\"2026-09-01T12:00:00Z\"}",
         "record": {
@@ -838,7 +838,7 @@
     {
       "name": "card-purpose",
       "mode": "reject",
-      "description": "E07-04: proofPurpose is authentication. card_json is the card received at verify_at, when the registry returns record for its id.",
+      "description": "E07-04: proofPurpose is authentication; rejected when the key and the options of the proof are checked (07 §3 step 3). card_json is the card received at verify_at, when the registry returns record for its id.",
       "input": {
         "card_json": "{\"@context\":[\"https://www.w3.org/ns/did/v1\",\"https://w3id.org/security/suites/ed25519-2020/v1\",\"https://w3id.org/security/suites/secp256k1-2019/v1\"],\"capabilities\":[\"message-signing\",\"message-verification\"],\"created\":\"2026-09-01T12:00:00Z\",\"description\":\"SAGE test vector agent\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"name\":\"vector-agent\",\"proof\":{\"created\":\"2026-09-05T12:00:00Z\",\"proofPurpose\":\"authentication\",\"proofValue\":\"wzAuk4JvFv38WbafT9dw3SNsBfN9Q7eFbx5c8WCgaArnjQ3t4EdMNDByZJSsjtLdnzQVh8GG7FxixKNH8cACzme\",\"type\":\"Ed25519Signature2020\",\"verificationMethod\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-1\"},\"publicKey\":[{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-1\",\"publicKeyBase58\":\"2EDSduzb2PKnQxsNW9XUsPceLEPrrvTAkeahqz3hU6AT\",\"publicKeyHex\":\"123e4e4034bebe7db6edcbb65d0f95bf10dab35729cd218da51a72abe7bc7610\",\"type\":\"Ed25519VerificationKey2020\"},{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-2\",\"publicKeyBase58\":\"7eBFAmv25C3CaeLFb6oNLbbXNZDw9YpNpdnrRaE9gxan\",\"publicKeyHex\":\"62ac31dab9eb6e038a35f60229023d02851059def47cc90cc2a8c085136f1d5b\",\"type\":\"X25519KeyAgreementKey2019\"}],\"service\":[{\"type\":\"MessageService\",\"uri\":\"https://agent-a.example/a2a\"}],\"type\":[\"Agent\",\"AIAgent\"],\"updated\":\"2026-09-01T12:00:00Z\"}",
         "record": {
@@ -870,7 +870,7 @@
     {
       "name": "card-key-not-registered",
       "mode": "reject",
-      "description": "E07-05: the card is consistent, but the record of the agent lists another signing key. card_json is the card received at verify_at, when the registry returns record for its id.",
+      "description": "E07-05: the card is consistent, but the record of the agent lists another signing key; rejected when the resolved record is checked (07 §3 step 5). card_json is the card received at verify_at, when the registry returns record for its id.",
       "input": {
         "card_json": "{\"@context\":[\"https://www.w3.org/ns/did/v1\",\"https://w3id.org/security/suites/ed25519-2020/v1\",\"https://w3id.org/security/suites/secp256k1-2019/v1\"],\"capabilities\":[\"message-signing\",\"message-verification\"],\"created\":\"2026-09-01T12:00:00Z\",\"description\":\"SAGE test vector agent\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"name\":\"vector-agent\",\"proof\":{\"created\":\"2026-09-05T12:00:00Z\",\"proofPurpose\":\"assertionMethod\",\"proofValue\":\"wzAuk4JvFv38WbafT9dw3SNsBfN9Q7eFbx5c8WCgaArnjQ3t4EdMNDByZJSsjtLdnzQVh8GG7FxixKNH8cACzme\",\"type\":\"Ed25519Signature2020\",\"verificationMethod\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-1\"},\"publicKey\":[{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-1\",\"publicKeyBase58\":\"2EDSduzb2PKnQxsNW9XUsPceLEPrrvTAkeahqz3hU6AT\",\"publicKeyHex\":\"123e4e4034bebe7db6edcbb65d0f95bf10dab35729cd218da51a72abe7bc7610\",\"type\":\"Ed25519VerificationKey2020\"},{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-2\",\"publicKeyBase58\":\"7eBFAmv25C3CaeLFb6oNLbbXNZDw9YpNpdnrRaE9gxan\",\"publicKeyHex\":\"62ac31dab9eb6e038a35f60229023d02851059def47cc90cc2a8c085136f1d5b\",\"type\":\"X25519KeyAgreementKey2019\"}],\"service\":[{\"type\":\"MessageService\",\"uri\":\"https://agent-a.example/a2a\"}],\"type\":[\"Agent\",\"AIAgent\"],\"updated\":\"2026-09-01T12:00:00Z\"}",
         "record": {
@@ -896,7 +896,7 @@
     {
       "name": "card-agent-inactive",
       "mode": "reject",
-      "description": "E07-05: the card is consistent, but the agent is not active. card_json is the card received at verify_at, when the registry returns record for its id.",
+      "description": "E07-05: the card is consistent, but the agent is not active; rejected when the resolved record is checked (07 §3 step 5). card_json is the card received at verify_at, when the registry returns record for its id.",
       "input": {
         "card_json": "{\"@context\":[\"https://www.w3.org/ns/did/v1\",\"https://w3id.org/security/suites/ed25519-2020/v1\",\"https://w3id.org/security/suites/secp256k1-2019/v1\"],\"capabilities\":[\"message-signing\",\"message-verification\"],\"created\":\"2026-09-01T12:00:00Z\",\"description\":\"SAGE test vector agent\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"name\":\"vector-agent\",\"proof\":{\"created\":\"2026-09-05T12:00:00Z\",\"proofPurpose\":\"assertionMethod\",\"proofValue\":\"wzAuk4JvFv38WbafT9dw3SNsBfN9Q7eFbx5c8WCgaArnjQ3t4EdMNDByZJSsjtLdnzQVh8GG7FxixKNH8cACzme\",\"type\":\"Ed25519Signature2020\",\"verificationMethod\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-1\"},\"publicKey\":[{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-1\",\"publicKeyBase58\":\"2EDSduzb2PKnQxsNW9XUsPceLEPrrvTAkeahqz3hU6AT\",\"publicKeyHex\":\"123e4e4034bebe7db6edcbb65d0f95bf10dab35729cd218da51a72abe7bc7610\",\"type\":\"Ed25519VerificationKey2020\"},{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-2\",\"publicKeyBase58\":\"7eBFAmv25C3CaeLFb6oNLbbXNZDw9YpNpdnrRaE9gxan\",\"publicKeyHex\":\"62ac31dab9eb6e038a35f60229023d02851059def47cc90cc2a8c085136f1d5b\",\"type\":\"X25519KeyAgreementKey2019\"}],\"service\":[{\"type\":\"MessageService\",\"uri\":\"https://agent-a.example/a2a\"}],\"type\":[\"Agent\",\"AIAgent\"],\"updated\":\"2026-09-01T12:00:00Z\"}",
         "record": {
@@ -928,7 +928,7 @@
     {
       "name": "card-endpoint-differs",
       "mode": "reject",
-      "description": "E07-06: the endpoint of the record is not the MessageService of the card. card_json is the card received at verify_at, when the registry returns record for its id.",
+      "description": "E07-06: the endpoint of the record is not the MessageService of the card; rejected when the MessageService is compared with the resolved record (07 §3). card_json is the card received at verify_at, when the registry returns record for its id.",
       "input": {
         "card_json": "{\"@context\":[\"https://www.w3.org/ns/did/v1\",\"https://w3id.org/security/suites/ed25519-2020/v1\",\"https://w3id.org/security/suites/secp256k1-2019/v1\"],\"capabilities\":[\"message-signing\",\"message-verification\"],\"created\":\"2026-09-01T12:00:00Z\",\"description\":\"SAGE test vector agent\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"name\":\"vector-agent\",\"proof\":{\"created\":\"2026-09-05T12:00:00Z\",\"proofPurpose\":\"assertionMethod\",\"proofValue\":\"wzAuk4JvFv38WbafT9dw3SNsBfN9Q7eFbx5c8WCgaArnjQ3t4EdMNDByZJSsjtLdnzQVh8GG7FxixKNH8cACzme\",\"type\":\"Ed25519Signature2020\",\"verificationMethod\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-1\"},\"publicKey\":[{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-1\",\"publicKeyBase58\":\"2EDSduzb2PKnQxsNW9XUsPceLEPrrvTAkeahqz3hU6AT\",\"publicKeyHex\":\"123e4e4034bebe7db6edcbb65d0f95bf10dab35729cd218da51a72abe7bc7610\",\"type\":\"Ed25519VerificationKey2020\"},{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-2\",\"publicKeyBase58\":\"7eBFAmv25C3CaeLFb6oNLbbXNZDw9YpNpdnrRaE9gxan\",\"publicKeyHex\":\"62ac31dab9eb6e038a35f60229023d02851059def47cc90cc2a8c085136f1d5b\",\"type\":\"X25519KeyAgreementKey2019\"}],\"service\":[{\"type\":\"MessageService\",\"uri\":\"https://agent-a.example/a2a\"}],\"type\":[\"Agent\",\"AIAgent\"],\"updated\":\"2026-09-01T12:00:00Z\"}",
         "record": {
@@ -960,7 +960,7 @@
     {
       "name": "card-id-case-variant",
       "mode": "reject",
-      "description": "E02-03: the card has the members id and Id, the second with another DID; both are signed. card_json is the card received at verify_at, when the registry returns record for its id.",
+      "description": "E02-03: the card has the members id and Id, the second with another DID; both are signed; rejected when the card is parsed (02 §2). card_json is the card received at verify_at, when the registry returns record for its id.",
       "input": {
         "card_json": "{\"@context\":[\"https://www.w3.org/ns/did/v1\",\"https://w3id.org/security/suites/ed25519-2020/v1\",\"https://w3id.org/security/suites/secp256k1-2019/v1\"],\"Id\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"capabilities\":[\"message-signing\",\"message-verification\"],\"created\":\"2026-09-01T12:00:00Z\",\"description\":\"SAGE test vector agent\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"name\":\"vector-agent\",\"proof\":{\"created\":\"2026-09-05T12:00:00Z\",\"proofPurpose\":\"assertionMethod\",\"proofValue\":\"4dpCiyH1xg7UzMnVcc7GE1c4i9sSccUnYUC5BSEM23pgBSzb9xwWHiBzNvkWe7zdGnzj9MxpYL7bmnzDXU8UoGyu\",\"type\":\"Ed25519Signature2020\",\"verificationMethod\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-1\"},\"publicKey\":[{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-1\",\"publicKeyBase58\":\"2EDSduzb2PKnQxsNW9XUsPceLEPrrvTAkeahqz3hU6AT\",\"publicKeyHex\":\"123e4e4034bebe7db6edcbb65d0f95bf10dab35729cd218da51a72abe7bc7610\",\"type\":\"Ed25519VerificationKey2020\"},{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-2\",\"publicKeyBase58\":\"7eBFAmv25C3CaeLFb6oNLbbXNZDw9YpNpdnrRaE9gxan\",\"publicKeyHex\":\"62ac31dab9eb6e038a35f60229023d02851059def47cc90cc2a8c085136f1d5b\",\"type\":\"X25519KeyAgreementKey2019\"}],\"service\":[{\"type\":\"MessageService\",\"uri\":\"https://agent-a.example/a2a\"}],\"type\":[\"Agent\",\"AIAgent\"],\"updated\":\"2026-09-01T12:00:00Z\"}",
         "record": {
@@ -992,7 +992,7 @@
     {
       "name": "card-33-keys",
       "mode": "reject",
-      "description": "E02-06: the card has 33 publicKey entries. card_json is the card received at verify_at, when the registry returns record for its id.",
+      "description": "E02-06: the card has 33 publicKey entries; rejected when the card is parsed (02 §2). card_json is the card received at verify_at, when the registry returns record for its id.",
       "input": {
         "card_json": "{\"@context\":[\"https://www.w3.org/ns/did/v1\",\"https://w3id.org/security/suites/ed25519-2020/v1\",\"https://w3id.org/security/suites/secp256k1-2019/v1\"],\"capabilities\":[\"message-signing\",\"message-verification\"],\"created\":\"2026-09-01T12:00:00Z\",\"description\":\"SAGE test vector agent\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"name\":\"vector-agent\",\"proof\":{\"created\":\"2026-09-05T12:00:00Z\",\"proofPurpose\":\"assertionMethod\",\"proofValue\":\"5RuRHk8XyKLRjp56gYiB9JdRtxV5Mc3WbwZqL4uLzFpuG1uDW3raetpkkKgiMe7MY7AWqQZDHAqnTxjuLfrgPzLt\",\"type\":\"Ed25519Signature2020\",\"verificationMethod\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-1\"},\"publicKey\":[{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-1\",\"publicKeyBase58\":\"2EDSduzb2PKnQxsNW9XUsPceLEPrrvTAkeahqz3hU6AT\",\"publicKeyHex\":\"123e4e4034bebe7db6edcbb65d0f95bf10dab35729cd218da51a72abe7bc7610\",\"type\":\"Ed25519VerificationKey2020\"},{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-2\",\"publicKeyBase58\":\"7eBFAmv25C3CaeLFb6oNLbbXNZDw9YpNpdnrRaE9gxan\",\"publicKeyHex\":\"62ac31dab9eb6e038a35f60229023d02851059def47cc90cc2a8c085136f1d5b\",\"type\":\"X25519KeyAgreementKey2019\"},{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-3\",\"publicKeyBase58\":\"CLTwhP8hudpGmB87dG7uwEyCjoAJrbTC47WUfUM8h6dh\",\"publicKeyHex\":\"a86d0e600c72eda1e71867c299a3c926a1d8c4dc06194cf858a0931db335b0f4\",\"type\":\"X25519KeyAgreementKey2019\"},{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-4\",\"publicKeyBase58\":\"EvRDTSEcGZ7SwfpNf5yRkyEH9u2De7ZAM9ERzSyrNu1z\",\"publicKeyHex\":\"ced717b6dde581bfe6391c0ce733c50715cf913efe01c2fe47841db6c79ed8a1\",\"type\":\"X25519KeyAgreementKey2019\"},{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-5\",\"publicKeyBase58\":\"AV3JuNgkfBUVaesk4XdwdhmXWEpbPzhzhdcXvWDhZtti\",\"publicKeyHex\":\"8ce80e2fb50d8afd5d27ce511978e68be359ca235a337b5420234436bca4caa3\",\"type\":\"X25519KeyAgreementKey2019\"},{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-6\",\"publicKeyBase58\":\"5DBHNeAp8ggCz4zGeFyrx21bGrRyUZz8tnxaxwgaQKhz\",\"publicKeyHex\":\"3e8d57f8f442fb3b39a8fb8446d6fca97df69d3e2921c6fc092543aabc2cefd9\",\"type\":\"X25519KeyAgreementKey2019\"},{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-7\",\"publicKeyBase58\":\"D9Uk3PLcf4jeVQiSi3ui7qLrnanzPDPcdhM8vgEvC9hh\",\"publicKeyHex\":\"b47841f68979d3b2fabbdf06c30020b0845621df18117edd015b7d5ea920fec0\",\"type\":\"X25519KeyAgreementKey2019\"},{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-8\",\"publicKeyBase58\":\"Dwjm18F3tAm93zzE6TS7tRRSHZzCpQL1PnpjopJTdhsN\",\"publicKeyHex\":\"c051f444ccb0d05d92b0f4573b495975fe26431f855f97e70512974d930446a9\",\"type\":\"X25519KeyAgreementKey2019\"},{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-9\",\"publicKeyBase58\":\"Gpbi9tGrgtxyqKt8RrbN28NzRLPrq7dcgCxXgp8hf4jp\",\"publicKeyHex\":\"eb10d91e7436062ae7c37ca6f89e70a5629c7201e03363c8d727ac8e503e3c2f\",\"type\":\"X25519KeyAgreementKey2019\"},{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-10\",\"publicKeyBase58\":\"4btc8hVDiFgNRaFApxoTwLb5cghfPSmFTMFXmM2bUAAQ\",\"publicKeyHex\":\"358328b97854e27232825ba0fcb4a9636d99dafd72ab79fb8ba8a45a9aef615d\",\"type\":\"X25519KeyAgreementKey2019\"},{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-11\",\"publicKeyBase58\":\"ACVQGt4xPSgAQQoi3bmzyuT2NLAaJyD9MPgVAnmoW5Xw\",\"publicKeyHex\":\"88aaaf45c1387048faaa827563f6a6f7ed5648a131636c7a550c9a968224843a\",\"type\":\"X25519KeyAgreementKey2019\"},{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-12\",\"publicKeyBase58\":\"Hn33PCuC43xfFcYRq5vPN7BXqfAEF5VUbFLo4h12Vmiv\",\"publicKeyHex\":\"f9446f62189d901d4f550caa0ddc9ef5966ff944eb8f1c54e41c7e076a0dc29f\",\"type\":\"X25519KeyAgreementKey2019\"},{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-13\",\"publicKeyBase58\":\"6TJm2JnQRF8YSyHw5c2YjEUbEXNAEqPujMZSGHuom8Ue\",\"publicKeyHex\":\"51079da7e85115c9431c8d418226965b4b509f6551b6ca48c9dd20b7fa9e98ff\",\"type\":\"X25519KeyAgreementKey2019\"},{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-14\",\"publicKeyBase58\":\"HgKxVPXh16nMDqu7WzVDbzb49pEKWhUkq2XB2P861gwE\",\"publicKeyHex\":\"f7ce13a93f849a05d65d4488089472894ebe38b6b95cb1d9d81598f34619a375\",\"type\":\"X25519KeyAgreementKey2019\"},{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-15\",\"publicKeyBase58\":\"3iPQLjfaUgzUws4d4x9Y81PMkwKbnsQWGNmf71h3GZyo\",\"publicKeyHex\":\"2851847c31ca31e04e38b5ff1b06743587218deb98c6ee0f3743fda36749edd6\",\"type\":\"X25519KeyAgreementKey2019\"},{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-16\",\"publicKeyBase58\":\"4Q1WqDx1CBLf6NY8gNuajeCbwro93TrqY5BGEB86rJGH\",\"publicKeyHex\":\"3278003e264031ea46f6ef5c814472785185c8918f6162cd53b9b18c55217f32\",\"type\":\"X25519KeyAgreementKey2019\"},{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-17\",\"publicKeyBase58\":\"vc1UkWQ4Dx6jasL9o6v9x3TeJydt5vKkAaQvx29vDwr\",\"publicKeyHex\":\"0dbb5de8dd4b669ebead735ea4af4423f91ea0b9523e819f5238fec7060703c5\",\"type\":\"X25519KeyAgreementKey2019\"},{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-18\",\"publicKeyBase58\":\"EGXziyLQiS6hCDQncZj2nRBS6V27wdWDpGEmkBT8tqpr\",\"publicKeyHex\":\"c522b048479f60ecbcdb4b1741d87c065948c5fb93209692db015cc78f0d593f\",\"type\":\"X25519KeyAgreementKey2019\"},{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-19\",\"publicKeyBase58\":\"foukDhNhGcVfkePLVPt9aRtKaBqVtiLtiNWQ1bmwSwT\",\"publicKeyHex\":\"09f11c82d9b89bf7f4d180a2d7190426ac41cd43a0e3afcc3afe58d62dee53ca\",\"type\":\"X25519KeyAgreementKey2019\"},{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-20\",\"publicKeyBase58\":\"2QaRexBSmvx4MSU4DG13cidwNzqhu9TC1Ap321aqGdBk\",\"publicKeyHex\":\"14e5d6e21a6951911f02e745e12bf7ddfb8a7cdeb341880cee2174432f6de6f7\",\"type\":\"X25519KeyAgreementKey2019\"},{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-21\",\"publicKeyBase58\":\"BbK3i4wFKQinpAwxtud5B3bZRrLSnyeHnCKrAczKkdbs\",\"publicKeyHex\":\"9d5f05b0e47d5a2d56033b724a5c33baec15d2675b0a4b5c5244e1121b1053ae\",\"type\":\"X25519KeyAgreementKey2019\"},{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-22\",\"publicKeyBase58\":\"Cj8hRBA2RcPis6LCdgfWXrp7iHkueKfFqB96HC4BhiYK\",\"publicKeyHex\":\"ae3ba72c2891056b75c07e2f144cbb89abf2d81ac1883351e464ba537b30655c\",\"type\":\"X25519KeyAgreementKey2019\"},{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-23\",\"publicKeyBase58\":\"FAwgkmf9diRUrmQd6bq4eEgk8nwcGvGXxJUFPGWX73qz\",\"publicKeyHex\":\"d28fad60c595aee2404b868872fd442875b73001c393064f2b91a2246a1b6a11\",\"type\":\"X25519KeyAgreementKey2019\"},{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-24\",\"publicKeyBase58\":\"2ySLxMzT42BCYtcBrPcozAQZEbP5QdmxvRKrzFbM8e73\",\"publicKeyHex\":\"1d50de6c052034baf8da145963c9374365af61483458e2a7e6290db4b46bee2a\",\"type\":\"X25519KeyAgreementKey2019\"},{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-25\",\"publicKeyBase58\":\"4b754Lw8cdNVdTtMBgLtFobvMiTCjaVux6oRcYmqXkhq\",\"publicKeyHex\":\"354fabeececff0a9ef0fa51f8231aa7cd59d95c77ef49b27bf74e873c072fabc\",\"type\":\"X25519KeyAgreementKey2019\"},{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-26\",\"publicKeyBase58\":\"HgsjY8z99GnPgDaUmJZibA4od8JZovGbqjQcSDghEB64\",\"publicKeyHex\":\"f7f201be1caa03f01e1809479f2e77c8e09b94656b72d0d673c25103261200f5\",\"type\":\"X25519KeyAgreementKey2019\"},{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-27\",\"publicKeyBase58\":\"8QeZ5Tv2PimrEN7Ut87UZNHKsH6KDFiniu2iczZn7krF\",\"publicKeyHex\":\"6e10a0e2fba9fe6cfda8efdddaffb0120a0c0091800ce3284fbf429dd5b3fbb4\",\"type\":\"X25519KeyAgreementKey2019\"},{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-28\",\"publicKeyBase58\":\"ay5998xat6eYU4pdF5RKKs53nBpSCcRMXfiAxfuSZyN\",\"publicKeyHex\":\"08b3911aeb5e3aaaac453bce990219439254409d52a2abcc221b0709e7944f6d\",\"type\":\"X25519KeyAgreementKey2019\"},{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-29\",\"publicKeyBase58\":\"7q37Vj1ZL3T5UMMB1yqiF7uP46PQucuj1wu8hP9FmJrm\",\"publicKeyHex\":\"6574636fd2d578333feb64a3c08009c0155f5ce92e8257171358be6a31cda1ea\",\"type\":\"X25519KeyAgreementKey2019\"},{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-30\",\"publicKeyBase58\":\"44unF6sAwX4xk1GfQ6nSqfuPbXnFZmHK7Jb7gjST1iEj\",\"publicKeyHex\":\"2d937b57780699a6e69fa3d2eaa6ff861875620f59ebdafe4338d65b7b851c20\",\"type\":\"X25519KeyAgreementKey2019\"},{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-31\",\"publicKeyBase58\":\"tB4uxUaSBawcexBn89jCL1QEdgHWVx1bC5j9Ue1v6j5\",\"publicKeyHex\":\"0d1c012c5d7e7c1ce5dda0cbb3747f18a70f703debaddf0157fcb896e932c064\",\"type\":\"X25519KeyAgreementKey2019\"},{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-32\",\"publicKeyBase58\":\"HFr2nq4rZoXD2T24SvmMYpneenmYne7QwkM5tBV4Toqu\",\"publicKeyHex\":\"f1888fc00b42468ee38d678b7b3b0315065f080b34850ad0d9e4c44ed3a5224c\",\"type\":\"X25519KeyAgreementKey2019\"},{\"controller\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111#key-33\",\"publicKeyBase58\":\"3qEnhiuMJj2XovfuYUiHhiDrq9gN1mF6KsPQjbyjSUgU\",\"publicKeyHex\":\"2a12d7c144adfe75482983c33898613e3a7f494a11d1155463ffd2376242e1c5\",\"type\":\"X25519KeyAgreementKey2019\"}],\"service\":[{\"type\":\"MessageService\",\"uri\":\"https://agent-a.example/a2a\"}],\"type\":[\"Agent\",\"AIAgent\"],\"updated\":\"2026-09-01T12:00:00Z\"}",
         "record": {

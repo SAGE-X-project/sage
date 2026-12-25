@@ -56,7 +56,7 @@
     {
       "name": "envelope-member-changed-context-id",
       "mode": "reject",
-      "description": "E08-01: context_id of wire-message-ed25519 changed after signing",
+      "description": "E08-01: context_id of wire-message-ed25519 changed after signing; rejected when the signature of the envelope is verified (08 §1).",
       "input": {
         "envelope": "{\"context_id\":\"ctx-other\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-0001\",\"metadata\":{\"trace-id\":\"0af7651916cd43dd\"},\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"aGVsbG8gZnJvbSBhZ2VudCBB\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"role\":\"agent\",\"signature\":\"GMaWOjjV+gsSJthnyGmEzq2T4sURX/AY56oZ5qtAFlS+zKPYmXAvBUwCJ+nFahSYjKxzMjGv7W71txXWws3SAQ==\",\"task_id\":\"task-0001\"}",
         "key_label": "sage-spec/vectors/ed25519/agent-a",
@@ -71,7 +71,7 @@
     {
       "name": "envelope-member-changed-task-id",
       "mode": "reject",
-      "description": "E08-01: task_id of wire-message-ed25519 changed after signing",
+      "description": "E08-01: task_id of wire-message-ed25519 changed after signing; rejected when the signature of the envelope is verified (08 §1).",
       "input": {
         "envelope": "{\"context_id\":\"ctx-7d2f0c1e\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-0001\",\"metadata\":{\"trace-id\":\"0af7651916cd43dd\"},\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"aGVsbG8gZnJvbSBhZ2VudCBB\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"role\":\"agent\",\"signature\":\"GMaWOjjV+gsSJthnyGmEzq2T4sURX/AY56oZ5qtAFlS+zKPYmXAvBUwCJ+nFahSYjKxzMjGv7W71txXWws3SAQ==\",\"task_id\":\"task-9999\"}",
         "key_label": "sage-spec/vectors/ed25519/agent-a",
@@ -86,7 +86,7 @@
     {
       "name": "envelope-member-changed-metadata",
       "mode": "reject",
-      "description": "E08-01: metadata of wire-message-ed25519 changed after signing",
+      "description": "E08-01: metadata of wire-message-ed25519 changed after signing; rejected when the signature of the envelope is verified (08 §1).",
       "input": {
         "envelope": "{\"context_id\":\"ctx-7d2f0c1e\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-0001\",\"metadata\":{\"trace-id\":\"ffffffffffffffff\"},\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"aGVsbG8gZnJvbSBhZ2VudCBB\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"role\":\"agent\",\"signature\":\"GMaWOjjV+gsSJthnyGmEzq2T4sURX/AY56oZ5qtAFlS+zKPYmXAvBUwCJ+nFahSYjKxzMjGv7W71txXWws3SAQ==\",\"task_id\":\"task-0001\"}",
         "key_label": "sage-spec/vectors/ed25519/agent-a",
@@ -101,7 +101,7 @@
     {
       "name": "envelope-member-changed-role",
       "mode": "reject",
-      "description": "E08-01: role of wire-message-ed25519 changed after signing",
+      "description": "E08-01: role of wire-message-ed25519 changed after signing; rejected when the signature of the envelope is verified (08 §1).",
       "input": {
         "envelope": "{\"context_id\":\"ctx-7d2f0c1e\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-0001\",\"metadata\":{\"trace-id\":\"0af7651916cd43dd\"},\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"aGVsbG8gZnJvbSBhZ2VudCBB\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"role\":\"admin\",\"signature\":\"GMaWOjjV+gsSJthnyGmEzq2T4sURX/AY56oZ5qtAFlS+zKPYmXAvBUwCJ+nFahSYjKxzMjGv7W71txXWws3SAQ==\",\"task_id\":\"task-0001\"}",
         "key_label": "sage-spec/vectors/ed25519/agent-a",
@@ -116,7 +116,7 @@
     {
       "name": "recipient-other",
       "mode": "reject",
-      "description": "E08-01: a correctly signed message whose recipient is another agent than the receiver",
+      "description": "E08-01: a correctly signed message whose recipient is another agent than the receiver; rejected when the recipient is checked (08 §1).",
       "input": {
         "envelope": "{\"context_id\":\"ctx-7d2f0c1e\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-0001\",\"metadata\":{\"trace-id\":\"0af7651916cd43dd\"},\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"aGVsbG8gZnJvbSBhZ2VudCBB\",\"recipient\":\"did:sage:ethereum:0x3333333333333333333333333333333333333333\",\"role\":\"agent\",\"signature\":\"EDeXbRR0341sRwcDRAGi6/JhHz69BkSa84RmKKqByVr9YdVAQM99vPE+90r8fZH3WGkK+7mQkpB4CEMOOGo/AA==\",\"task_id\":\"task-0001\"}",
         "key_label": "sage-spec/vectors/ed25519/agent-a",
@@ -131,7 +131,7 @@
     {
       "name": "created-stale",
       "mode": "reject",
-      "description": "E08-01: wire-message-ed25519 received 301 s after created",
+      "description": "E08-01: wire-message-ed25519 received 301 s after created; rejected when the timing is checked (08 §1).",
       "input": {
         "envelope": "{\"context_id\":\"ctx-7d2f0c1e\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-0001\",\"metadata\":{\"trace-id\":\"0af7651916cd43dd\"},\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"aGVsbG8gZnJvbSBhZ2VudCBB\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"role\":\"agent\",\"signature\":\"GMaWOjjV+gsSJthnyGmEzq2T4sURX/AY56oZ5qtAFlS+zKPYmXAvBUwCJ+nFahSYjKxzMjGv7W71txXWws3SAQ==\",\"task_id\":\"task-0001\"}",
         "key_label": "sage-spec/vectors/ed25519/agent-a",
@@ -146,7 +146,7 @@
     {
       "name": "created-future",
       "mode": "reject",
-      "description": "E08-01: wire-message-ed25519 received 61 s before created, with the default MaxClockSkew of 60 s",
+      "description": "E08-01: wire-message-ed25519 received 61 s before created, with the default MaxClockSkew of 60 s; rejected when the timing is checked (08 §1).",
       "input": {
         "envelope": "{\"context_id\":\"ctx-7d2f0c1e\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-0001\",\"metadata\":{\"trace-id\":\"0af7651916cd43dd\"},\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"aGVsbG8gZnJvbSBhZ2VudCBB\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"role\":\"agent\",\"signature\":\"GMaWOjjV+gsSJthnyGmEzq2T4sURX/AY56oZ5qtAFlS+zKPYmXAvBUwCJ+nFahSYjKxzMjGv7W71txXWws3SAQ==\",\"task_id\":\"task-0001\"}",
         "key_label": "sage-spec/vectors/ed25519/agent-a",
@@ -161,7 +161,7 @@
     {
       "name": "nonce-replay",
       "mode": "reject",
-      "description": "E08-01: a second message with another id and the (did, nonce) of wire-message-ed25519, which was accepted before (prior)",
+      "description": "E08-01: a second message with another id and the (did, nonce) of wire-message-ed25519, which was accepted before (prior); rejected when the nonce is reserved (08 §1).",
       "input": {
         "envelope": "{\"context_id\":\"ctx-7d2f0c1e\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-0002\",\"metadata\":{\"trace-id\":\"0af7651916cd43dd\"},\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"aGVsbG8gZnJvbSBhZ2VudCBB\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"role\":\"agent\",\"signature\":\"s8dTSGdbcnLZrxuHH5TmgzojvlDIulUvK7i/rKaklCTLk4u7XTOsxyl/7g+oCRMN4+B4rVAxtcrG4vAOK56fAQ==\",\"task_id\":\"task-0001\"}",
         "key_label": "sage-spec/vectors/ed25519/agent-a",
@@ -179,7 +179,7 @@
     {
       "name": "created-forms-number",
       "mode": "reject",
-      "description": "E08-01 (SN-2), E02-05: created with a number of Unix seconds; the message is signed as it is",
+      "description": "E08-01 (SN-2), E02-05: created with a number of Unix seconds; the message is signed as it is; rejected when the sizes and the syntax of the envelope are checked (08 §1).",
       "input": {
         "envelope": "{\"context_id\":\"ctx-7d2f0c1e\",\"created\":1788609600,\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-0001\",\"metadata\":{\"trace-id\":\"0af7651916cd43dd\"},\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"aGVsbG8gZnJvbSBhZ2VudCBB\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"role\":\"agent\",\"signature\":\"du30Tm3frMdewrzsJqjY5MCyfdYmsyQNlI/HP6bOBZa+acUe4VYuEay8KmkEZxR26Au6eJxApjBT2DWGVkyQDg==\",\"task_id\":\"task-0001\"}",
         "key_label": "sage-spec/vectors/ed25519/agent-a",
@@ -194,7 +194,7 @@
     {
       "name": "created-forms-fraction",
       "mode": "reject",
-      "description": "E08-01 (SN-2): created with fractional seconds; the message is signed as it is",
+      "description": "E08-01 (SN-2): created with fractional seconds; the message is signed as it is; rejected when the sizes and the syntax of the envelope are checked (08 §1).",
       "input": {
         "envelope": "{\"context_id\":\"ctx-7d2f0c1e\",\"created\":\"2026-09-05T12:00:00.000Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-0001\",\"metadata\":{\"trace-id\":\"0af7651916cd43dd\"},\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"aGVsbG8gZnJvbSBhZ2VudCBB\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"role\":\"agent\",\"signature\":\"pjb6YdvQ6zTV52m0ANkXLMt+GF2wCr0fLsBt9Ya4Z/vM7kEFJKsGfe2k8RAg53zLemsKvOl8Y9MpyUNOTyJGDA==\",\"task_id\":\"task-0001\"}",
         "key_label": "sage-spec/vectors/ed25519/agent-a",
@@ -209,7 +209,7 @@
     {
       "name": "created-forms-offset",
       "mode": "reject",
-      "description": "E08-01 (SN-2): created with the offset +00:00; the message is signed as it is",
+      "description": "E08-01 (SN-2): created with the offset +00:00; the message is signed as it is; rejected when the sizes and the syntax of the envelope are checked (08 §1).",
       "input": {
         "envelope": "{\"context_id\":\"ctx-7d2f0c1e\",\"created\":\"2026-09-05T12:00:00+00:00\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-0001\",\"metadata\":{\"trace-id\":\"0af7651916cd43dd\"},\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"aGVsbG8gZnJvbSBhZ2VudCBB\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"role\":\"agent\",\"signature\":\"RdFiY87eZgthVQhNSpI1nPy+ugZdFYSRcn97Fe0ogy84KeRIaAo0OLrqKTUz7D6ESgmnw0GYRBKTjtWpD/tVCQ==\",\"task_id\":\"task-0001\"}",
         "key_label": "sage-spec/vectors/ed25519/agent-a",
@@ -224,7 +224,7 @@
     {
       "name": "created-forms-lower-case",
       "mode": "reject",
-      "description": "E08-01 (SN-2): created with a lower-case z; the message is signed as it is",
+      "description": "E08-01 (SN-2): created with a lower-case z; the message is signed as it is; rejected when the sizes and the syntax of the envelope are checked (08 §1).",
       "input": {
         "envelope": "{\"context_id\":\"ctx-7d2f0c1e\",\"created\":\"2026-09-05T12:00:00z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-0001\",\"metadata\":{\"trace-id\":\"0af7651916cd43dd\"},\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"aGVsbG8gZnJvbSBhZ2VudCBB\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"role\":\"agent\",\"signature\":\"lMWnObfogPmDYYu02bjqjzIk6IeAku6Vz/B/p4seG3vsjNsQVtnj7WKIsEhJrMQQRs2a95g/Q9NE+Y8wWMoqBQ==\",\"task_id\":\"task-0001\"}",
         "key_label": "sage-spec/vectors/ed25519/agent-a",
@@ -239,7 +239,7 @@
     {
       "name": "signature-member-in-input",
       "mode": "reject",
-      "description": "E02-01 (SN-3): the signer kept signature, with the value \"\", in the JCS input",
+      "description": "E02-01 (SN-3): the signer kept signature, with the value \"\", in the JCS input; rejected when the signature of the envelope is verified (08 §1).",
       "input": {
         "envelope": "{\"context_id\":\"ctx-7d2f0c1e\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-0001\",\"metadata\":{\"trace-id\":\"0af7651916cd43dd\"},\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"aGVsbG8gZnJvbSBhZ2VudCBB\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"role\":\"agent\",\"signature\":\"OMfdlh3EnZNSC2yX3GyIV14JWfimOMwCQY/CUFhstOmhv9tUKr/jNwZF7s4OU/gRzcgkYS/7Wcl2LxG0MNRRCQ==\",\"task_id\":\"task-0001\"}",
         "key_label": "sage-spec/vectors/ed25519/agent-a",
@@ -254,7 +254,7 @@
     {
       "name": "request-signed-with-response-label",
       "mode": "reject",
-      "description": "E08-03 (SN-5): the signing input starts with RESPONSE_LABEL",
+      "description": "E08-03 (SN-5): the signing input starts with RESPONSE_LABEL; rejected when the signature of the envelope is verified (08 §1).",
       "input": {
         "envelope": "{\"context_id\":\"ctx-7d2f0c1e\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-0001\",\"metadata\":{\"trace-id\":\"0af7651916cd43dd\"},\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"aGVsbG8gZnJvbSBhZ2VudCBB\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"role\":\"agent\",\"signature\":\"8dV5MqcaT3lpq37RO/m+iy2RTFTVUxKHZs6XS07vark3mu0mqXkcAFJqHRyj6/gYkLghnejgofZqcLnhf3fBCg==\",\"task_id\":\"task-0001\"}",
         "key_label": "sage-spec/vectors/ed25519/agent-a",
@@ -269,7 +269,7 @@
     {
       "name": "payload-only-signature",
       "mode": "reject",
-      "description": "E08-01: the draft.1 form, a signature over the payload bytes only",
+      "description": "E08-01: the draft.1 form, a signature over the payload bytes only; rejected when the signature of the envelope is verified (08 §1).",
       "input": {
         "envelope": "{\"context_id\":\"ctx-7d2f0c1e\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-0001\",\"metadata\":{\"trace-id\":\"0af7651916cd43dd\"},\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"aGVsbG8gZnJvbSBhZ2VudCBB\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"role\":\"agent\",\"signature\":\"TFVM3wXBkWTKlnzE/qTT5/8psXEcgz4nMKSmBhzqdnXiFnICkvQhCdjgCu6GCrB/OUlTjffotZxIc9NZaBghAA==\",\"task_id\":\"task-0001\"}",
         "key_label": "sage-spec/vectors/ed25519/agent-a",
@@ -284,7 +284,7 @@
     {
       "name": "payload-noncanonical-base64-padding",
       "mode": "reject",
-      "description": "00 §7.2 (DP-2): payload without its padding; the message is signed as it is",
+      "description": "00 §7.2 (DP-2): payload without its padding; the message is signed as it is; rejected when the sizes and the syntax of the envelope are checked (08 §1).",
       "input": {
         "envelope": "{\"context_id\":\"ctx-7d2f0c1e\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-0001\",\"metadata\":{\"trace-id\":\"0af7651916cd43dd\"},\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"aGVsbG8\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"role\":\"agent\",\"signature\":\"ATWTHtuXOH8aAPlrqR5VrgR/YHjcWaU2IHm/v+AKBrdY2T5XFctBtQq+T4TQERzTeqRY9aJI1OPOJIZEEVvHAw==\",\"task_id\":\"task-0001\"}",
         "key_label": "sage-spec/vectors/ed25519/agent-a",
@@ -299,7 +299,7 @@
     {
       "name": "payload-noncanonical-base64-alphabet",
       "mode": "reject",
-      "description": "00 §7.2 (DP-2): payload in the URL-safe alphabet; the message is signed as it is",
+      "description": "00 §7.2 (DP-2): payload in the URL-safe alphabet; the message is signed as it is; rejected when the sizes and the syntax of the envelope are checked (08 §1).",
       "input": {
         "envelope": "{\"context_id\":\"ctx-7d2f0c1e\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-0001\",\"metadata\":{\"trace-id\":\"0af7651916cd43dd\"},\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"-_-_\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"role\":\"agent\",\"signature\":\"6N+q0HFnIp12PEk/TgFVVYCEcS3yxyZwEPMusbzyY/4mWFoO5ZtTJQEFGOWHy38s8yLuHD/fkaWqOWu6F1PUDQ==\",\"task_id\":\"task-0001\"}",
         "key_label": "sage-spec/vectors/ed25519/agent-a",
@@ -314,7 +314,7 @@
     {
       "name": "id-129-bytes",
       "mode": "reject",
-      "description": "E08-11: id of 129 bytes; the message is signed as it is",
+      "description": "E08-11: id of 129 bytes; the message is signed as it is; rejected when the sizes and the syntax of the envelope are checked (08 §1).",
       "input": {
         "envelope": "{\"context_id\":\"ctx-7d2f0c1e\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"metadata\":{\"trace-id\":\"0af7651916cd43dd\"},\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"aGVsbG8gZnJvbSBhZ2VudCBB\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"role\":\"agent\",\"signature\":\"JXnH7G1NkHw0ZNdJJgYB23hW8NcVLAlaL/b9UQQDqkwaHn6llTXd6IQuw9rjcKbyxRQn6kRuhOgYju+IZu3FBQ==\",\"task_id\":\"task-0001\"}",
         "key_label": "sage-spec/vectors/ed25519/agent-a",
@@ -329,7 +329,7 @@
     {
       "name": "role-33-bytes",
       "mode": "reject",
-      "description": "E08-11: role of 33 bytes; the message is signed as it is",
+      "description": "E08-11: role of 33 bytes; the message is signed as it is; rejected when the sizes and the syntax of the envelope are checked (08 §1).",
       "input": {
         "envelope": "{\"context_id\":\"ctx-7d2f0c1e\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-0001\",\"metadata\":{\"trace-id\":\"0af7651916cd43dd\"},\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"aGVsbG8gZnJvbSBhZ2VudCBB\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"role\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"signature\":\"EFU9xuibPLGfBvbsQEOVe3EPxjFjL1uY7qDv0OlaVx9Jbnb8Zrz5gS8uWSi3+soisCKG/ciwCuod9XTDtWMTCg==\",\"task_id\":\"task-0001\"}",
         "key_label": "sage-spec/vectors/ed25519/agent-a",
@@ -344,7 +344,7 @@
     {
       "name": "metadata-33-entries",
       "mode": "reject",
-      "description": "E08-11: metadata with 33 entries; the message is signed as it is",
+      "description": "E08-11: metadata with 33 entries; the message is signed as it is; rejected when the sizes and the syntax of the envelope are checked (08 §1).",
       "input": {
         "envelope": "{\"context_id\":\"ctx-7d2f0c1e\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-0001\",\"metadata\":{\"k00\":\"v\",\"k01\":\"v\",\"k02\":\"v\",\"k03\":\"v\",\"k04\":\"v\",\"k05\":\"v\",\"k06\":\"v\",\"k07\":\"v\",\"k08\":\"v\",\"k09\":\"v\",\"k10\":\"v\",\"k11\":\"v\",\"k12\":\"v\",\"k13\":\"v\",\"k14\":\"v\",\"k15\":\"v\",\"k16\":\"v\",\"k17\":\"v\",\"k18\":\"v\",\"k19\":\"v\",\"k20\":\"v\",\"k21\":\"v\",\"k22\":\"v\",\"k23\":\"v\",\"k24\":\"v\",\"k25\":\"v\",\"k26\":\"v\",\"k27\":\"v\",\"k28\":\"v\",\"k29\":\"v\",\"k30\":\"v\",\"k31\":\"v\",\"k32\":\"v\"},\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"aGVsbG8gZnJvbSBhZ2VudCBB\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"role\":\"agent\",\"signature\":\"JW66kHe6Vh5kdn4RrjQ6VvPEDbtjCoHRVDZpBy133S+CpvwEC7eXtcIkr3LeVUyffWiq+zV/eKvYQQQmCBSsAA==\",\"task_id\":\"task-0001\"}",
         "key_label": "sage-spec/vectors/ed25519/agent-a",
@@ -359,7 +359,7 @@
     {
       "name": "metadata-key-65-bytes",
       "mode": "reject",
-      "description": "E08-11: a metadata key of 65 bytes; the message is signed as it is",
+      "description": "E08-11: a metadata key of 65 bytes; the message is signed as it is; rejected when the sizes and the syntax of the envelope are checked (08 §1).",
       "input": {
         "envelope": "{\"context_id\":\"ctx-7d2f0c1e\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-0001\",\"metadata\":{\"kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk\":\"v\"},\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"aGVsbG8gZnJvbSBhZ2VudCBB\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"role\":\"agent\",\"signature\":\"5CEENWEB6KHyD60xkF+u6xRQrWO5zTPQA/1UvRKvXf1snduEb+2pRFy+x7z5ITusbAHQ3vACuA9ETnEEarPtDw==\",\"task_id\":\"task-0001\"}",
         "key_label": "sage-spec/vectors/ed25519/agent-a",
@@ -374,7 +374,7 @@
     {
       "name": "metadata-value-1025-bytes",
       "mode": "reject",
-      "description": "E08-11: a metadata value of 1025 bytes; the message is signed as it is",
+      "description": "E08-11: a metadata value of 1025 bytes; the message is signed as it is; rejected when the sizes and the syntax of the envelope are checked (08 §1).",
       "input": {
         "envelope": "{\"context_id\":\"ctx-7d2f0c1e\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-0001\",\"metadata\":{\"k\":\"vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv\"},\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"aGVsbG8gZnJvbSBhZ2VudCBB\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"role\":\"agent\",\"signature\":\"7cZvEc6EGD9viNZrcyDFsEsJu4ojWPB3QbmjF79U5N9T/YyS3a+uuSasedvIYVaYNSZxKXoGwuPm6Iu9DD8sBQ==\",\"task_id\":\"task-0001\"}",
         "key_label": "sage-spec/vectors/ed25519/agent-a",
@@ -389,7 +389,7 @@
     {
       "name": "envelope-unknown-member",
       "mode": "reject",
-      "description": "E02-03: a member that 08 §1 does not define; the message is signed as it is",
+      "description": "E02-03: a member that 08 §1 does not define; the message is signed as it is; rejected when the sizes and the syntax of the envelope are checked (00 §7.2).",
       "input": {
         "envelope": "{\"context_id\":\"ctx-7d2f0c1e\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-0001\",\"metadata\":{\"trace-id\":\"0af7651916cd43dd\"},\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"aGVsbG8gZnJvbSBhZ2VudCBB\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"role\":\"agent\",\"signature\":\"mUWUlPv0glxhXzNQD43yySHkX6n1q8MYbE1mJXYwTnavfl1LAaOLWQbrigpIKLkI4IE6gZ4pk52AIgUfQBvtDg==\",\"task_id\":\"task-0001\",\"version\":\"0.9.0\"}",
         "key_label": "sage-spec/vectors/ed25519/agent-a",
@@ -439,7 +439,7 @@
     {
       "name": "response-member-changed-success",
       "mode": "reject",
-      "description": "E08-02: success of wire-response-ed25519 changed after signing",
+      "description": "E08-02: success of wire-response-ed25519 changed after signing; rejected when the signature of the response is verified (08 §2).",
       "input": {
         "key_label": "sage-spec/vectors/ed25519/agent-b",
         "request": "{\"context_id\":\"ctx-7d2f0c1e\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-0001\",\"metadata\":{\"trace-id\":\"0af7651916cd43dd\"},\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"aGVsbG8gZnJvbSBhZ2VudCBB\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"role\":\"agent\",\"signature\":\"GMaWOjjV+gsSJthnyGmEzq2T4sURX/AY56oZ5qtAFlS+zKPYmXAvBUwCJ+nFahSYjKxzMjGv7W71txXWws3SAQ==\",\"task_id\":\"task-0001\"}",
@@ -455,7 +455,7 @@
     {
       "name": "response-member-changed-data",
       "mode": "reject",
-      "description": "E08-02: data of wire-response-ed25519 changed after signing",
+      "description": "E08-02: data of wire-response-ed25519 changed after signing; rejected when the signature of the response is verified (08 §2).",
       "input": {
         "key_label": "sage-spec/vectors/ed25519/agent-b",
         "request": "{\"context_id\":\"ctx-7d2f0c1e\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-0001\",\"metadata\":{\"trace-id\":\"0af7651916cd43dd\"},\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"aGVsbG8gZnJvbSBhZ2VudCBB\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"role\":\"agent\",\"signature\":\"GMaWOjjV+gsSJthnyGmEzq2T4sURX/AY56oZ5qtAFlS+zKPYmXAvBUwCJ+nFahSYjKxzMjGv7W71txXWws3SAQ==\",\"task_id\":\"task-0001\"}",
@@ -471,7 +471,7 @@
     {
       "name": "response-member-changed-task-id",
       "mode": "reject",
-      "description": "E08-02: task_id of wire-response-ed25519 changed after signing",
+      "description": "E08-02: task_id of wire-response-ed25519 changed after signing; rejected when the signature of the response is verified (08 §2).",
       "input": {
         "key_label": "sage-spec/vectors/ed25519/agent-b",
         "request": "{\"context_id\":\"ctx-7d2f0c1e\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-0001\",\"metadata\":{\"trace-id\":\"0af7651916cd43dd\"},\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"aGVsbG8gZnJvbSBhZ2VudCBB\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"role\":\"agent\",\"signature\":\"GMaWOjjV+gsSJthnyGmEzq2T4sURX/AY56oZ5qtAFlS+zKPYmXAvBUwCJ+nFahSYjKxzMjGv7W71txXWws3SAQ==\",\"task_id\":\"task-0001\"}",
@@ -487,7 +487,7 @@
     {
       "name": "response-member-changed-error",
       "mode": "reject",
-      "description": "E08-02: error \"internal error\" added after signing to a response with success false",
+      "description": "E08-02: error \"internal error\" added after signing to a response with success false; rejected when the signature of the response is verified (08 §2).",
       "input": {
         "key_label": "sage-spec/vectors/ed25519/agent-b",
         "request": "{\"context_id\":\"ctx-7d2f0c1e\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-0001\",\"metadata\":{\"trace-id\":\"0af7651916cd43dd\"},\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"aGVsbG8gZnJvbSBhZ2VudCBB\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"role\":\"agent\",\"signature\":\"GMaWOjjV+gsSJthnyGmEzq2T4sURX/AY56oZ5qtAFlS+zKPYmXAvBUwCJ+nFahSYjKxzMjGv7W71txXWws3SAQ==\",\"task_id\":\"task-0001\"}",
@@ -503,7 +503,7 @@
     {
       "name": "response-signed-with-request-label",
       "mode": "reject",
-      "description": "E08-03 (SN-5): the signing input starts with REQUEST_LABEL",
+      "description": "E08-03 (SN-5): the signing input starts with REQUEST_LABEL; rejected when the signature of the response is verified (08 §2).",
       "input": {
         "key_label": "sage-spec/vectors/ed25519/agent-b",
         "request": "{\"context_id\":\"ctx-7d2f0c1e\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-0001\",\"metadata\":{\"trace-id\":\"0af7651916cd43dd\"},\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"aGVsbG8gZnJvbSBhZ2VudCBB\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"role\":\"agent\",\"signature\":\"GMaWOjjV+gsSJthnyGmEzq2T4sURX/AY56oZ5qtAFlS+zKPYmXAvBUwCJ+nFahSYjKxzMjGv7W71txXWws3SAQ==\",\"task_id\":\"task-0001\"}",
@@ -519,7 +519,7 @@
     {
       "name": "request-hash-over-body",
       "mode": "reject",
-      "description": "E08-02 (SN-4): request_hash is over the text of the request with its signature, not over its signing input; the response is signed as it is",
+      "description": "E08-02 (SN-4): request_hash is over the text of the request with its signature, not over its signing input; the response is signed as it is; rejected when the response is compared with the request (08 §2).",
       "input": {
         "key_label": "sage-spec/vectors/ed25519/agent-b",
         "request": "{\"context_id\":\"ctx-7d2f0c1e\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-0001\",\"metadata\":{\"trace-id\":\"0af7651916cd43dd\"},\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"aGVsbG8gZnJvbSBhZ2VudCBB\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"role\":\"agent\",\"signature\":\"GMaWOjjV+gsSJthnyGmEzq2T4sURX/AY56oZ5qtAFlS+zKPYmXAvBUwCJ+nFahSYjKxzMjGv7W71txXWws3SAQ==\",\"task_id\":\"task-0001\"}",
@@ -533,9 +533,25 @@
       }
     },
     {
+      "name": "request-hash-other-request",
+      "mode": "reject",
+      "description": "E08-02: a correctly signed response with the request_hash of another request, which has the same members except for nonce; rejected when the response is compared with the request (08 §2).",
+      "input": {
+        "key_label": "sage-spec/vectors/ed25519/agent-b",
+        "request": "{\"context_id\":\"ctx-7d2f0c1e\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-0001\",\"metadata\":{\"trace-id\":\"0af7651916cd43dd\"},\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"aGVsbG8gZnJvbSBhZ2VudCBB\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"role\":\"agent\",\"signature\":\"GMaWOjjV+gsSJthnyGmEzq2T4sURX/AY56oZ5qtAFlS+zKPYmXAvBUwCJ+nFahSYjKxzMjGv7W71txXWws3SAQ==\",\"task_id\":\"task-0001\"}",
+        "request_key_label": "sage-spec/vectors/ed25519/agent-a",
+        "response": "{\"created\":\"2026-09-05T12:00:01Z\",\"data\":\"aGVsbG8gZnJvbSBhZ2VudCBC\",\"did\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"message_id\":\"msg-0001\",\"request_hash\":\"d4pF0lTCEJiOGgLmmbcuEegfwkPgzp_1UggfSGUSOXg\",\"signature\":\"00w51LLwHkeJ9S6UPZmYLBYIvfgTlzfuAufvL9DEhKRZ1T+JZn/+ByBjoK+MFiJNSuXvTT+RlpHuRQwfZ0TuBQ==\",\"success\":true,\"task_id\":\"task-0001\"}",
+        "verify_at": 1788609601
+      },
+      "output": {
+        "code": "peer_mismatch",
+        "reject": true
+      }
+    },
+    {
       "name": "response-unsigned-success",
       "mode": "reject",
-      "description": "E08-02: wire-response-ed25519 without its signature",
+      "description": "E08-02: wire-response-ed25519 without its signature; rejected when the signature of the response is verified (08 §2).",
       "input": {
         "key_label": "sage-spec/vectors/ed25519/agent-b",
         "request": "{\"context_id\":\"ctx-7d2f0c1e\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-0001\",\"metadata\":{\"trace-id\":\"0af7651916cd43dd\"},\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"aGVsbG8gZnJvbSBhZ2VudCBB\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"role\":\"agent\",\"signature\":\"GMaWOjjV+gsSJthnyGmEzq2T4sURX/AY56oZ5qtAFlS+zKPYmXAvBUwCJ+nFahSYjKxzMjGv7W71txXWws3SAQ==\",\"task_id\":\"task-0001\"}",
@@ -551,7 +567,7 @@
     {
       "name": "response-other-agent",
       "mode": "reject",
-      "description": "E08-02: a correctly signed response whose did is another registered agent than the recipient of the request",
+      "description": "E08-02: a correctly signed response whose did is another registered agent than the recipient of the request; rejected when the response is compared with the request (08 §2).",
       "input": {
         "key_label": "sage-spec/vectors/ed25519/agent-b",
         "request": "{\"context_id\":\"ctx-7d2f0c1e\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-0001\",\"metadata\":{\"trace-id\":\"0af7651916cd43dd\"},\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"aGVsbG8gZnJvbSBhZ2VudCBB\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"role\":\"agent\",\"signature\":\"GMaWOjjV+gsSJthnyGmEzq2T4sURX/AY56oZ5qtAFlS+zKPYmXAvBUwCJ+nFahSYjKxzMjGv7W71txXWws3SAQ==\",\"task_id\":\"task-0001\"}",
@@ -567,7 +583,7 @@
     {
       "name": "header-did-mismatch",
       "mode": "reject",
-      "description": "E08-06: the envelope of wire-message-ed25519 in a request of another agent, whose DID is in X-SAGE-DID and in keyid (03 §3); both signatures are correct",
+      "description": "E08-06: the envelope of wire-message-ed25519 in a request of another agent, whose DID is in X-SAGE-DID and in keyid (03 §3); both signatures are correct; rejected when the headers are compared with the body (08 §3).",
       "input": {
         "body": "{\"context_id\":\"ctx-7d2f0c1e\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-0001\",\"metadata\":{\"trace-id\":\"0af7651916cd43dd\"},\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"aGVsbG8gZnJvbSBhZ2VudCBB\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"role\":\"agent\",\"signature\":\"GMaWOjjV+gsSJthnyGmEzq2T4sURX/AY56oZ5qtAFlS+zKPYmXAvBUwCJ+nFahSYjKxzMjGv7W71txXWws3SAQ==\",\"task_id\":\"task-0001\"}",
         "fields": [
@@ -626,7 +642,7 @@
     {
       "name": "header-did-missing",
       "mode": "reject",
-      "description": "E08-06, 03 §3: the same request without X-SAGE-DID, which the HTTP signature does not cover either",
+      "description": "E08-06, 03 §3: the same request without X-SAGE-DID, which the HTTP signature does not cover either; rejected when the covered components of the HTTP signature are checked (08 §3).",
       "input": {
         "body": "{\"context_id\":\"ctx-7d2f0c1e\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-0001\",\"metadata\":{\"trace-id\":\"0af7651916cd43dd\"},\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"aGVsbG8gZnJvbSBhZ2VudCBB\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"role\":\"agent\",\"signature\":\"GMaWOjjV+gsSJthnyGmEzq2T4sURX/AY56oZ5qtAFlS+zKPYmXAvBUwCJ+nFahSYjKxzMjGv7W71txXWws3SAQ==\",\"task_id\":\"task-0001\"}",
         "fields": [
@@ -681,7 +697,7 @@
     {
       "name": "meta-header-not-in-body",
       "mode": "reject",
-      "description": "E08-07: the same request with an X-SAGE-Meta-x header for which the metadata has no key",
+      "description": "E08-07: the same request with an X-SAGE-Meta-x header for which the metadata has no key; rejected when the headers are compared with the body (08 §3).",
       "input": {
         "body": "{\"context_id\":\"ctx-7d2f0c1e\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-0001\",\"metadata\":{\"trace-id\":\"0af7651916cd43dd\"},\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"aGVsbG8gZnJvbSBhZ2VudCBB\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"role\":\"agent\",\"signature\":\"GMaWOjjV+gsSJthnyGmEzq2T4sURX/AY56oZ5qtAFlS+zKPYmXAvBUwCJ+nFahSYjKxzMjGv7W71txXWws3SAQ==\",\"task_id\":\"task-0001\"}",
         "fields": [
@@ -744,7 +760,7 @@
     {
       "name": "body-over-1mib",
       "mode": "reject",
-      "description": "E08-10: the same request with a body of 1 MiB + 1 byte. The body is the text body followed by spaces (0x20) up to body_size bytes; the HTTP signature and Content-Digest are correct for it",
+      "description": "E08-10: the same request with a body of 1 MiB + 1 byte; rejected when the size of the body is checked (08 §1). The body is the text body followed by spaces (0x20) up to body_size bytes; the HTTP signature and Content-Digest are correct for it.",
       "input": {
         "body": "{\"context_id\":\"ctx-7d2f0c1e\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-0001\",\"metadata\":{\"trace-id\":\"0af7651916cd43dd\"},\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"aGVsbG8gZnJvbSBhZ2VudCBB\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"role\":\"agent\",\"signature\":\"GMaWOjjV+gsSJthnyGmEzq2T4sURX/AY56oZ5qtAFlS+zKPYmXAvBUwCJ+nFahSYjKxzMjGv7W71txXWws3SAQ==\",\"task_id\":\"task-0001\"}",
         "body_size": 1048577,
@@ -804,7 +820,7 @@
     {
       "name": "http-unsigned",
       "mode": "reject",
-      "description": "E08-05: the same request without an RFC 9421 signature; the envelope signature is correct",
+      "description": "E08-05: the same request without an RFC 9421 signature; the envelope signature is correct; rejected when the HTTP signature is verified (08 §3).",
       "input": {
         "body": "{\"context_id\":\"ctx-7d2f0c1e\",\"created\":\"2026-09-05T12:00:00Z\",\"did\":\"did:sage:ethereum:0x1111111111111111111111111111111111111111\",\"id\":\"msg-0001\",\"metadata\":{\"trace-id\":\"0af7651916cd43dd\"},\"nonce\":\"7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f\",\"payload\":\"aGVsbG8gZnJvbSBhZ2VudCBB\",\"recipient\":\"did:sage:ethereum:0x2222222222222222222222222222222222222222\",\"role\":\"agent\",\"signature\":\"GMaWOjjV+gsSJthnyGmEzq2T4sURX/AY56oZ5qtAFlS+zKPYmXAvBUwCJ+nFahSYjKxzMjGv7W71txXWws3SAQ==\",\"task_id\":\"task-0001\"}",
         "fields": [

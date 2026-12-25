@@ -83,6 +83,13 @@ func messageInput(s sigSpec) map[string]any {
 
 // httpCases returns the cases of errata §11 for the HTTP binding of 08.
 func httpCases() []vectors.Case {
+	const (
+		sized    = "; rejected when the size of the body is checked (08 §1)."
+		verified = "; rejected when the HTTP signature is verified (08 §3)."
+		// 03 §3 only recommends to cover x-sage-did; 08 §3 requires it.
+		covered  = "; rejected when the covered components of the HTTP signature are checked (08 §3)."
+		compared = "; rejected when the headers are compared with the body (08 §3)."
+	)
 	var cases []vectors.Case
 	add := func(name, desc string, reason obs.Reason, in map[string]any) {
 		cases = append(cases, vectors.Case{Name: name, Mode: vectors.ModeReject, Description: desc, Input: in, Reject: rejectMessageRequest, Reason: reason})
@@ -90,15 +97,15 @@ func httpCases() []vectors.Case {
 	s := messageRequest()
 	s.setField("x-sage-did", respDID)
 	s.params = strings.Replace(s.params, reqKeyID, respKeyID, 1)
-	add("header-did-mismatch", "E08-06: the envelope of wire-message-ed25519 in a request of another agent, whose DID is in X-SAGE-DID and in keyid (03 §3); both signatures are correct",
+	add("header-did-mismatch", "E08-06: the envelope of wire-message-ed25519 in a request of another agent, whose DID is in X-SAGE-DID and in keyid (03 §3); both signatures are correct"+compared,
 		obs.ReasonHeaderMismatch, messageInput(s))
 	s = messageRequest()
 	s.dropField("x-sage-did")
 	s.drop(`"x-sage-did"`)
-	add("header-did-missing", "E08-06, 03 §3: the same request without X-SAGE-DID, which the HTTP signature does not cover either", obs.ReasonCoverage, messageInput(s))
+	add("header-did-missing", "E08-06, 03 §3: the same request without X-SAGE-DID, which the HTTP signature does not cover either"+covered, obs.ReasonCoverage, messageInput(s))
 	s = messageRequest()
 	s.setField("x-sage-meta-x", "1")
-	add("meta-header-not-in-body", "E08-07: the same request with an X-SAGE-Meta-x header for which the metadata has no key", obs.ReasonHeaderMismatch, messageInput(s))
+	add("meta-header-not-in-body", "E08-07: the same request with an X-SAGE-Meta-x header for which the metadata has no key"+compared, obs.ReasonHeaderMismatch, messageInput(s))
 
 	// The vector holds the size and not the bytes: only fields depends on them.
 	s = messageRequest()
@@ -106,13 +113,13 @@ func httpCases() []vectors.Case {
 	s.setBody(padded(envelope, maxHTTPBody+1))
 	in := messageInput(s)
 	in["body"], in["body_size"] = envelope, maxHTTPBody+1
-	add("body-over-1mib", "E08-10: the same request with a body of 1 MiB + 1 byte. The body is the text body followed by spaces (0x20) up to body_size bytes; the HTTP signature and Content-Digest are correct for it",
+	add("body-over-1mib", "E08-10: the same request with a body of 1 MiB + 1 byte"+sized+" The body is the text body followed by spaces (0x20) up to body_size bytes; the HTTP signature and Content-Digest are correct for it.",
 		obs.ReasonTooLarge, in)
 
 	in = messageInput(messageRequest())
 	fields := in["fields"].([]any)
 	in["fields"] = fields[:len(fields)-2]
-	add("http-unsigned", "E08-05: the same request without an RFC 9421 signature; the envelope signature is correct", obs.ReasonMalformed, in)
+	add("http-unsigned", "E08-05: the same request without an RFC 9421 signature; the envelope signature is correct"+verified, obs.ReasonMalformed, in)
 	return cases
 }
 

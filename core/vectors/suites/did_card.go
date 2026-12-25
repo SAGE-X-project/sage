@@ -174,37 +174,46 @@ func cardRejects(m *popMaterial) ([]vectors.Case, error) {
 	if err != nil {
 		return nil, err
 	}
+	const (
+		parsed   = "rejected when the card is parsed (02 §2)"
+		encoded  = "rejected when the key encodings of the card are checked (07 §1)"
+		named    = "rejected when verificationMethod is checked (07 §3 step 2)"
+		matched  = "rejected when the key and the options of the proof are checked (07 §3 step 3)"
+		signed   = "rejected when the signature of the proof is verified (07 §3 step 4)"
+		resolved = "rejected when the resolved record is checked (07 §3 step 5)"
+		endpoint = "rejected when the MessageService is compared with the resolved record (07 §3)"
+	)
 	var cases []vectors.Case
 	for _, c := range []struct {
-		name, desc string
-		reason     obs.Reason
-		change     func(*cardFixture)
+		name, desc, stage string
+		reason            obs.Reason
+		change            func(*cardFixture)
 	}{
-		{"card-hex-base58-differ", "E07-03: publicKeyHex of #key-2, which is not the key of the proof, holds another key than publicKeyBase58", obs.ReasonMalformed,
+		{"card-hex-base58-differ", "E07-03: publicKeyHex of #key-2, which is not the key of the proof, holds another key than publicKeyBase58", encoded, obs.ReasonMalformed,
 			func(f *cardFixture) { entry(f, 2)["publicKeyHex"] = hex.EncodeToString(otherKEM) }},
-		{"card-hex-missing", "E07-03: #key-2, which is not the key of the proof, has no publicKeyHex", obs.ReasonMalformed,
+		{"card-hex-missing", "E07-03: #key-2, which is not the key of the proof, has no publicKeyHex", encoded, obs.ReasonMalformed,
 			func(f *cardFixture) { delete(entry(f, 2), "publicKeyHex") }},
-		{"card-vm-other-did", "E07-04: verificationMethod is #key-1 of another DID than id", obs.ReasonIdentifier,
+		{"card-vm-other-did", "E07-04: verificationMethod is #key-1 of another DID than id", named, obs.ReasonIdentifier,
 			func(f *cardFixture) { f.proof["verificationMethod"] = popOtherDID + "#key-1" }},
-		{"card-vm-not-key-id", "E07-04: verificationMethod ends in #key-1x", obs.ReasonIdentifier,
+		{"card-vm-not-key-id", "E07-04: verificationMethod ends in #key-1x", named, obs.ReasonIdentifier,
 			func(f *cardFixture) { f.proof["verificationMethod"] = popDID + "#key-1x" }},
-		{"card-controller-other", "E07-04: the controller of #key-1 is another DID than id", obs.ReasonIdentifier,
+		{"card-controller-other", "E07-04: the controller of #key-1 is another DID than id", matched, obs.ReasonIdentifier,
 			func(f *cardFixture) { entry(f, 1)["controller"] = popOtherDID }},
-		{"card-type-mismatch", "E07-04: an Ed25519 key with the proof type EcdsaSecp256k1Signature2019", obs.ReasonAlgorithm,
+		{"card-type-mismatch", "E07-04: an Ed25519 key with the proof type EcdsaSecp256k1Signature2019", matched, obs.ReasonAlgorithm,
 			func(f *cardFixture) { f.proof["type"] = "EcdsaSecp256k1Signature2019" }},
-		{"card-vm-x25519", "E07-04: verificationMethod names the X25519 key #key-2", obs.ReasonAlgorithm,
+		{"card-vm-x25519", "E07-04: verificationMethod names the X25519 key #key-2", matched, obs.ReasonAlgorithm,
 			func(f *cardFixture) { f.proof["verificationMethod"] = popDID + "#key-2" }},
-		{"card-purpose", "E07-04: proofPurpose is authentication", obs.ReasonParameters,
+		{"card-purpose", "E07-04: proofPurpose is authentication", matched, obs.ReasonParameters,
 			func(f *cardFixture) { f.proof["proofPurpose"] = "authentication" }},
-		{"card-key-not-registered", "E07-05: the card is consistent, but the record of the agent lists another signing key", obs.ReasonKeyNotEligible,
+		{"card-key-not-registered", "E07-05: the card is consistent, but the record of the agent lists another signing key", resolved, obs.ReasonKeyNotEligible,
 			func(f *cardFixture) { f.record = cardRecord(key{did.KeyTypeECDSA, m.k1A, m.k1Proof, true}) }},
-		{"card-agent-inactive", "E07-05: the card is consistent, but the agent is not active", obs.ReasonInactive,
+		{"card-agent-inactive", "E07-05: the card is consistent, but the agent is not active", resolved, obs.ReasonInactive,
 			func(f *cardFixture) { f.record["is_active"] = false }},
-		{"card-endpoint-differs", "E07-06: the endpoint of the record is not the MessageService of the card", obs.ReasonPeerMismatch,
+		{"card-endpoint-differs", "E07-06: the endpoint of the record is not the MessageService of the card", endpoint, obs.ReasonPeerMismatch,
 			func(f *cardFixture) { f.record["endpoint"] = "https://agent-a.example/new" }},
-		{"card-id-case-variant", "E02-03: the card has the members id and Id, the second with another DID; both are signed", obs.ReasonDuplicate,
+		{"card-id-case-variant", "E02-03: the card has the members id and Id, the second with another DID; both are signed", parsed, obs.ReasonDuplicate,
 			func(f *cardFixture) { f.card["Id"] = popOtherDID }},
-		{"card-33-keys", "E02-06: the card has 33 publicKey entries", obs.ReasonTooLarge,
+		{"card-33-keys", "E02-06: the card has 33 publicKey entries", parsed, obs.ReasonTooLarge,
 			func(f *cardFixture) {
 				list := f.card["publicKey"].([]any)
 				for n := len(list) + 1; n <= card.MaxKeys+1; n++ {
@@ -222,7 +231,7 @@ func cardRejects(m *popMaterial) ([]vectors.Case, error) {
 		if err != nil {
 			return nil, err
 		}
-		cases = append(cases, cardReject(c.name, c.desc, c.reason, text, f.record))
+		cases = append(cases, cardReject(c.name, c.desc, c.stage, c.reason, text, f.record))
 	}
 	f, err := newCardFixture(m, labelEd25519A)
 	if err != nil {
@@ -234,12 +243,12 @@ func cardRejects(m *popMaterial) ([]vectors.Case, error) {
 	}
 	tampered := strings.Replace(good, `"vector-agent"`, `"another-agent"`, 1)
 	return append([]vectors.Case{
-		cardReject("card-proof-tampered", "07 §3: name changed after signing, and the card not signed again", obs.ReasonSignature, tampered, f.record),
+		cardReject("card-proof-tampered", "07 §3: name changed after signing, and the card not signed again", signed, obs.ReasonSignature, tampered, f.record),
 	}, cases...), nil
 }
 
-func cardReject(name, desc string, reason obs.Reason, text string, record map[string]any) vectors.Case {
-	desc += ". card_json is the card received at verify_at, when the registry returns record for its id."
+func cardReject(name, desc, stage string, reason obs.Reason, text string, record map[string]any) vectors.Case {
+	desc += "; " + stage + ". card_json is the card received at verify_at, when the registry returns record for its id."
 	return vectors.Case{Name: name, Mode: vectors.ModeReject, Description: desc, Reject: rejectCard, Reason: reason,
 		Input: map[string]any{"card_json": text, "record": record, "verify_at": evaluationTime}}
 }

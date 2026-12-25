@@ -26,6 +26,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -148,6 +149,39 @@ func TestDescriptionsNameNoFunction(t *testing.T) {
 			if got := function.FindString(v.Description); got != "" && v.Description != old[v.Name] {
 				t.Errorf("%s/%s names %s", suite, v.Name, got)
 			}
+		}
+	}
+}
+
+// TestRejectDescriptionsNameStage: the README of the vectors promises that the
+// description of a reject vector names the stage at which the input is
+// refused, with the place of the specification that has the rule.
+func TestRejectDescriptionsNameStage(t *testing.T) {
+	r, err := NewRunner()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stage := regexp.MustCompile(`; rejected when [^;()]+ \(0\d §\d+(\.\d+)?( step \d+)?\)\.( |$)`)
+	for _, s := range r.Suites() {
+		rejects := 0
+		for _, c := range s.Cases {
+			if c.Mode != vectors.ModeReject {
+				continue
+			}
+			rejects++
+			if s.Name == "rfc9421" && c.Name == "signature-input-too-large" {
+				// 03 §5 has no step for the size of a field.
+				if !strings.HasSuffix(c.Description, "; rejected by the field size limit before parsing (E03-21).") {
+					t.Errorf("%s/%s: %q", s.Name, c.Name, c.Description)
+				}
+				continue
+			}
+			if n := len(stage.FindAllString(c.Description, -1)); n != 1 {
+				t.Errorf("%s/%s names %d stages: %q", s.Name, c.Name, n, c.Description)
+			}
+		}
+		if rejects == 0 {
+			t.Errorf("%s has no reject vector", s.Name)
 		}
 	}
 }

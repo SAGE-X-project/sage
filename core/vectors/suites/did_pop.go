@@ -242,22 +242,27 @@ func didPoP() ([]vectors.Case, error) {
 		},
 	}
 	malformed := append([]byte{0x04}, make([]byte, 39)...)
+	const (
+		proved   = "rejected when the proof of possession is verified (06 §4)"
+		selected = "rejected when the signing key is selected (06 §3.1)"
+		active   = "rejected when is_active of the record is checked (06 §3)"
+	)
 	for _, r := range []struct {
-		name, desc string
-		in         map[string]any
-		reason     obs.Reason
+		name, desc, stage string
+		in                map[string]any
+		reason            obs.Reason
 	}{
-		{"pop-wrong-did", e10 + "a proof made for another DID", record(true, key{did.KeyTypeECDSA, m.k1A, m.k1OtherDID, on}), obs.ReasonKeyNotEligible},
-		{"pop-wrong-key", e10 + "another key's signature over this key's digest", record(true, key{did.KeyTypeEd25519, m.edA, m.edWrongKey, on}), obs.ReasonKeyNotEligible},
-		{"pop-secp256k1-high-s", e10 + "a valid secp256k1 proof re-encoded with high S (E01-05)", record(true, key{did.KeyTypeECDSA, m.k1A, m.k1HighS, on}), obs.ReasonKeyNotEligible},
-		{"pop-signed-raw-challenge", e10 + "an Ed25519 signature over the challenge itself instead of its SHA-256 (E01-07)", record(true, key{did.KeyTypeEd25519, m.edA, m.edRawChallenge, on}), obs.ReasonKeyNotEligible},
-		{"select-no-eligible-key", e11 + "every signing entry lacks a valid proof, so the record has no signing key", record(true, key{did.KeyTypeECDSA, m.k1A, m.k1RegistrationV01, on}, key{did.KeyTypeEd25519, m.edA, m.edRawChallenge, on}), obs.ReasonKeyNotEligible},
-		{"select-malformed-fails", e11 + "the first secp256k1 entry's key_data (40 bytes) does not decode; resolution fails and does not fall back to the second entry, which has a valid proof", record(true, key{did.KeyTypeECDSA, malformed, m.k1Proof, on}, key{did.KeyTypeECDSA, m.k1B, m.k1BProof, on}), obs.ReasonResolution},
-		{"inactive-agent", "06 §3: an inactive agent (is_active false) has no usable keys, although its key has a valid proof", record(false, key{did.KeyTypeECDSA, m.k1A, m.k1Proof, on}), obs.ReasonInactive},
+		{"pop-wrong-did", e10 + "a proof made for another DID", proved, record(true, key{did.KeyTypeECDSA, m.k1A, m.k1OtherDID, on}), obs.ReasonKeyNotEligible},
+		{"pop-wrong-key", e10 + "another key's signature over this key's digest", proved, record(true, key{did.KeyTypeEd25519, m.edA, m.edWrongKey, on}), obs.ReasonKeyNotEligible},
+		{"pop-secp256k1-high-s", e10 + "a valid secp256k1 proof re-encoded with high S (E01-05)", proved, record(true, key{did.KeyTypeECDSA, m.k1A, m.k1HighS, on}), obs.ReasonKeyNotEligible},
+		{"pop-signed-raw-challenge", e10 + "an Ed25519 signature over the challenge itself instead of its SHA-256 (E01-07)", proved, record(true, key{did.KeyTypeEd25519, m.edA, m.edRawChallenge, on}), obs.ReasonKeyNotEligible},
+		{"select-no-eligible-key", e11 + "every signing entry lacks a valid proof, so the record has no signing key", selected, record(true, key{did.KeyTypeECDSA, m.k1A, m.k1RegistrationV01, on}, key{did.KeyTypeEd25519, m.edA, m.edRawChallenge, on}), obs.ReasonKeyNotEligible},
+		{"select-malformed-fails", e11 + "the first secp256k1 entry's key_data (40 bytes) does not decode; resolution fails and does not fall back to the second entry, which has a valid proof", selected, record(true, key{did.KeyTypeECDSA, malformed, m.k1Proof, on}, key{did.KeyTypeECDSA, m.k1B, m.k1BProof, on}), obs.ReasonResolution},
+		{"inactive-agent", "06 §3: an inactive agent (is_active false) has no usable keys, although its key has a valid proof", active, record(false, key{did.KeyTypeECDSA, m.k1A, m.k1Proof, on}), obs.ReasonInactive},
 	} {
 		cases = append(cases, vectors.Case{
 			Name: r.name, Mode: vectors.ModeReject,
-			Description: r.desc + " (" + evaluated + ").",
+			Description: r.desc + " (" + evaluated + "); " + r.stage + ".",
 			Input:       r.in, Reject: rejectRecord, Reason: r.reason,
 		})
 	}

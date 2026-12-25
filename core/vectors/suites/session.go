@@ -147,37 +147,42 @@ func sessionSuite() (vectors.Suite, error) {
 		return hex.EncodeToString(x)
 	}
 	shared := b.record(b.shared, "single", 0, "payload", "")
+	const (
+		measured = "rejected when the length of the record is checked (05 §3)"
+		opened   = "rejected when the AEAD tag of the record is checked (05 §3)"
+		windowed = "rejected when the replay window is checked (05 §4)"
+	)
 	for _, r := range []struct {
-		name, desc string
-		in         map[string]any
-		reason     obs.Reason
+		name, desc, stage string
+		in                map[string]any
+		reason            obs.Reason
 	}{
-		{"record-35-bytes", "E05-07: a valid c2s record truncated to 35 bytes, rejected before any AEAD operation",
+		{"record-35-bytes", "E05-07: a valid c2s record truncated to 35 bytes, rejected before any AEAD operation", measured,
 			map[string]any{"seed": sessHPKESeed, "receiver": "responder", "record": base[:70], "aad": "aad:message-1"}, obs.ReasonMalformed},
-		{"tag-bitflip", "05 §3: the last tag bit of a valid c2s record flipped",
+		{"tag-bitflip", "05 §3: the last tag bit of a valid c2s record flipped", opened,
 			map[string]any{"seed": sessHPKESeed, "receiver": "responder", "record": flip(-1), "aad": "aad:message-1"}, obs.ReasonSignature},
-		{"seq-header-changed", "05 §3: the seq header of a valid c2s record changed from 0 to 1 (it is authenticated as AAD)",
+		{"seq-header-changed", "05 §3: the seq header of a valid c2s record changed from 0 to 1 (it is authenticated as AAD)", opened,
 			map[string]any{"seed": sessHPKESeed, "receiver": "responder", "record": flip(7), "aad": "aad:message-1"}, obs.ReasonSignature},
-		{"aad-changed", "05 §3: a valid c2s record opened with the caller AAD aad:message-2 instead of aad:message-1",
+		{"aad-changed", "05 §3: a valid c2s record opened with the caller AAD aad:message-2 instead of aad:message-1", opened,
 			map[string]any{"seed": sessHPKESeed, "receiver": "responder", "record": base, "aad": "aad:message-2"}, obs.ReasonSignature},
-		{"replayed-seq", "E05-11: a valid c2s record opened again after it was accepted (prior)",
+		{"replayed-seq", "E05-11: a valid c2s record opened again after it was accepted (prior)", windowed,
 			map[string]any{"seed": sessHPKESeed, "receiver": "responder", "prior": []any{base}, "record": base, "aad": "aad:message-1"}, obs.ReasonReplay},
-		{"stale-seq", "E05-11: after seq 1024 was accepted (prior), a valid record at seq 0 = top - 1024 is stale",
+		{"stale-seq", "E05-11: after seq 1024 was accepted (prior), a valid record at seq 0 = top - 1024 is stale", windowed,
 			map[string]any{"seed": sessHPKESeed, "receiver": "responder", "prior": []any{c2s(1024, "top", "")}, "record": c2s(0, "old", "")}, obs.ReasonReplay},
-		{"reflected-record", "E05-04: a valid c2s record presented to its own sender, the initiator, as an inbound (s2c) record",
+		{"reflected-record", "E05-04: a valid c2s record presented to its own sender, the initiator, as an inbound (s2c) record", opened,
 			map[string]any{"seed": sessHPKESeed, "receiver": "initiator", "record": base, "aad": "aad:message-1"}, obs.ReasonSignature},
-		{"shared-key-on-peer-session", "E05-04: a record under the shared key (direction single) presented to a directional session",
+		{"shared-key-on-peer-session", "E05-04: a record under the shared key (direction single) presented to a directional session", opened,
 			map[string]any{"seed": sessHPKESeed, "receiver": "responder", "record": shared}, obs.ReasonSignature},
 	} {
 		cases = append(cases, vectors.Case{
 			Name: r.name, Mode: vectors.ModeReject,
-			Description: r.desc + "; the seed is that of hpke/combine-secrets.",
+			Description: r.desc + "; the seed is that of hpke/combine-secrets; " + r.stage + ".",
 			Input:       r.in, Reject: rejectOpen, Reason: r.reason,
 		})
 	}
 	cases = append(cases, vectors.Case{
 		Name: "empty-label", Mode: vectors.ModeReject,
-		Description: "E05-02: the seed of 05 §1.2 with the label \"\"; an empty label is rejected and there is no default.",
+		Description: "E05-02: the seed of 05 §1.2 with the label \"\"; an empty label is rejected and there is no default; rejected when the seed is derived (05 §1.2).",
 		Input:       map[string]any{"context_id": sessCtx, "eph_a": sessEphA, "eph_b": sessEphB, "label": "", "shared_secret": sessSecret},
 		Reject: func(in map[string]any) error {
 			_, err := produceSeedAndID(in)

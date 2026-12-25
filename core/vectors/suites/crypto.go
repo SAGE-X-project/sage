@@ -243,6 +243,13 @@ func nonCanonicalEd25519() ([]byte, error) {
 }
 
 func cryptoNew(m *material) []vectors.Case {
+	const (
+		encoded   = "; rejected when the encoding of the signature is checked (01 §2)."
+		recovered = "; rejected when the key recovered with v is compared with the public key (01 §2)."
+		badKey    = "; rejected when the public key is checked (01 §2)."
+		offPoint  = "; rejected when the public key is checked (01 §1)."
+		badAlg    = "; rejected when alg is checked (01 §2)."
+	)
 	in := func(alg crypto.Alg, pub, sig []byte) map[string]any {
 		return map[string]any{
 			"alg": alg.String(), "public_key": hex.EncodeToString(pub),
@@ -266,31 +273,31 @@ func cryptoNew(m *material) []vectors.Case {
 		return b
 	}
 	return []vectors.Case{
-		r("ed25519-s-not-reduced", "E01-04: ed25519-sign with S replaced by S + L.",
+		r("ed25519-s-not-reduced", "E01-04: ed25519-sign with S replaced by S + L"+encoded,
 			in(crypto.AlgEd25519, m.edPub, edPlusL), obs.ReasonNonCanonical),
-		r("ed25519-small-order-key", "E01-04: an order-8 public key with R = 32 zero bytes and S = 0; both the cofactorless and the cofactored equation accept it, so only the small-order key check rejects it.",
+		r("ed25519-small-order-key", "E01-04: an order-8 public key with R = 32 zero bytes and S = 0; both the cofactorless and the cofactored equation accept it, so only the small-order key check rejects it"+badKey,
 			in(crypto.AlgEd25519, m.ed25519SmallOrderKey, m.ed25519SmallOrderSig), obs.ReasonMalformed),
-		r("ed25519-noncanonical-key", "E01-04: ed25519-sign with a public key encoded with y >= p (a point that is not of small order). Nobody knows a key for that point, so a lax verifier fails it as signature; the code tells the two apart.",
+		r("ed25519-noncanonical-key", "E01-04: ed25519-sign with a public key encoded with y >= p (a point that is not of small order)"+badKey+" Nobody knows a key for that point, so a lax verifier fails it as signature; the code tells the two apart.",
 			in(crypto.AlgEd25519, m.ed25519NonCanonicalKey, m.edSig), obs.ReasonNonCanonical),
-		r("secp256k1-high-s", "E01-05: secp256k1-keccak-sign with s replaced by n - s and v flipped.",
+		r("secp256k1-high-s", "E01-05: secp256k1-keccak-sign with s replaced by n - s and v flipped"+encoded,
 			in(crypto.AlgES256K, m.k1Pub, k1High), obs.ReasonNonCanonical),
-		r("secp256k1-64-byte", "E01-05: the published signature_rs (64 bytes) presented alone.",
+		r("secp256k1-64-byte", "E01-05: the published signature_rs (64 bytes) presented alone"+encoded,
 			in(crypto.AlgES256K, m.k1Pub, m.k1Sig[:64]), obs.ReasonMalformed),
-		r("secp256k1-der", "E01-05: DER of the (r, s) of secp256k1-keccak-sign.",
+		r("secp256k1-der", "E01-05: DER of the (r, s) of secp256k1-keccak-sign"+encoded,
 			in(crypto.AlgES256K, m.k1Pub, derEncode(k1R, k1S)), obs.ReasonMalformed),
-		r("secp256k1-wrong-v", "E01-05: secp256k1-keccak-sign with v flipped, which recovers a different key.",
+		r("secp256k1-wrong-v", "E01-05: secp256k1-keccak-sign with v flipped, which recovers a different key"+recovered,
 			in(crypto.AlgES256K, m.k1Pub, k1WrongV), obs.ReasonSignature),
-		r("secp256k1-v-27", "E01-05: secp256k1-keccak-sign with v + 27.",
+		r("secp256k1-v-27", "E01-05: secp256k1-keccak-sign with v + 27"+encoded,
 			in(crypto.AlgES256K, m.k1Pub, k1V27), obs.ReasonNonCanonical),
-		r("p256-high-s", "E01-06: p256-sha256-sign with s replaced by n - s.",
+		r("p256-high-s", "E01-06: p256-sha256-sign with s replaced by n - s"+encoded,
 			in(crypto.AlgP256, m.p256Pub, pHigh), obs.ReasonNonCanonical),
-		r("p256-der", "E01-06: DER of the (r, s) of p256-sha256-sign.",
+		r("p256-der", "E01-06: DER of the (r, s) of p256-sha256-sign"+encoded,
 			in(crypto.AlgP256, m.p256Pub, derEncode(pR, pS)), obs.ReasonMalformed),
-		r("pubkey-off-curve-secp256k1", "E01-14: secp256k1-keccak-sign with the last byte of Y flipped (not on the curve).",
+		r("pubkey-off-curve-secp256k1", "E01-14: secp256k1-keccak-sign with the last byte of Y flipped (not on the curve)"+offPoint,
 			in(crypto.AlgES256K, offCurve(m.k1Pub), m.k1Sig), obs.ReasonMalformed),
-		r("pubkey-off-curve-p256", "E01-14: the public key of p256-sha256-sign with Y = 0 (not on the curve). Point arithmetic that does not check this takes it for a point of order 2, and the signature then verifies, so only the check of the key rejects it.",
+		r("pubkey-off-curve-p256", "E01-14: the public key of p256-sha256-sign with Y = 0 (not on the curve)"+offPoint+" Point arithmetic that does not check this takes it for a point of order 2, and the signature then verifies, so only the check of the key rejects it.",
 			in(crypto.AlgP256, m.p256OffCurveKey, m.p256OffCurveSig), obs.ReasonMalformed),
-		r("rsa-rejected", "E01-02: ed25519-sign presented with alg = rsa-pss-sha256.",
+		r("rsa-rejected", "E01-02: ed25519-sign presented with alg = rsa-pss-sha256"+badAlg,
 			map[string]any{"alg": "rsa-pss-sha256", "public_key": hex.EncodeToString(m.edPub),
 				"message": hex.EncodeToString(m.msg), "signature": hex.EncodeToString(m.edSig)}, obs.ReasonAlgorithm),
 		{

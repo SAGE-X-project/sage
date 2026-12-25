@@ -108,7 +108,7 @@
     {
       "name": "record-35-bytes",
       "mode": "reject",
-      "description": "E05-07: a valid c2s record truncated to 35 bytes, rejected before any AEAD operation; the seed is that of hpke/combine-secrets.",
+      "description": "E05-07: a valid c2s record truncated to 35 bytes, rejected before any AEAD operation; the seed is that of hpke/combine-secrets; rejected when the length of the record is checked (05 §3).",
       "input": {
         "aad": "aad:message-1",
         "receiver": "responder",
@@ -123,7 +123,7 @@
     {
       "name": "tag-bitflip",
       "mode": "reject",
-      "description": "05 §3: the last tag bit of a valid c2s record flipped; the seed is that of hpke/combine-secrets.",
+      "description": "05 §3: the last tag bit of a valid c2s record flipped; the seed is that of hpke/combine-secrets; rejected when the AEAD tag of the record is checked (05 §3).",
       "input": {
         "aad": "aad:message-1",
         "receiver": "responder",
@@ -138,7 +138,7 @@
     {
       "name": "seq-header-changed",
       "mode": "reject",
-      "description": "05 §3: the seq header of a valid c2s record changed from 0 to 1 (it is authenticated as AAD); the seed is that of hpke/combine-secrets.",
+      "description": "05 §3: the seq header of a valid c2s record changed from 0 to 1 (it is authenticated as AAD); the seed is that of hpke/combine-secrets; rejected when the AEAD tag of the record is checked (05 §3).",
       "input": {
         "aad": "aad:message-1",
         "receiver": "responder",
@@ -153,7 +153,7 @@
     {
       "name": "aad-changed",
       "mode": "reject",
-      "description": "05 §3: a valid c2s record opened with the caller AAD aad:message-2 instead of aad:message-1; the seed is that of hpke/combine-secrets.",
+      "description": "05 §3: a valid c2s record opened with the caller AAD aad:message-2 instead of aad:message-1; the seed is that of hpke/combine-secrets; rejected when the AEAD tag of the record is checked (05 §3).",
       "input": {
         "aad": "aad:message-2",
         "receiver": "responder",
@@ -168,7 +168,7 @@
     {
       "name": "replayed-seq",
       "mode": "reject",
-      "description": "E05-11: a valid c2s record opened again after it was accepted (prior); the seed is that of hpke/combine-secrets.",
+      "description": "E05-11: a valid c2s record opened again after it was accepted (prior); the seed is that of hpke/combine-secrets; rejected when the replay window is checked (05 §4).",
       "input": {
         "aad": "aad:message-1",
         "prior": [
@@ -186,7 +186,7 @@
     {
       "name": "stale-seq",
       "mode": "reject",
-      "description": "E05-11: after seq 1024 was accepted (prior), a valid record at seq 0 = top - 1024 is stale; the seed is that of hpke/combine-secrets.",
+      "description": "E05-11: after seq 1024 was accepted (prior), a valid record at seq 0 = top - 1024 is stale; the seed is that of hpke/combine-secrets; rejected when the replay window is checked (05 §4).",
       "input": {
         "prior": [
           "00000000000004007ac2602761fe0bbce525f7834bceb1c0ea2018149f7042598bb3d247f231d0"
@@ -203,7 +203,7 @@
     {
       "name": "reflected-record",
       "mode": "reject",
-      "description": "E05-04: a valid c2s record presented to its own sender, the initiator, as an inbound (s2c) record; the seed is that of hpke/combine-secrets.",
+      "description": "E05-04: a valid c2s record presented to its own sender, the initiator, as an inbound (s2c) record; the seed is that of hpke/combine-secrets; rejected when the AEAD tag of the record is checked (05 §3).",
       "input": {
         "aad": "aad:message-1",
         "receiver": "initiator",
@@ -218,7 +218,7 @@
     {
       "name": "shared-key-on-peer-session",
       "mode": "reject",
-      "description": "E05-04: a record under the shared key (direction single) presented to a directional session; the seed is that of hpke/combine-secrets.",
+      "description": "E05-04: a record under the shared key (direction single) presented to a directional session; the seed is that of hpke/combine-secrets; rejected when the AEAD tag of the record is checked (05 §3).",
       "input": {
         "receiver": "responder",
         "record": "00000000000000005d99e187183e7c249f42e8da508984f371704c148737316c6c5551d5e6052bec4e04c9",
@@ -232,7 +232,7 @@
     {
       "name": "empty-label",
       "mode": "reject",
-      "description": "E05-02: the seed of 05 §1.2 with the label \"\"; an empty label is rejected and there is no default.",
+      "description": "E05-02: the seed of 05 §1.2 with the label \"\"; an empty label is rejected and there is no default; rejected when the seed is derived (05 §1.2).",
       "input": {
         "context_id": "ctx-7d2f0c1e-4b8a-4f5e-9c3d-1a2b3c4d5e6f",
         "eph_a": "af050e4773e1617586f1e07f7556c769863e14531c1948c3b55ee64a575d7c98",

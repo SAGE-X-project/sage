@@ -83,6 +83,10 @@ func jcsCanonical() []vectors.Case {
 }
 
 func jcsRejects() []vectors.Case {
+	const (
+		parsed = "; rejected when the JSON text is parsed (02 §2)."
+		sized  = "; rejected when the size of the JSON text is checked (02 §2)."
+	)
 	text := func(s string) map[string]any { return map[string]any{"json": s} }
 	raw := func(s string) map[string]any { return map[string]any{"json_hex": hex.EncodeToString([]byte(s))} }
 	card := func(old, repl string) string { return strings.Replace(cardJSON, old, repl, 1) }
@@ -93,27 +97,27 @@ func jcsRejects() []vectors.Case {
 	deep := `"service":` + strings.Repeat("[", jcs.MaxDepth) + strings.Repeat("]", jcs.MaxDepth)
 	large := card(desc, `"description":"`+strings.Repeat("a", jcs.MaxSignedBytes+1-len(cardJSON))+`"`)
 	return []vectors.Case{
-		r("duplicate-member-top", "E02-02: agent-card-like with the top-level member name repeated.",
+		r("duplicate-member-top", "E02-02: agent-card-like with the top-level member name repeated"+parsed,
 			text(card(`"name":"vector-agent",`, `"name":"vector-agent","name":"vector-agent",`)), obs.ReasonDuplicate),
-		r("duplicate-member-nested", "E02-02: agent-card-like with publicKey[0].publicKeyHex repeated.",
+		r("duplicate-member-nested", "E02-02: agent-card-like with publicKey[0].publicKeyHex repeated"+parsed,
 			text(card(`"publicKeyHex":"00",`, `"publicKeyHex":"00","publicKeyHex":"00",`)), obs.ReasonDuplicate),
-		r("case-variant-member", `E02-03: an HPKE response envelope with "V" next to "v".`,
+		r("case-variant-member", `E02-03: an HPKE response envelope with "V" next to "v"`+parsed,
 			text(strings.Replace(hpkeResponseJSON, `"v":"v1",`, `"v":"v1","V":"v1",`, 1)), obs.ReasonDuplicate),
-		r("lone-high-surrogate", `E02-04: agent-card-like whose description is the escape \ud800 alone.`,
+		r("lone-high-surrogate", `E02-04: agent-card-like whose description is the escape \ud800 alone`+parsed,
 			text(card(desc, `"description":"\ud800"`)), obs.ReasonMalformed),
-		r("lone-low-surrogate", `E02-04: agent-card-like whose description is the escape \udc00 alone.`,
+		r("lone-low-surrogate", `E02-04: agent-card-like whose description is the escape \udc00 alone`+parsed,
 			text(card(desc, `"description":"\udc00"`)), obs.ReasonMalformed),
-		r("invalid-utf8", "E02-04: agent-card-like whose description holds the byte 0xff.",
+		r("invalid-utf8", "E02-04: agent-card-like whose description holds the byte 0xff"+parsed,
 			raw(card(desc, "\"description\":\"\xff\"")), obs.ReasonMalformed),
-		r("bom", "E02-04: agent-card-like preceded by the UTF-8 byte order mark EF BB BF.",
+		r("bom", "E02-04: agent-card-like preceded by the UTF-8 byte order mark EF BB BF"+parsed,
 			raw("\xef\xbb\xbf"+cardJSON), obs.ReasonMalformed),
-		r("trailing-data", "E02-04: agent-card-like followed by a second value.",
+		r("trailing-data", "E02-04: agent-card-like followed by a second value"+parsed,
 			text(cardJSON+" {}"), obs.ReasonMalformed),
-		r("number-in-signed-object", `E02-05: agent-card-like with "version": 1.`,
+		r("number-in-signed-object", `E02-05: agent-card-like with "version": 1`+parsed,
 			text(card(`"name":"vector-agent",`, `"name":"vector-agent","version":1,`)), obs.ReasonMalformed),
-		r("too-deep", "E02-06: agent-card-like whose service holds 16 nested arrays (depth 17).",
+		r("too-deep", "E02-06: agent-card-like whose service holds 16 nested arrays (depth 17)"+parsed,
 			text(card(`"service":[]`, deep)), obs.ReasonTooLarge),
-		r("too-large", "E02-06: agent-card-like padded in description to 64 KiB + 1 bytes.",
+		r("too-large", "E02-06: agent-card-like padded in description to 64 KiB + 1 bytes"+sized,
 			text(large), obs.ReasonTooLarge),
 	}
 }

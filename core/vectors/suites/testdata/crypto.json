@@ -66,7 +66,7 @@
     {
       "name": "ed25519-s-not-reduced",
       "mode": "reject",
-      "description": "E01-04: ed25519-sign with S replaced by S + L.",
+      "description": "E01-04: ed25519-sign with S replaced by S + L; rejected when the encoding of the signature is checked (01 §2).",
       "input": {
         "alg": "ed25519",
         "message": "53414745207465737420766563746f72206d6573736167653a2054686520717569636b2062726f776e20666f78206a756d7073206f76657220746865206c617a7920646f672e",
@@ -81,7 +81,7 @@
     {
       "name": "ed25519-small-order-key",
       "mode": "reject",
-      "description": "E01-04: an order-8 public key with R = 32 zero bytes and S = 0; both the cofactorless and the cofactored equation accept it, so only the small-order key check rejects it.",
+      "description": "E01-04: an order-8 public key with R = 32 zero bytes and S = 0; both the cofactorless and the cofactored equation accept it, so only the small-order key check rejects it; rejected when the public key is checked (01 §2).",
       "input": {
         "alg": "ed25519",
         "message": "53414745207465737420766563746f72206d6573736167653a2054686520717569636b2062726f776e20666f78206a756d7073206f76657220746865206c617a7920646f672e",
@@ -96,7 +96,7 @@
     {
       "name": "ed25519-noncanonical-key",
       "mode": "reject",
-      "description": "E01-04: ed25519-sign with a public key encoded with y \u003e= p (a point that is not of small order). Nobody knows a key for that point, so a lax verifier fails it as signature; the code tells the two apart.",
+      "description": "E01-04: ed25519-sign with a public key encoded with y \u003e= p (a point that is not of small order); rejected when the public key is checked (01 §2). Nobody knows a key for that point, so a lax verifier fails it as signature; the code tells the two apart.",
       "input": {
         "alg": "ed25519",
         "message": "53414745207465737420766563746f72206d6573736167653a2054686520717569636b2062726f776e20666f78206a756d7073206f76657220746865206c617a7920646f672e",
@@ -111,7 +111,7 @@
     {
       "name": "secp256k1-high-s",
       "mode": "reject",
-      "description": "E01-05: secp256k1-keccak-sign with s replaced by n - s and v flipped.",
+      "description": "E01-05: secp256k1-keccak-sign with s replaced by n - s and v flipped; rejected when the encoding of the signature is checked (01 §2).",
       "input": {
         "alg": "es256k",
         "message": "53414745207465737420766563746f72206d6573736167653a2054686520717569636b2062726f776e20666f78206a756d7073206f76657220746865206c617a7920646f672e",
@@ -126,7 +126,7 @@
     {
       "name": "secp256k1-64-byte",
       "mode": "reject",
-      "description": "E01-05: the published signature_rs (64 bytes) presented alone.",
+      "description": "E01-05: the published signature_rs (64 bytes) presented alone; rejected when the encoding of the signature is checked (01 §2).",
       "input": {
         "alg": "es256k",
         "message": "53414745207465737420766563746f72206d6573736167653a2054686520717569636b2062726f776e20666f78206a756d7073206f76657220746865206c617a7920646f672e",
@@ -141,7 +141,7 @@
     {
       "name": "secp256k1-der",
       "mode": "reject",
-      "description": "E01-05: DER of the (r, s) of secp256k1-keccak-sign.",
+      "description": "E01-05: DER of the (r, s) of secp256k1-keccak-sign; rejected when the encoding of the signature is checked (01 §2).",
       "input": {
         "alg": "es256k",
         "message": "53414745207465737420766563746f72206d6573736167653a2054686520717569636b2062726f776e20666f78206a756d7073206f76657220746865206c617a7920646f672e",
@@ -156,7 +156,7 @@
     {
       "name": "secp256k1-wrong-v",
       "mode": "reject",
-      "description": "E01-05: secp256k1-keccak-sign with v flipped, which recovers a different key.",
+      "description": "E01-05: secp256k1-keccak-sign with v flipped, which recovers a different key; rejected when the key recovered with v is compared with the public key (01 §2).",
       "input": {
         "alg": "es256k",
         "message": "53414745207465737420766563746f72206d6573736167653a2054686520717569636b2062726f776e20666f78206a756d7073206f76657220746865206c617a7920646f672e",
@@ -171,7 +171,7 @@
     {
       "name": "secp256k1-v-27",
       "mode": "reject",
-      "description": "E01-05: secp256k1-keccak-sign with v + 27.",
+      "description": "E01-05: secp256k1-keccak-sign with v + 27; rejected when the encoding of the signature is checked (01 §2).",
       "input": {
         "alg": "es256k",
         "message": "53414745207465737420766563746f72206d6573736167653a2054686520717569636b2062726f776e20666f78206a756d7073206f76657220746865206c617a7920646f672e",
@@ -186,7 +186,7 @@
     {
       "name": "p256-high-s",
       "mode": "reject",
-      "description": "E01-06: p256-sha256-sign with s replaced by n - s.",
+      "description": "E01-06: p256-sha256-sign with s replaced by n - s; rejected when the encoding of the signature is checked (01 §2).",
       "input": {
         "alg": "ecdsa-p256-sha256",
         "message": "53414745207465737420766563746f72206d6573736167653a2054686520717569636b2062726f776e20666f78206a756d7073206f76657220746865206c617a7920646f672e",
@@ -201,7 +201,7 @@
     {
       "name": "p256-der",
       "mode": "reject",
-      "description": "E01-06: DER of the (r, s) of p256-sha256-sign.",
+      "description": "E01-06: DER of the (r, s) of p256-sha256-sign; rejected when the encoding of the signature is checked (01 §2).",
       "input": {
         "alg": "ecdsa-p256-sha256",
         "message": "53414745207465737420766563746f72206d6573736167653a2054686520717569636b2062726f776e20666f78206a756d7073206f76657220746865206c617a7920646f672e",
@@ -216,7 +216,7 @@
     {
       "name": "pubkey-off-curve-secp256k1",
       "mode": "reject",
-      "description": "E01-14: secp256k1-keccak-sign with the last byte of Y flipped (not on the curve).",
+      "description": "E01-14: secp256k1-keccak-sign with the last byte of Y flipped (not on the curve); rejected when the public key is checked (01 §1).",
       "input": {
         "alg": "es256k",
         "message": "53414745207465737420766563746f72206d6573736167653a2054686520717569636b2062726f776e20666f78206a756d7073206f76657220746865206c617a7920646f672e",
@@ -231,7 +231,7 @@
     {
       "name": "pubkey-off-curve-p256",
       "mode": "reject",
-      "description": "E01-14: the public key of p256-sha256-sign with Y = 0 (not on the curve). Point arithmetic that does not check this takes it for a point of order 2, and the signature then verifies, so only the check of the key rejects it.",
+      "description": "E01-14: the public key of p256-sha256-sign with Y = 0 (not on the curve); rejected when the public key is checked (01 §1). Point arithmetic that does not check this takes it for a point of order 2, and the signature then verifies, so only the check of the key rejects it.",
       "input": {
         "alg": "ecdsa-p256-sha256",
         "message": "53414745207465737420766563746f72206d6573736167653a2054686520717569636b2062726f776e20666f78206a756d7073206f76657220746865206c617a7920646f672e",
@@ -246,7 +246,7 @@
     {
       "name": "rsa-rejected",
       "mode": "reject",
-      "description": "E01-02: ed25519-sign presented with alg = rsa-pss-sha256.",
+      "description": "E01-02: ed25519-sign presented with alg = rsa-pss-sha256; rejected when alg is checked (01 §2).",
       "input": {
         "alg": "rsa-pss-sha256",
         "message": "53414745207465737420766563746f72206d6573736167653a2054686520717569636b2062726f776e20666f78206a756d7073206f76657220746865206c617a7920646f672e",

@@ -106,7 +106,7 @@ func TestTransportRejectsOnlyForTheirRule(t *testing.T) {
 	for _, want := range []string{"labels", "wire-message-ed25519", "envelope-member-changed", "recipient-other", "created-stale",
 		"created-future", "nonce-replay", "created-forms", "signature-member-in-input", "request-signed-with-response-label",
 		"payload-only-signature", "payload-noncanonical-base64", "wire-response-ed25519", "response-signed-with-request-label",
-		"request-hash-over-body", "response-unsigned-success", "pre-handler-failure-body", "response-member-changed", "response-other-agent",
+		"request-hash-over-body", "request-hash-other-request", "response-unsigned-success", "pre-handler-failure-body", "response-member-changed", "response-other-agent",
 		"header-did-mismatch", "header-did-missing", "meta-header-not-in-body", "body-over-1mib", "http-unsigned"} {
 		found := false
 		for _, c := range transportSuite().Cases {
