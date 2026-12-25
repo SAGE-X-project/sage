@@ -391,6 +391,22 @@ func TestEndpointResponses(t *testing.T) {
 				t.Error(err)
 			}
 		}, want: result{status: 304}},
+		"not modified, with a type": {h: func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "a/b")
+			w.WriteHeader(http.StatusNotModified)
+		}, want: result{status: 304}},
+		"a type in lower case": {h: func(w http.ResponseWriter, _ *http.Request) {
+			w.Header()["content-type"] = []string{"a/b"}
+			_, _ = w.Write([]byte("<html>"))
+		}, want: result{200, "<html>", "a/b"}},
+		"an empty encoding": {h: func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Encoding", "")
+			_, _ = w.Write([]byte("<html>"))
+		}, want: result{200, "<html>", "text/html; charset=utf-8"}},
+		"the DID of someone": {h: func(w http.ResponseWriter, r *http.Request) {
+			w.Header()["x-sage-did"] = r.Header["X-Sage-Did"]
+			w.WriteHeader(http.StatusCreated)
+		}, want: result{status: 201}},
 		"an early hint": {h: func(w http.ResponseWriter, _ *http.Request) {
 			w.WriteHeader(http.StatusEarlyHints)
 			w.WriteHeader(http.StatusCreated)
@@ -508,7 +524,7 @@ func TestEndpointUnanswered(t *testing.T) {
 				t.Errorf("events %+v, %d calls", ev, s.calls.Load())
 			}
 			for _, e := range ev {
-				if e.Outcome != obs.OutcomeDiagnostic {
+				if e.Outcome != obs.OutcomeDiagnostic || !strings.Contains(fmt.Sprintf("%+v", e), "cannot be signed") {
 					t.Errorf("event %+v", e)
 				}
 			}
@@ -591,17 +607,22 @@ func TestTransportRefuses(t *testing.T) {
 // caller does not get the reason phrase, which no signature covers.
 func TestTransportAnswers(t *testing.T) {
 	s := newSite(t, func(http.ResponseWriter, *http.Request) {}, nil)
-	done := make(chan struct{})
-	s.answer = func(w http.ResponseWriter, _ *http.Request) {
+	gone := make(chan struct{})
+	s.answer = func(w http.ResponseWriter, r *http.Request) {
 		w.(http.Flusher).Flush()
-		<-done
+		<-r.Context().Done()
+		close(gone)
 	}
 	short, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	_, err := s.transport.RoundTrip(request(t, "GET", s.origin+"/", "").WithContext(short))
-	close(done)
-	if !errors.Is(err, core.ErrAuthentication) {
+	if !errors.Is(err, core.ErrAuthentication) || short.Err() != nil {
 		t.Errorf("%v", err)
+	}
+	select {
+	case <-gone: // the connection is closed, not left open
+	case <-time.After(5 * time.Second):
+		t.Error("the connection is still open")
 	}
 	s.answer = func(w http.ResponseWriter, r *http.Request) {
 		rec := httptest.NewRecorder()

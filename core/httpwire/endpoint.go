@@ -27,7 +27,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/sage-x-project/sage/core"
 	"github.com/sage-x-project/sage/core/clock"
 	"github.com/sage-x-project/sage/core/httpsig"
 	"github.com/sage-x-project/sage/core/obs"
@@ -43,11 +42,14 @@ type EndpointOptions struct {
 	// such as `Signature realm="agent-b"` (03 §5, Failure reporting).
 	Challenge string
 	// Handler is the application. It runs only for a request that passed
-	// every step of 03 §5, and learns who signed it from RequestFrom.
+	// every step of 03 §5. That says who asks, not that they may: every active
+	// agent of the registry gets here. The Handler learns from RequestFrom who
+	// signed the request and decides whether to serve them.
 	Handler http.Handler
 	// UnsignedHeaders names the request headers that the Handler gets even
 	// when the signature does not cover them, such as "Accept". Anyone on the
-	// way can have set or changed them. All others are removed.
+	// way can have set or changed them. All others reach the Handler only when
+	// the signature covers them, so do not list one that it relies on.
 	UnsignedHeaders []string
 }
 
@@ -55,19 +57,27 @@ type EndpointOptions struct {
 // as that of an MCP server: it verifies each request and signs each response
 // per 03. It holds the whole request and the whole response in memory, up to
 // MaxDigestBodyBytes of the limits (at most 16 MiB) each, because a signature
-// covers the digest of the whole body.
+// covers the digest of the whole body. The body of a request is read before
+// its signature is checked, so bound the connections, or that limit, by the
+// memory that strangers may use.
 //
 // The Handler gets a request with what the signature covers: the method, the
 // path and query, the body, Host set to the authority of the Origin, and the
-// covered headers. Its response is sent when it returns. One that it tries to
-// stream is not: the ResponseWriter has no Flush and no Hijack, and a response
-// over the limit, whose rest would be missing, becomes a signed 500 without a
-// body. The signature covers the status, Content-Type and the body; the other
-// headers of a response are sent, but the peer cannot trust them.
+// covered headers, each as the one value that was signed. RemoteAddr and TLS
+// are those of the connection. The response is sent when the Handler returns,
+// so nothing can be streamed: the ResponseWriter has no Flush and no Hijack,
+// and a response without end is never sent. One over the limit becomes a
+// signed 500 without a body. The signature covers the status, Content-Type and
+// the body; the other headers of a response are sent, but the peer cannot trust
+// them. Cache-Control is no-store unless the Handler sets it, so that no cache
+// on the way gives the answer to someone else.
 //
 // Every request that does not verify gets the same 401 answer; the reason goes
 // to the tracer. When a response cannot be signed, the connection ends without
-// an answer. As for a Server, the timeouts are those of the http.Server.
+// an answer. An Endpoint does not recover a panic of the Handler. As for a
+// Server, the timeouts are those of the http.Server, which answers some requests
+// itself. What stands before the Endpoint, such as a http.ServeMux that redirects
+// to a clean path or answers 405, answers without a signature.
 type Endpoint struct {
 	agent     *agent
 	origin    string
@@ -127,7 +137,7 @@ func (e *Endpoint) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		out = &bufferedResponse{status: http.StatusInternalServerError, sent: http.Header{}}
 	}
 	if err := e.write(ctx, w, out, req); err != nil {
-		e.diagnose(ctx, "the response cannot be signed; the connection is closed without an answer")
+		e.agent.unanswered(ctx, obs.Detail{})
 		panic(http.ErrAbortHandler)
 	}
 }
@@ -150,10 +160,7 @@ func (e *Endpoint) read(r *http.Request) (httpsig.Request, []string, error) {
 	if err != nil {
 		return req, nil, err
 	}
-	if req.Body, err = readAll(r.Body, r.ContentLength, lim.MaxDigestBodyBytes); err != nil {
-		if !errors.Is(err, core.ErrAuthentication) {
-			err = reject(obs.ReasonMalformed, "the body could not be read")
-		}
+	if req.Body, err = readBody(r, lim.MaxDigestBodyBytes); err != nil {
 		return req, nil, err
 	}
 	return req, coveredHeaders(sig), nil
@@ -237,19 +244,30 @@ func (r *bufferedResponse) Write(b []byte) (int, error) {
 	return r.body.Write(b)
 }
 
-// finish removes the headers that this package or net/http sets, and those
-// that announce or carry trailers, which no signature covers. It adds the
-// Content-Type that net/http would add after the signature.
+// finish makes the headers those that net/http will send, so that the signature
+// covers what the peer sees. It removes the ones that this package or net/http
+// sets, X-SAGE-DID, which says who signed a request, and those that announce or
+// carry trailers, which no signature covers.
 func (r *bufferedResponse) finish() {
 	r.WriteHeader(http.StatusOK)
-	for name := range r.sent {
-		if own := []string{httpsig.FieldSignature, httpsig.FieldSignatureInput, httpsig.FieldContentDigest, "Content-Length", "Transfer-Encoding", "Trailer"}; strings.HasPrefix(name, http.TrailerPrefix) || slices.Contains(own, http.CanonicalHeaderKey(name)) {
-			delete(r.sent, name)
+	drop := []string{httpsig.FieldSignature, httpsig.FieldSignatureInput, httpsig.FieldContentDigest, http.CanonicalHeaderKey(httpsig.FieldSAGEDID),
+		"Content-Length", "Transfer-Encoding", "Trailer"}
+	if r.status == http.StatusNotModified {
+		drop = append(drop, "Content-Type")
+	}
+	out := http.Header{}
+	for name, values := range r.sent {
+		if key := http.CanonicalHeaderKey(name); !strings.HasPrefix(name, http.TrailerPrefix) && !slices.Contains(drop, key) {
+			out[key] = append(out[key], values...)
 		}
 	}
-	if len(lines(r.sent, "Content-Type")) == 0 && len(lines(r.sent, "Content-Encoding")) == 0 && r.body.Len() > 0 {
-		r.sent.Set("Content-Type", http.DetectContentType(r.body.Bytes()))
+	if len(out["Content-Type"]) == 0 && out.Get("Content-Encoding") == "" && r.body.Len() > 0 {
+		out.Set("Content-Type", http.DetectContentType(r.body.Bytes()))
 	}
+	if len(out["Cache-Control"]) == 0 {
+		out.Set("Cache-Control", "no-store")
+	}
+	r.sent = out
 }
 
 // coveredHeaders returns the canonical names of the headers that sig covers.
@@ -264,11 +282,20 @@ func coveredHeaders(sig httpsig.Parsed) []string {
 }
 
 // keepHeaders returns the headers of h that covered or unsigned names. A
-// covered one is the whole field, every line of it.
+// covered one has the one value that was signed (03 §2, RFC 9421 §2.1): someone
+// on the way can divide it into lines at a comma, and Header.Get would then
+// return a part of it.
 func keepHeaders(h http.Header, covered, unsigned []string) http.Header {
 	out := http.Header{}
 	for name, values := range h {
-		if key := http.CanonicalHeaderKey(name); slices.Contains(covered, key) || slices.Contains(unsigned, key) {
+		switch key := http.CanonicalHeaderKey(name); {
+		case slices.Contains(covered, key):
+			signed := make([]string, len(values))
+			for i, v := range values {
+				signed[i] = strings.Trim(v, " \t")
+			}
+			out[key] = []string{strings.Join(signed, ", ")}
+		case slices.Contains(unsigned, key):
 			out[key] = append(out[key], values...)
 		}
 	}
