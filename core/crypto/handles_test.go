@@ -129,7 +129,7 @@ func TestKEMKeyIsNotPrinted(t *testing.T) {
 
 func TestPurposeNames(t *testing.T) {
 	seen := map[string]bool{}
-	for p := PurposeHTTPRequest; p <= PurposePoP; p++ {
+	for p := PurposeHTTPRequest; p < purposeEnd; p++ {
 		n := p.String()
 		if n == "unknown" || seen[n] {
 			t.Errorf("purpose %d name %q", p, n)
