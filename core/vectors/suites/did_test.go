@@ -30,8 +30,8 @@ import (
 // TestDIDReproducesPublished regenerates the published did vectors this
 // suite covers (parse, chain-aliases, pop-ed25519, pop-secp256k1) and
 // requires values identical to the published file. The published
-// a2a-card-proof-* vectors join the suite with W-040; until then
-// testdata/did.json holds only the cases defined here.
+// a2a-card-proof-ed25519 is in the card suite
+// (TestCardReproducesPublished).
 func TestDIDReproducesPublished(t *testing.T) {
 	s, err := DID()
 	if err != nil {

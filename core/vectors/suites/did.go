@@ -28,7 +28,7 @@ import (
 )
 
 // DIDDescription is the description of the did suite file (unchanged from
-// draft.1; the card cases join with W-040).
+// draft.1; the card cases are in the card suite).
 const DIDDescription = "did:sage method: did:sage:<chain>:<identifier> with chain in {ethereum, solana} (aliases eth, sol, case-insensitive), key proof-of-possession over SHA-256(\"SAGE-PoP:\" || DID || \":\" || hex(key)), and the A2A agent-card proof (JCS + Ed25519/secp256k1, base58 proofValue)."
 
 // DID returns the did suite cases of 06: the published parse,
