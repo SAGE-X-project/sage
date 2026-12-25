@@ -23,7 +23,9 @@
 // The core depends only on the standard library and a small fixed set of
 // cryptography modules. It has no package state that changes, no init
 // functions, no environment or file access and no console output; every
-// effect goes through an interface the host injects.
+// effect goes through an interface the host injects. Package fetch is the
+// exception: it opens connections itself, with the resolver and certificate
+// settings of the system, and net/http may write to the default logger.
 package core
 
 import (
