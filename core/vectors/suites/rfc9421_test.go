@@ -358,3 +358,18 @@ func TestRFC9421KeepsNonceNeedsARejection(t *testing.T) {
 		t.Fatalf("an accepted first request: %v", err)
 	}
 }
+
+// A status beyond an int of 32 bits would become another one, such as 200,
+// where an int has that size.
+func TestStatusCode(t *testing.T) {
+	for in, want := range map[string]int{"200": 200, "0": 0, "-1": -1, "1000": 1000, "2147483647": 2147483647} {
+		if got, err := statusCode(json.Number(in)); err != nil || got != want {
+			t.Errorf("%s: got %d, %v", in, got, err)
+		}
+	}
+	for _, in := range []any{json.Number("4294967496"), json.Number("2147483648"), json.Number("-4294967096"), json.Number("200.0"), json.Number("99999999999999999999"), "200", nil} {
+		if got, err := statusCode(in); err == nil {
+			t.Errorf("%v: got %d, want an error", in, got)
+		}
+	}
+}

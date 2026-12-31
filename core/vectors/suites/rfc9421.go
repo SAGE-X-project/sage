@@ -23,6 +23,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -437,12 +438,12 @@ func signedResponse(in map[string]any) (httpsig.Response, *httpsig.Signer, https
 		return httpsig.Response{}, nil, httpsig.Params{}, err
 	}
 	body, ok := in["body"].(string)
-	status, err2 := integer(in["status"])
+	status, err2 := statusCode(in["status"])
 	if !ok || err2 != nil {
 		return httpsig.Response{}, nil, httpsig.Params{}, errors.New("body must be a string and status an integer")
 	}
 	s, p, err := inputSigner(in)
-	return httpsig.Response{Status: int(status), Header: h, Body: []byte(body)}, s, p, err
+	return httpsig.Response{Status: status, Header: h, Body: []byte(body)}, s, p, err
 }
 
 func inputSigner(in map[string]any) (*httpsig.Signer, httpsig.Params, error) {
@@ -553,6 +554,19 @@ func integer(v any) (int64, error) {
 		}
 	}
 	return 0, fmt.Errorf("%v is not an integer", v)
+}
+
+// statusCode reads a status that fits into an int on every platform. Which
+// statuses are valid is for httpsig to decide.
+func statusCode(v any) (int, error) {
+	n, err := integer(v)
+	if err != nil {
+		return 0, err
+	}
+	if n < math.MinInt32 || n > math.MaxInt32 {
+		return 0, fmt.Errorf("%d is not a status", n)
+	}
+	return int(n), nil
 }
 
 // rfc9421Rejects returns the errata §11 vectors for 03 that stages S0 to
@@ -841,7 +855,7 @@ func rejectHTTPResponse(in map[string]any) error {
 		return err
 	}
 	body, ok := in["body"].(string)
-	status, err := integer(in["status"])
+	status, err := statusCode(in["status"])
 	if !ok || err != nil {
 		return errors.New("body must be a string and status an integer")
 	}
@@ -849,7 +863,7 @@ func rejectHTTPResponse(in map[string]any) error {
 	if err != nil {
 		return err
 	}
-	_, err = checkResponse(httpsig.Response{Status: int(status), Header: h, Body: []byte(body)}, req, v, httpsig.Expect{})
+	_, err = checkResponse(httpsig.Response{Status: status, Header: h, Body: []byte(body)}, req, v, httpsig.Expect{})
 	return err
 }
 
