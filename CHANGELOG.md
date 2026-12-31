@@ -83,7 +83,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The cgo library `lib/` (exported only a hard-coded version string and two no-op functions; never built in CI) with its Makefile targets and the library sections of `docs/BUILD.md` and `INSTALL.md`; `make package` / `make release` no longer depend on it. The simulation-only random tester (`cmd/random-test`, `tests/random`) and the unused message-validation packages `core/message/{dedupe,order,validator}` (replaced by `session.ReplayGuard` and the RFC 9421 verifiers).
 
 ### Fixed
-- `ethereum.AgentCardClient` returns an error when the node does not return one of the keys of an agent, or returns an empty one. It left that key out before, and the next verified key could become the signing key. `ListAgentsByOwner` leaves out such an agent, as it does with every agent that it cannot read.
+- `ethereum.AgentCardClient` returns an error when the node does not return one of the keys of an agent, or returns an empty one. Before, it left out a key that the node did not return and took an empty one for a key without a proof. In both cases the next verified key could become the signing key. `ListAgentsByOwner` leaves out such an agent, as it does with every agent that it cannot read.
 - `did.Manager.Configure` installs the Ethereum client registered by `pkg/agent/did/ethereum`; before, it failed with "no resolver for chain ethereum".
 - `nonce.Manager` gained an atomic `CheckAndMark` and a `Close` that stops its cleanup goroutine.
 - `SecureSession.Close` sets the closed flag under the session lock (it raced with `IsExpired`).

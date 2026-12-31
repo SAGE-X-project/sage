@@ -46,13 +46,14 @@ print_skip() {
 
 # go test는 -run에 맞는 테스트가 없거나 모두 건너뛰어도 성공으로 끝난다. 그런 항목은
 # 아무것도 검증하지 않았으므로, 통과한 테스트가 없으면 실패로 처리한다. -run에 하위
-# 테스트가 있으면 통과한 하위 테스트도 있어야 한다. 'A|B'에서 하나만 없는 것은 찾지 못한다.
+# 테스트가 있으면 통과한 하위 테스트도 있어야 한다. 'A|B'에서 하나만 없는 것과, 이름만
+# 맞고 하위 테스트를 모두 건너뛴 것은 찾지 못한다.
 ran_no_test() {
     local test_cmd="$1"
     local log_file="$2"
 
     [[ "$test_cmd" == "go test "* ]] || return 1
-    if ! grep -q '^--- PASS: ' "$log_file" ||
+    if grep -q "no tests to run" "$log_file" || ! grep -q '^--- PASS: ' "$log_file" ||
         { [[ "$test_cmd" == *"-run '"*/*"'"* ]] && ! grep -qE '^ +--- PASS: ' "$log_file"; }; then
         echo "통과한 테스트가 없음: $test_cmd" | tee -a "$log_file"
         return 0
