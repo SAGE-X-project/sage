@@ -23,6 +23,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"math/big"
@@ -361,6 +362,9 @@ func (c *AgentCardClient) agentKeys(ctx context.Context, hashes [][32]byte) ([]d
 		k, err := c.contract.GetKey(&bind.CallOpts{Context: ctx}, hash)
 		if err != nil {
 			return nil, fmt.Errorf("getKey: %w", err)
+		}
+		if len(k.KeyData) == 0 {
+			return nil, errors.New("getKey: the node has no data of a key that the agent lists")
 		}
 		keys = append(keys, did.AgentKey{
 			Type:      did.KeyType(k.KeyType),

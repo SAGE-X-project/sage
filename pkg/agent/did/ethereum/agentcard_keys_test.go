@@ -5,6 +5,7 @@ import (
 	"errors"
 	"math/big"
 	"testing"
+	"time"
 
 	goethereum "github.com/ethereum/go-ethereum"
 	"github.com/ethereum/go-ethereum/accounts/abi"
@@ -49,12 +50,15 @@ func (n *registryNode) CallContract(_ context.Context, msg goethereum.CallMsg, _
 }
 
 // The registry order selects the signing key. If a key that cannot be read were
-// left out, a failure of the node would select another key.
+// left out, a failure of the node would select another key. A key without a
+// proof is read, but never selected.
 func TestAgentCardClient_KeyThatCannotBeReadIsAnError(t *testing.T) {
-	first, second, third := [32]byte{1}, [32]byte{2}, [32]byte{3}
+	unproven, first, second, third, unknown := [32]byte{4}, [32]byte{1}, [32]byte{2}, [32]byte{3}, [32]byte{5}
 	key := func(kind did.KeyType, data []byte) agentcardregistry.AgentCardStorageAgentKey {
-		return agentcardregistry.AgentCardStorageAgentKey{KeyType: uint8(kind), KeyData: data, Verified: true, RegisteredAt: big.NewInt(1)}
+		return agentcardregistry.AgentCardStorageAgentKey{KeyType: uint8(kind), KeyData: data, Signature: []byte{7}, Verified: true, RegisteredAt: big.NewInt(1)}
 	}
+	withoutProof := key(did.KeyTypeECDSA, secpKey(t))
+	withoutProof.Verified = false
 	registry, err := agentcardregistry.AgentCardRegistryMetaData.GetAbi()
 	require.NoError(t, err)
 	firstKey := secpKey(t)
@@ -65,18 +69,25 @@ func TestAgentCardClient_KeyThatCannotBeReadIsAnError(t *testing.T) {
 	for _, tt := range []struct {
 		name string
 		down map[[32]byte]bool
+		hole bool // the agent lists a key of which the node has no data
 	}{
-		{"all keys can be read", nil},
-		{"the first key", map[[32]byte]bool{first: true}},
-		{"a key that is not selected", map[[32]byte]bool{third: true}},
+		{"all keys can be read", nil, false},
+		{"the first key", map[[32]byte]bool{first: true}, false},
+		{"a key that is not selected", map[[32]byte]bool{third: true}, false},
+		{"a key without data", nil, true},
 	} {
+		listed := [][32]byte{unproven, first, second, third}
+		if tt.hole {
+			listed = append([][32]byte{unknown}, listed...)
+		}
 		node := &registryNode{
 			abi: registry,
 			agent: agentcardregistry.AgentCardStorageAgentMetadata{
-				Did: agentDID, KeyHashes: [][32]byte{first, second, third}, Owner: common.Address{1},
+				Did: agentDID, KeyHashes: listed, Owner: common.Address{1},
 				RegisteredAt: big.NewInt(1), UpdatedAt: big.NewInt(1), Active: true, ChainId: big.NewInt(1),
 			},
 			keys: map[[32]byte]agentcardregistry.AgentCardStorageAgentKey{
+				unknown: {RegisteredAt: new(big.Int)}, unproven: withoutProof,
 				first: key(did.KeyTypeECDSA, firstKey), second: key(did.KeyTypeECDSA, secpKey(t)), third: key(did.KeyTypeEd25519, edKey(t)),
 			},
 			down: tt.down,
@@ -91,14 +102,20 @@ func TestAgentCardClient_KeyThatCannotBeReadIsAnError(t *testing.T) {
 		} {
 			t.Run(tt.name+"/"+name, func(t *testing.T) {
 				agent, err := get()
-				if tt.down != nil {
-					require.ErrorIs(t, err, errNodeDown)
+				if tt.down != nil || tt.hole {
+					require.ErrorContains(t, err, "getKey")
+					assert.Equal(t, tt.down != nil, errors.Is(err, errNodeDown))
 					assert.Nil(t, agent)
 					return
 				}
 				require.NoError(t, err)
-				assert.Len(t, agent.Keys, 3)
 				assert.Equal(t, want, agent.PublicKey)
+				require.Len(t, agent.Keys, len(listed))
+				for i, k := range agent.Keys {
+					entry := node.keys[listed[i]]
+					assert.Equal(t, did.AgentKey{Type: did.KeyType(entry.KeyType), KeyData: entry.KeyData, Signature: entry.Signature,
+						Verified: entry.Verified, CreatedAt: time.Unix(1, 0)}, k)
+				}
 			})
 		}
 	}
