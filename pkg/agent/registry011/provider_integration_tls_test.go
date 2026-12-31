@@ -14,9 +14,20 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"sync/atomic"
 	"testing"
 	"time"
 )
+
+// The store keeps the raw bytes of a response under their digest and refuses
+// bytes that it already has. The Date that net/http writes changes once per
+// second, so two equal calls within one second would give the same bytes. Every
+// response of the fixture therefore has another Date.
+var providerIntegrationResponses atomic.Int64
+
+func providerIntegrationResponseDate() string {
+	return time.Unix(1_700_000_000+providerIntegrationResponses.Add(1), 0).UTC().Format(http.TimeFormat)
+}
 
 // Only a normal owned TLS server is used at runtime. Its test certificate and
 // connection never enter a production constructor or operating selection.
@@ -46,6 +57,7 @@ func providerIntegrationOwnedTLS(t *testing.T, request, response string) *tls.Co
 		if err != nil || string(body) != request || r.Method != "POST" || r.Host != "rpc.sepolia.ethpandaops.io" || r.URL.Path != "/" {
 			t.Error("owned request bytes changed")
 		}
+		w.Header().Set("Date", providerIntegrationResponseDate())
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Add("X-Trace", "a")
 		w.Header().Add("X-Trace", "b")

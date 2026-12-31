@@ -445,12 +445,6 @@ test-full:
 	@echo "Running full test suite..."
 	@bash ./tools/scripts/full-test.sh
 
-# Quick verification (fast feature check)
-.PHONY: verify-quick
-verify-quick:
-	@echo "Running quick verification..."
-	@bash ./tools/scripts/quick_verify.sh
-
 # Additional verification targets
 .PHONY: verify-makefile
 verify-makefile:
@@ -807,7 +801,6 @@ help:
 	@echo ""
 	@echo "Verification targets:"
 	@echo "  make verify-features         - Run comprehensive feature verification"
-	@echo "  make verify-quick            - Run quick feature verification"
 	@echo "  make test-full               - Run full test suite with all checks"
 	@echo "  make verify-makefile         - Verify Makefile consistency"
 	@echo "  make verify-rfc9421-ed25519  - Verify RFC 9421 Ed25519 implementation"

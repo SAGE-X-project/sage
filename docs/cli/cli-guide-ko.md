@@ -27,7 +27,7 @@
 ## 설치하기
 
 ```bash
-git clone --branch spec/0.9.0-draft.1.1 https://github.com/sage-x-project/sage.git
+git clone https://github.com/sage-x-project/sage.git
 cd sage
 make build-crypto build-did
 export PATH="$PWD/build/bin:$PATH"
@@ -37,7 +37,7 @@ sage-did --version
 
 도구는 `build/bin`에 생긴다. `make install`은 도구를 Go의 `bin` 디렉터리에 설치한다.
 
-첫 명령에 적힌 브랜치를 쓴다. `main` 브랜치와 `v1.5.2`까지의 릴리스에는 이름이 같은 이전 도구가 있고, 그 도구는 개인키를 화면이나 평문 파일로 내보낸다. 0.9.0의 첫 릴리스 전까지는 `--version`이 둘 다 `1.5.2`를 출력한다. `import` 명령은 새 `sage-crypto`에만 있다.
+`v1.5.2`까지의 릴리스와 예전에 `main`에서 빌드한 것에는 이름이 같은 이전 도구가 있고, 그 도구는 개인키를 화면이나 평문 파일로 내보낸다. 0.9.0의 첫 릴리스 전까지는 `--version`이 둘 다 `1.5.2`를 출력한다. `import` 명령은 새 `sage-crypto`에만 있다.
 
 ## 파일이 있는 곳
 
