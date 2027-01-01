@@ -21,6 +21,7 @@ package httpsig
 import (
 	"errors"
 
+	"github.com/sage-x-project/sage/core"
 	"github.com/sage-x-project/sage/core/crypto"
 	"github.com/sage-x-project/sage/core/internal/syntax"
 	"github.com/sage-x-project/sage/core/obs"
@@ -118,16 +119,10 @@ func CheckResponse(p Parsed, resp Response, req Request) error {
 	if err := checkAlg(p); err != nil {
 		return err
 	}
-	// A response is verified only for a signed request (E03-20), and binds
-	// it with "signature";req (03 §4, E03-10). A request with a body
-	// carries Content-Digest (§3), so a body without one fails closed.
-	if !hasField(req.Header, FieldSignature) {
-		return ErrUnsignedRequest
+	if err := checkAnswered(req); err != nil {
+		return err
 	}
 	requestDigest := hasField(req.Header, FieldContentDigest)
-	if len(req.Body) > 0 && !requestDigest {
-		return coverage("the request has a body but no Content-Digest")
-	}
 	covered := map[string]bool{}
 	for _, c := range p.components {
 		isReq, ok := componentParams(c)
@@ -160,6 +155,28 @@ func CheckResponse(p Parsed, resp Response, req Request) error {
 		}
 	}
 	return checkAuthority(req.Target)
+}
+
+// checkAnswered applies the rules of 03 to the request that a response
+// answers. A response is made and verified only for a signed request (E03-20)
+// and binds it with "signature";req (§4, E03-10). The request keeps the rules
+// of §1 and §2 for its signature fields, and its Content-Digest is that of its
+// body (§3).
+//
+// It does not verify the signature of the request. A server does that before it
+// answers.
+func checkAnswered(req Request) error {
+	if !hasField(req.Header, FieldSignature) {
+		return ErrUnsignedRequest
+	}
+	if len(req.Body) > 0 && !hasField(req.Header, FieldContentDigest) {
+		return coverage("the request has a body but no Content-Digest")
+	}
+	lim := core.DefaultLimits()
+	if _, _, err := signatureFields(req.Header, lim); err != nil {
+		return err
+	}
+	return CheckDigest(req.Header, req.Body, lim)
 }
 
 // componentParams returns whether c carries ;req, and false for ok when it

@@ -24,6 +24,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -372,7 +373,7 @@ func TestRefusedResponses(t *testing.T) {
 		}, obs.ReasonSignature},
 		"the answer of another agent": {func(rw http.ResponseWriter, r *http.Request) {
 			a := carolSrv.agent
-			req := httpsig.Request{Method: "POST", Target: carolSrv.target, Header: r.Header}
+			req := httpsig.Request{Method: "POST", Target: carolSrv.target, Header: r.Header, Body: bodyOf(t, r)}
 			body := []byte(`{"success":true}`)
 			h := http.Header{"Content-Type": {contentType}}
 			f, err := a.signer.SignResponse(ctx, httpsig.Response{Status: 200, Header: h, Body: body}, req, httpsig.Params{Created: t0().Unix()})
@@ -476,10 +477,19 @@ func TestConnectionErrors(t *testing.T) {
 	}
 }
 
+// bodyOf reads the body of r.
+func bodyOf(t testing.TB, r *http.Request) []byte {
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		t.Error(err)
+	}
+	return body
+}
+
 // bobSigns returns an answer whose HTTP signature is right, with body.
 func bobSigns(t testing.TB, w *world, body func() []byte) func(http.ResponseWriter, *http.Request) {
 	return func(rw http.ResponseWriter, r *http.Request) {
-		if err := w.server.write(ctx, rw, body(), httpsig.Request{Method: "POST", Target: w.server.target, Header: r.Header}); err != nil {
+		if err := w.server.write(ctx, rw, body(), httpsig.Request{Method: "POST", Target: w.server.target, Header: r.Header, Body: bodyOf(t, r)}); err != nil {
 			t.Error(err)
 		}
 	}

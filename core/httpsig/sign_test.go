@@ -297,6 +297,53 @@ func TestSignResponseRefuses(t *testing.T) {
 	}
 }
 
+// The request that a response answers keeps the rules of 03 §1 to §3 itself,
+// for the signer of the response and for its verifier.
+func TestResponseToMalformedRequest(t *testing.T) {
+	reqSigner, _ := testSigner(t, 1, vecDID)
+	s, _ := testSigner(t, 3, "did:sage:ethereum:0x2222222222222222222222222222222222222222#key-1")
+	good := signed(t, reqSigner, testRequest(), Params{Created: 100, Nonce: "n-0123456789abcdef"})
+	comps := []Component{field(compStatus), reqField(compMethod), reqField(compTargetURI), reqField(compAuthority), reqField("content-digest"), reqField("signature")}
+	for name, c := range map[string]struct {
+		change func(h http.Header, body *[]byte)
+		reason obs.Reason
+	}{
+		"two Signature lines":       {func(h http.Header, _ *[]byte) { h.Add("Signature", "b=:AAAA:") }, obs.ReasonDuplicate},
+		"two Signature-Input lines": {func(h http.Header, _ *[]byte) { h.Add("Signature-Input", "b=()") }, obs.ReasonDuplicate},
+		"two Content-Digest lines":  {func(h http.Header, _ *[]byte) { h.Add("Content-Digest", h.Get("Content-Digest")) }, obs.ReasonDuplicate},
+		"two X-SAGE-DID lines":      {func(h http.Header, _ *[]byte) { h.Add("X-SAGE-DID", vecDID) }, obs.ReasonDuplicate},
+		"no Signature-Input":        {func(h http.Header, _ *[]byte) { h.Del("Signature-Input") }, obs.ReasonMalformed},
+		"Signature does not parse":  {func(h http.Header, _ *[]byte) { h.Set("Signature", "junk!") }, obs.ReasonMalformed},
+		"another body":              {func(_ http.Header, body *[]byte) { *body = []byte(`{"a":2}`) }, obs.ReasonDigest},
+		"no body":                   {func(_ http.Header, body *[]byte) { *body = nil }, obs.ReasonDigest},
+	} {
+		t.Run(name, func(t *testing.T) {
+			req := good
+			req.Header = good.Header.Clone()
+			c.change(req.Header, &req.Body)
+			resp := Response{Status: 204, Header: http.Header{}}
+			p := Params{Created: 101}
+			if _, err := s.SignResponse(context.Background(), resp, req, p); !errors.Is(err, ErrSignMessage) {
+				t.Errorf("SignResponse: %v", err)
+			}
+			// A signature that a signer without this rule makes.
+			f, err := s.sign(context.Background(), comps, p, crypto.PurposeHTTPResponse, func(params string) ([]byte, error) {
+				return buildBase(comps, params, &resp, req)
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			f.Apply(resp.Header)
+			parsed, err := Parse(resp.Header, "", core.DefaultLimits())
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = ResponseBase(parsed, resp, req)
+			wantReason(t, err, c.reason)
+		})
+	}
+}
+
 func TestSignerReviewCases(t *testing.T) {
 	ctx := context.Background()
 	ok := Params{Created: 1, Nonce: "n-0123456789abcdef"}
