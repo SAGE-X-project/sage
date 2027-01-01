@@ -16,7 +16,7 @@ require (
 	github.com/holiman/uint256 v1.3.2
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/joho/godotenv v1.5.1
-	github.com/mr-tron/base58 v1.3.0
+	github.com/mr-tron/base58 v1.3.1
 	github.com/prometheus/client_golang v1.25.0
 	github.com/sage-x-project/did-go v0.0.0-20261018163844-6cd2c9c6cbe8
 	github.com/sage-x-project/did-go/advanced/sage v0.0.0-20261018163844-6cd2c9c6cbe8
