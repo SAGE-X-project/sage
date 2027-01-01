@@ -1,6 +1,6 @@
 # ADR-001: Transport Layer Abstraction
 
-**Status:** Accepted
+**Status:** Accepted. The HTTP and WebSocket transports were removed in v1.6.0; `core/httpwire` and `adapters/websocket` take their place (`docs/refactoring/DECISIONS.md`, Decision 12).
 
 **Date:** 2025-10-26
 
@@ -345,8 +345,6 @@ handshake := NewHandshake(httpTransport)
 ## Related Documents
 
 - [Transport Layer README](../../pkg/agent/transport/README.md)
-- [HTTP Transport Documentation](../../pkg/agent/transport/http/README.md)
-- [WebSocket Transport Documentation](../../pkg/agent/transport/websocket/README.md)
 - [SAGE A2A Implementation Guide](../SAGE_A2A_GO_IMPLEMENTATION_GUIDE.md)
 
 ---

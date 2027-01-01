@@ -39,15 +39,11 @@ is generated: run "make notice" after a change.
 Go standard library (https://go.dev/LICENSE): BSD-3-Clause
 filippo.io/edwards25519: BSD-3-Clause
 github.com/Microsoft/go-winio: MIT
-github.com/benbjohnson/clock: MIT
-github.com/beorn7/perks/quantile: MIT
 github.com/bits-and-blooms/bitset: BSD-3-Clause
-github.com/blendle/zapdriver: ISC
 github.com/cespare/xxhash/v2: MIT
 github.com/cloudflare/circl: BSD-3-Clause
 github.com/consensys/gnark-crypto: Apache-2.0
 github.com/crate-crypto/go-eth-kzg: Apache-2.0
-github.com/davecgh/go-spew/spew: ISC
 github.com/deckarep/golang-set/v2: MIT
 github.com/decred/dcrd/dcrec/secp256k1/v4: ISC
 github.com/emicklei/dot: MIT
@@ -55,70 +51,30 @@ github.com/ethereum/go-ethereum: LGPL-3.0
 github.com/ethereum/go-ethereum/crypto/keccak: BSD-3-Clause
 github.com/ethereum/go-ethereum/crypto/secp256k1: BSD-3-Clause
 github.com/ethereum/go-ethereum/metrics: BSD-2-Clause
-github.com/fatih/color: MIT
 github.com/ferranbt/fastssz: MIT
 github.com/fjl/jsonw: MIT
 github.com/fsnotify/fsnotify: BSD-3-Clause
-github.com/gagliardetto/binary: Apache-2.0
-github.com/gagliardetto/solana-go: Apache-2.0
-github.com/gagliardetto/solana-go/bip39: MIT
-github.com/gagliardetto/solana-go/rpc/jsonrpc: MIT
-github.com/gagliardetto/treeout: MIT
 github.com/go-logr/logr: Apache-2.0
 github.com/go-logr/stdr: Apache-2.0
-github.com/goccy/go-json: MIT
 github.com/gofrs/flock: BSD-3-Clause
-github.com/golang-jwt/jwt/v5: MIT
 github.com/golang/snappy: BSD-3-Clause
 github.com/google/uuid: BSD-3-Clause
 github.com/gorilla/websocket: BSD-2-Clause
 github.com/holiman/uint256: BSD-3-Clause
 github.com/inconshreveable/mousetrap: Apache-2.0
-github.com/jackc/pgpassfile: MIT
-github.com/jackc/pgservicefile: MIT
-github.com/jackc/pgx/v5: MIT
-github.com/jackc/puddle/v2: MIT
-github.com/klauspost/compress: Apache-2.0, BSD-3-Clause, MIT
-github.com/klauspost/compress/gzhttp: Apache-2.0
-github.com/klauspost/compress/internal/snapref: BSD-3-Clause
-github.com/klauspost/compress/zstd/internal/xxhash: MIT
 github.com/klauspost/cpuid/v2: MIT
-github.com/logrusorgru/aurora: Unlicense
-github.com/mattn/go-colorable: MIT
-github.com/mattn/go-isatty: MIT
 github.com/minio/sha256-simd: Apache-2.0
-github.com/mitchellh/go-testing-interface: MIT
 github.com/mitchellh/mapstructure: MIT
-github.com/mostynb/zstdpool-freelist: Apache-2.0
 github.com/mr-tron/base58: MIT
-github.com/munnerz/goautoneg: BSD-3-Clause
-github.com/oasisprotocol/curve25519-voi: BSD-3-Clause
-github.com/prometheus/client_golang/internal/github.com/golang/gddo/httputil: BSD-3-Clause
-github.com/prometheus/client_golang/prometheus: Apache-2.0
-github.com/prometheus/client_model/go: Apache-2.0
-github.com/prometheus/common: Apache-2.0
-github.com/prometheus/procfs: Apache-2.0
 github.com/sage-x-project/did-go: Apache-2.0
 github.com/spf13/cobra: Apache-2.0
 github.com/spf13/pflag: BSD-3-Clause
-github.com/streamingfast/logging: Apache-2.0
-github.com/stretchr/testify: MIT
-github.com/stretchr/testify/internal/difflib: BSD-3-Clause
-github.com/stretchr/testify/internal/spew: ISC
-go.mongodb.org/mongo-driver/v2: Apache-2.0
 go.opentelemetry.io/auto/sdk: Apache-2.0
 go.opentelemetry.io/otel: Apache-2.0, BSD-3-Clause
-go.uber.org/multierr: MIT
-go.uber.org/ratelimit: MIT
-go.uber.org/zap: MIT
-go.yaml.in/yaml/v3: Apache-2.0, MIT
 golang.org/x/crypto: BSD-3-Clause
 golang.org/x/sync: BSD-3-Clause
 golang.org/x/sys: BSD-3-Clause
 golang.org/x/term: BSD-3-Clause
-golang.org/x/text: BSD-3-Clause
-golang.org/x/time/rate: BSD-3-Clause
-google.golang.org/protobuf: BSD-3-Clause
 gopkg.in/yaml.v2: Apache-2.0, MIT
 libsecp256k1 (C code in github.com/ethereum/go-ethereum/crypto/secp256k1): MIT
 

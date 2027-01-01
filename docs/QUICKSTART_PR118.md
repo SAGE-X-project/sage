@@ -487,7 +487,8 @@ func main() {
     // 7. Setup HPKE client for handshake
     resolver, _ := ethereum.NewEthereumResolver(rpcURL, contractAddr)
 
-    transport := transport.NewHTTPTransport("https://agent.example.com")
+    // Your implementation of transport.MessageTransport. SAGE has none for HTTP here.
+    transport := newTransport("https://agent.example.com")
 
     hpkeClient := hpke.NewClient(
         signingKey,  // ECDSA Secp256k1 signing key

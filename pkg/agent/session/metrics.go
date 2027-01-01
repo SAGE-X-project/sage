@@ -20,8 +20,7 @@ package session
 
 // Metrics receives the events this package emits. It is declared here, on the
 // consumer side, so that the session layer has no dependency on a metrics
-// backend; pkg/telemetry/metrics provides a Prometheus implementation
-// (PrometheusSessionMetrics) that the composition root passes to
+// backend; the composition root passes an implementation to
 // Manager.SetMetrics. The default is NopMetrics.
 type Metrics interface {
 	// SessionCreated is called once per creation attempt.

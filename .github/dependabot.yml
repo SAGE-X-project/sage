@@ -43,11 +43,9 @@ updates:
       prefix: "chore(ci)"
       include: "scope"
 
-  # Docker (root Dockerfile and deployments/docker/Dockerfile are pinned by digest)
+  # Docker (the base images are pinned by digest)
   - package-ecosystem: "docker"
-    directories:
-      - "/"
-      - "/deployments/docker"
+    directory: "/"
     # The golang builder image follows go.mod's toolchain directive; only
     # patch releases of the same minor are taken automatically.
     ignore:
@@ -55,21 +53,6 @@ updates:
         update-types:
           - "version-update:semver-major"
           - "version-update:semver-minor"
-    schedule:
-      interval: "weekly"
-      day: "monday"
-      time: "00:00"
-    open-pull-requests-limit: 5
-    labels:
-      - "dependencies"
-      - "docker"
-    commit-message:
-      prefix: "chore(docker)"
-      include: "scope"
-
-  # Docker Compose (development and test stacks, pinned by digest)
-  - package-ecosystem: "docker-compose"
-    directory: "/deployments/docker"
     schedule:
       interval: "weekly"
       day: "monday"

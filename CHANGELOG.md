@@ -76,17 +76,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 - The examples of the library of v1.5.x: `a2a-integration`, `mcp-integration`, `metrics-demo`, `agent-initialization` and `simple-agent-init`. The README has examples for 0.9.0, and the [guide to the tools](docs/cli/cli-guide-en.md) registers an agent and makes its card.
+- `pkg/telemetry/metrics`. Replacement: none for Prometheus. A `Tracer` of `core/obs` gets the events of the core, and an application can count them.
 - The integration tests in `tests/` and the Makefile targets and scripts for them, among them `test-integration`, `test-e2e`, `blockchain-start` and `verify-features`. `adapters/registry/ethereum/chaintest` tests the adapter and the tools against a chain in the test process.
+- `pkg/agent/did/solana` and `pkg/agent/crypto/chain/solana`. Replacement: none. The specification 0.9.0-draft.1.1 does not define how to look up an agent on Solana.
 - `sdk/` (clients in Python, TypeScript, Rust and Java) and `api/` (an OpenAPI description with examples). They called an HTTP server that does not exist in this repository. The history of git keeps them, and `v1.5.2` is the last release with them. A client in another language starts from [rs-sage-core](https://github.com/SAGE-X-project/rs-sage-core), which has a C interface and a WebAssembly build.
 - `tools/benchmark`, `tools/analyze` and `tools/loadtest` with `make bench-full` and `make loadtest`. The benchmarks measured the library of v1.5.x, the load tests a server that this repository does not have. Replacement: none.
 - The mock types `Resolver`, `DIDCache`, `DIDDocument` and `ParsedDID` of `pkg/agent/did/ethereum`, which returned `"mock-public-key"` for every DID.
+- `pkg/telemetry/logger`. Replacement: `log/slog`. The core reports through the `Tracer` of `core/obs`, and `obs.SlogTracer` writes to a `*slog.Logger`.
+- `pkg/agent/crypto/rotation`. Replacement: keys with names in `adapters/keystore/file`, and `sage-did key add` and `key revoke`.
 - `sage-crypto sign`, `verify`, `rotate` and `address`, and `sage-did list`, `debug`, `verify`, `key list`, `key approve` and `key verify-pop`. To rotate a key, generate one under another name and replace it in the registry (`sage-did key --help`).
+- `pkg/storage` (memory and PostgreSQL) with `deployments/migrations`, the `db-*` targets and `docs/DATABASE.md`. Replacement: none for PostgreSQL. The core keeps its sessions itself, and a server with several processes implements the `Store` interface of `core/replay` over a database of its choice.
+- `pkg/agent/transport/http` and `pkg/agent/transport/websocket`. Replacement: `core/httpwire` and `adapters/websocket`.
 - `sage-did card validate` and `card show`. `card generate` makes draft.1 cards now, and `card verify` checks one against the registry.
 - The RPC provider and the transaction helpers of `pkg/blockchain/ethereum` (`Provider`, `Endpoint`, `EthClient`). Replacement: `adapters/registry/ethereum` for the registry of SAGE; none for other contracts.
 - `pkg/agent/crypto/vault` (`FileVault`, `MemoryVault`): nothing in the repository used it outside tests, and it kept different names in one file (`a/k` and `b/k`). There is no migration: its files hold a key without saying which agent or algorithm it is for. Use `adapters/keystore/file`.
+- `pkg/oidc` (`auth0`). Replacement: none.
 - **Breaking:** `pkg/agent/handshake` (the deprecated four-phase handshake) and its session adapter `internal/session_creator.go`. The server did not check the nonce and timestamp of a message and its peer cache had no size limit. Use `pkg/agent/hpke`.
 - `sage-verify` and `pkg/health`. Replacement: none for the health checks. `sage-did resolve` checks the nodes of the network file and prints the judgement of a verifier.
 - The cgo library `lib/` (exported only a hard-coded version string and two no-op functions; never built in CI) with its Makefile targets and the library sections of `docs/BUILD.md` and `INSTALL.md`; `make package` / `make release` no longer depend on it. The simulation-only random tester (`cmd/random-test`, `tests/random`) and the unused message-validation packages `core/message/{dedupe,order,validator}` (replaced by `session.ReplayGuard` and the RFC 9421 verifiers).
+- `deployments/docker` and `deployments/config` (a Docker Compose stack, a second Dockerfile and sample settings for a server that this repository does not have) and `.env.example`. Replacement: none. The image with `sage-crypto` and `sage-did` comes from the `Dockerfile` in the root folder.
 
 ### Fixed
 - `ethereum.AgentCardClient` returns an error when the node does not return one of the keys of an agent, or returns an empty one. Before, it left out a key that the node did not return and took an empty one for a key without a proof. In both cases the next verified key could become the signing key. `ListAgentsByOwner` leaves out such an agent, as it does with every agent that it cannot read.

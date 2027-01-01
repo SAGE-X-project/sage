@@ -1,5 +1,7 @@
 # SAGE Crypto Package
 
+> **Note (2027-01-01).** The Solana packages were removed in v1.6.0. What this document says about Solana is about `v1.5.2`.
+
 A Go package providing cryptographic functionality for the SAGE (Secure Agent Guarantee Engine) project.
 
 ## Key Features
@@ -8,7 +10,6 @@ A Go package providing cryptographic functionality for the SAGE (Secure Agent Gu
 - **Key Export/Import**: Support for JWK (JSON Web Key) and PEM formats
 - **Secure Key Storage**: Memory and file-based storage
 - **Encrypted Key Storage**: the separate module `adapters/keystore/file`
-- **Key Rotation**: Automatic key rotation with history management
 - **Message Signing and Verification**: Digital signature generation and verification
 - **ECDH Key Exchange**: X25519-based key agreement and HPKE support
 - **RFC 9421 Support**: Compliance with HTTP Message Signatures standard
@@ -44,18 +45,14 @@ crypto/
 ├── storage/              # Key storage
 │   ├── memory.go        # Memory storage
 │   └── file.go          # File storage
-├── rotation/             # Key rotation
-│   └── rotator.go       # Key rotation management
 └── chain/               # Blockchain integration
     ├── types.go         # Chain Provider interface
     ├── registry.go      # Provider registry
     ├── key_mapper.go    # Key type mapping
     ├── utils.go         # Utility functions
-    ├── ethereum/        # Ethereum support
-    │   ├── provider.go
-    │   └── enhanced_provider.go
-    └── solana/          # Solana support
-        └── provider.go
+    └── ethereum/        # Ethereum support
+        ├── provider.go
+        └── enhanced_provider.go
 ```
 
 ## Build Instructions
@@ -83,10 +80,8 @@ go test -v ./crypto/...
 go test ./crypto/keys
 go test ./crypto/formats
 go test ./crypto/storage
-go test ./crypto/rotation
 go test ./crypto/chain
 go test ./crypto/chain/ethereum
-go test ./crypto/chain/solana
 ```
 
 ## Usage

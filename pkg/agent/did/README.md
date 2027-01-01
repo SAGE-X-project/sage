@@ -1,5 +1,7 @@
 # SAGE Decentralized Identity (DID) Management
 
+> **Note (2027-01-01).** The Solana packages were removed in v1.6.0. What this document says about Solana is about `v1.5.2`.
+
 > **Status note (2026-09-12).** This README predates the AgentCardRegistry migration: it recommends SageRegistryV4, lists `ethereum/clientv4.go` and documents Manager/Verifier methods and configuration fields that do not exist. Use the code and these sources instead: `pkg/agent/did/ethereum/agentcard_client.go` (commit-reveal registration, key management), `pkg/agent/did/manager.go` (`Configure` requires `ethereum.Register()` to have run, which `internal/app.RegisterDefaults` does), `types_v4.go`, `docs/AGENTCARD_MIGRATION_GUIDE.md`. The DID format section and the A2A card functions remain accurate.
 
 The `did` package provides comprehensive decentralized identity management for AI agents using blockchain-based registries. It implements the W3C DID standard with multi-chain support for Ethereum and Solana, enabling verifiable agent authentication and discovery.
@@ -629,17 +631,12 @@ pkg/agent/did/
 ├── factory.go                   # DID client factory
 ├── client.go                    # Generic client interface
 │
-├── ethereum/                    # Ethereum DID client
-│   ├── client.go                # V2 client (legacy)
-│   ├── clientv4.go              # V4 client (multi-key)
-│   ├── resolver.go              # Ethereum resolver
-│   ├── abi.go                   # Smart contract ABI
-│   └── *_test.go                # Comprehensive tests
-│
-└── solana/                      # Solana DID client
-    ├── client.go                # Solana program client
-    ├── resolver.go              # Solana resolver
-    └── *_test.go                # Solana tests
+└── ethereum/                    # Ethereum DID client
+    ├── client.go                # V2 client (legacy)
+    ├── clientv4.go              # V4 client (multi-key)
+    ├── resolver.go              # Ethereum resolver
+    ├── abi.go                   # Smart contract ABI
+    └── *_test.go                # Comprehensive tests
 ```
 
 ## Testing

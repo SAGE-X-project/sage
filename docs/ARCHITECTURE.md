@@ -1,5 +1,7 @@
 # SAGE Architecture
 
+> **Note (2027-01-01).** The Solana packages were removed in v1.6.0. What this document says about Solana is about `v1.5.2`.
+
 This document provides a comprehensive overview of the SAGE (Secure Agent Guarantee Engine) architecture, component design, and data flow patterns.
 
 ## Table of Contents
@@ -99,9 +101,6 @@ did/
 ├── ethereum/          # Ethereum DID client
 │   ├── client.go      # Smart contract interaction
 │   └── provider.go    # Enhanced RPC provider with retry logic
-├── solana/            # Solana DID client
-│   ├── client.go      # Solana RPC interaction
-│   └── program.go     # On-chain program interface
 └── types.go           # Shared DID types (AgentMetadata, etc.)
 ```
 
@@ -180,27 +179,13 @@ core/rfc9421/
 
 #### 7. Transport Layer (`transport/`)
 
-The transport layer provides a protocol-agnostic abstraction for secure message transmission, decoupling security protocols (HPKE, handshake) from wire protocols (gRPC, HTTP, WebSocket).
+The transport layer provides a protocol-agnostic abstraction for secure message transmission, decoupling security protocols (HPKE, handshake) from wire protocols.
 
 ```
 transport/
 ├── interface.go       # MessageTransport interface definition
 ├── mock.go            # MockTransport for testing
-├── selector.go        # Automatic transport selection by URL scheme
-├── a2a/               # A2A/gRPC adapter (optional with build tag)
-│   ├── client.go      # A2A client transport
-│   ├── server.go      # A2A server adapter
-│   └── register.go    # Auto-registration with selector
-├── http/              # HTTP/REST transport
-│   ├── client.go      # HTTP client transport
-│   ├── server.go      # HTTP server adapter
-│   ├── register.go    # Auto-registration with selector
-│   └── README.md      # HTTP transport documentation
-└── websocket/         # WebSocket transport
-    ├── client.go      # WebSocket client transport
-    ├── server.go      # WebSocket server adapter
-    ├── register.go    # Auto-registration with selector
-    └── README.md      # WebSocket transport documentation
+└── selector.go        # Transport selection by URL scheme
 ```
 
 **Core Interface:**
@@ -231,72 +216,14 @@ type Response struct {
 }
 ```
 
-**Available Transports:**
-
-1. **A2A/gRPC Transport** (`transport/a2a/`)
-   - Wire protocol: gRPC with Protocol Buffers
-   - Build tag: `//go:build a2a` (optional dependency)
-   - Features: Bidirectional streaming, efficient binary protocol
-   - Use case: High-performance agent-to-agent communication
-   - Auto-registration: Registers for `grpc://` and `a2a://` URL schemes
-
-2. **HTTP/REST Transport** (`transport/http/`)
-   - Wire protocol: HTTP/1.1 or HTTP/2 with JSON
-   - Features: Firewall-friendly, REST-compatible, simple integration
-   - Use case: Web-based integrations, public APIs
-   - Auto-registration: Registers for `http://` and `https://` URL schemes
-   - Endpoint: `POST /messages` for message transmission
-
-3. **WebSocket Transport** (`transport/websocket/`)
-   - Wire protocol: WebSocket (RFC 6455) with JSON frames
-   - Features: Persistent bidirectional connections, real-time communication
-   - Use case: Interactive agents, streaming data, browser clients
-   - Auto-registration: Registers for `ws://` and `wss://` URL schemes
-   - Lifecycle: Automatic reconnection, heartbeat/ping-pong
-
-4. **MockTransport** (`transport/mock.go`)
-   - In-memory transport for unit testing
-   - Thread-safe with mutex protection
-   - Captures sent messages for verification
-   - No network dependencies
-
-**Transport Selector:**
-
-Automatic transport selection based on URL scheme:
-
-```go
-import (
-    "github.com/sage-x-project/sage/pkg/agent/transport"
-    _ "github.com/sage-x-project/sage/pkg/agent/transport/http"    // Auto-register HTTP
-    _ "github.com/sage-x-project/sage/pkg/agent/transport/websocket" // Auto-register WS
-)
-
-// Automatic selection by URL
-transport, err := transport.SelectByURL("https://agent.example.com")
-
-// Manual selection
-transport, err := transport.Select(transport.TransportHTTPS, "https://agent.example.com")
-
-// Check available transports
-types := transport.DefaultSelector.AvailableTransports()
-```
+`transport/mock.go` implements the interface for tests. For messages over a
+network, use `core/httpwire` or `adapters/websocket`, which follow SAGE 0.9.0.
 
 **Design Principles:**
 
 1. **Protocol Independence**: Security layers (HPKE, handshake, session) are decoupled from transport protocols
 2. **Pluggable Architecture**: New transports can be added without modifying security code
-3. **Auto-Registration**: Import-triggered registration using `init()` functions
-4. **Build Tags**: Optional dependencies (A2A) use build tags to avoid forcing requirements
-5. **Testability**: MockTransport enables fast, deterministic unit testing
-
-**Transport Selection Guide:**
-
-| Transport | Best For | Latency | Throughput | Firewall-Friendly | Complexity |
-|-----------|----------|---------|------------|-------------------|------------|
-| **A2A/gRPC** | Agent-to-agent, high performance | Low | High | Moderate | High |
-| **HTTP** | REST APIs, web integrations | Moderate | Moderate | High | Low |
-| **WebSocket** | Real-time, browser clients | Low | Moderate | High | Moderate |
-| **Mock** | Unit testing, development | N/A | N/A | N/A | Very Low |
+3. **Testability**: MockTransport enables fast, deterministic unit testing
 
 **Security Considerations:**
 

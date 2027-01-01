@@ -202,6 +202,7 @@ Replaced by Decision 11.
 
 - Decision 7 item 2, and for this code rule 3 of `v2/VERSION_POLICY.md`: it does not stay for two minor releases after it was marked as deprecated, until v1.8.0.
 - The line "Release shape" under "Resulting plan adjustments".
+- Decision 8 item 1, where it names `pkg/oidc`, `pkg/health`, `pkg/storage` and `crypto/vault` as parts that remain: they do not. The list below deletes the first three. `crypto/vault` was removed before, in #578, and `adapters/keystore/file` takes its place.
 - Decision 8 item 1, for what `core` or an adapter replaces. For the rest the rule stays: being unused is no reason to delete. The list below decides about each of them alone.
 - Decision 8 item 2: `core/message` leaves with the other packages.
 - Decision 8 item 4 and Decision 10 item 3, where they move the examples and the tests to repositories of their own with their history: the examples and the integration tests of the old library are deleted, and the history of git keeps them. Whether the commands get a repository of their own is not decided here.
@@ -216,14 +217,14 @@ Replaced by Decision 11.
 
 - `tools/benchmark`, `tools/analyze` and `tools/loadtest`: deleted, and not moved to a `sage-bench`. The benchmarks measure the old library, the load tests a server that this repository does not have.
 
-- `pkg/oidc`: stays.
+- `pkg/oidc`: deleted. 0.9.0 has no part that uses tokens of an identity provider.
 
-- `pkg/storage`: stays.
+- `pkg/storage`, with its migrations and scripts: deleted. Nothing in the repository used it. The only store that 0.9.0 asks of an application is the `Store` interface of `core/replay`, and the core has one in memory.
 
-- `pkg/telemetry/metrics`: stays.
+- `pkg/telemetry/metrics`: deleted. It counted what the old library did. The core reports its events through the `Tracer` of `core/obs`, which an application can count with any library.
 
-- `pkg/agent/did/solana` and `pkg/agent/crypto/chain/solana`: stay.
+- `pkg/agent/did/solana` and `pkg/agent/crypto/chain/solana`: deleted. `ethereum` is the only chain that 0.9.0-draft.1.1 can resolve; the specification does not define how to look up an agent on Solana.
 
-- `deployments/`: stays.
+- `deployments/`: deleted, except `deployments/migrations`, which belongs to `pkg/storage`. It started a server that this repository does not have. The `Dockerfile` in the root folder, which makes the released image, stays.
 
 **Consequence.** Programs that import a removed package do not build with v1.6.0. They stay on v1.5.2 or move to the replacement that `CHANGELOG.md` names. Repositories of the organisation that still need a part of the old library move first, so it leaves in several pull requests.

@@ -40,10 +40,7 @@ CORRECTIONS = {
     # It finds COPYING, which is for the commands. The packages that SAGE uses
     # are under COPYING.LESSER (README of go-ethereum, "License").
     "github.com/ethereum/go-ethereum": ("GPL-3.0", {"LGPL-3.0"}),
-    # The module has no license file; its repository has one.
-    "github.com/gagliardetto/treeout": ("Unknown", {"MIT"}),
     # Some of their files come from libyaml and have its license.
-    "go.yaml.in/yaml/v3": ("MIT", {"Apache-2.0", "MIT"}),
     "gopkg.in/yaml.v2": ("Apache-2.0", {"Apache-2.0", "MIT"}),
 }
 

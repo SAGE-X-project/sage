@@ -1,5 +1,7 @@
 # SAGE Cryptographic Operations
 
+> **Note (2027-01-01).** The Solana packages were removed in v1.6.0. What this document says about Solana is about `v1.5.2`.
+
 The `crypto` package provides comprehensive cryptographic key management for SAGE's secure agent communication infrastructure. It offers multi-algorithm support, flexible key storage backends, and blockchain-specific providers for decentralized identity management.
 
 ## Overview
@@ -12,7 +14,7 @@ SAGE requires robust cryptographic operations for agent authentication, message 
 - **Flexible Storage**: in-memory and plain-file (0600); encrypted files are the module `adapters/keystore/file`
 - **Blockchain Ready**: Native Ethereum and Solana provider support
 - **Format Agnostic**: Import/export keys in JWK and PEM formats
-- **Production Secure**: file permissions (0600), key rotation; no OS keychain or hardware-backed storage is implemented
+- **Production Secure**: file permissions (0600); no OS keychain or hardware-backed storage is implemented
 
 ## Architecture
 
@@ -293,25 +295,6 @@ address := provider.DeriveAddress(keyPair.PublicKey())
 // Result: "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266"
 ```
 
-#### Solana Provider
-
-**Package**: `github.com/sage-x-project/sage/pkg/agent/crypto/chain/solana`
-
-**Features:**
-- Ed25519 key generation
-- Base58 address encoding
-- Transaction signing
-
-**Usage:**
-```go
-import "github.com/sage-x-project/sage/pkg/agent/crypto/chain/solana"
-
-provider := solana.NewProvider()
-keyPair, _ := provider.GenerateKeyPair()
-address := provider.DeriveAddress(keyPair.PublicKey())
-// Result: "CuieVDEDtLo7FypA9SbLM9saXFdb1dsshEkyErMqkRQq"
-```
-
 ## Usage Examples
 
 ### Basic Key Generation
@@ -505,57 +488,6 @@ signature, _ := keyPair.Sign(message)
 log.Printf("Signature: %x", signature)
 ```
 
-#### Solana
-
-```go
-import (
-    "github.com/sage-x-project/sage/pkg/agent/crypto/chain/solana"
-    "github.com/sage-x-project/sage/pkg/agent/did"
-)
-
-// Generate Solana-compatible key
-provider := solana.NewProvider()
-keyPair, _ := provider.GenerateKeyPair()
-
-// Derive Solana address
-address := provider.DeriveAddress(keyPair.PublicKey())
-log.Printf("Solana address: %s", address)
-
-// Generate DID
-agentDID := did.GenerateAgentDIDWithAddress(did.ChainSolana, address)
-log.Printf("Agent DID: %s", agentDID)
-// Result: "did:sage:solana:CuieVDEDtLo7FypA9SbLM9saXFdb1dsshEkyErMqkRQq"
-```
-
-### Key Rotation
-
-```go
-import (
-    "github.com/sage-x-project/sage/pkg/agent/crypto"
-    "github.com/sage-x-project/sage/pkg/agent/crypto/rotation"
-)
-
-manager := crypto.NewManager()
-
-// Create rotator
-rotator := rotation.NewKeyRotator(manager)
-
-// Generate initial key
-oldKey, _ := manager.GenerateKeyPair(crypto.KeyTypeEd25519)
-manager.StoreKeyPair(oldKey)
-
-// Rotate key
-newKey, err := rotator.RotateKey(oldKey.ID(), crypto.KeyTypeEd25519)
-if err != nil {
-    log.Fatal(err)
-}
-
-log.Printf("Rotated from %s to %s", oldKey.ID(), newKey.ID())
-
-// Old key is automatically deleted
-// New key is stored and ready to use
-```
-
 ## Directory Structure
 
 ```
@@ -595,17 +527,10 @@ pkg/agent/crypto/
 │   ├── types.go                 # Provider interface
 │   ├── registry.go              # Provider registry
 │   ├── key_mapper.go            # Algorithm to chain mapping
-│   ├── ethereum/                # Ethereum provider
-│   │   ├── provider.go          # Basic provider
-│   │   ├── enhanced_provider.go # Enhanced provider (gas, nonce)
-│   │   └── provider_test.go     # Provider tests
-│   └── solana/                  # Solana provider
-│       ├── provider.go          # Solana provider
+│   └── ethereum/                # Ethereum provider
+│       ├── provider.go          # Basic provider
+│       ├── enhanced_provider.go # Enhanced provider (gas, nonce)
 │       └── provider_test.go     # Provider tests
-│
-└── rotation/                    # Key rotation
-    ├── rotator.go               # Key rotation logic
-    └── rotator_test.go          # Rotation tests
 ```
 
 ## Testing
@@ -730,13 +655,8 @@ core module over a KMS.
 
 ### Q: How often should I rotate keys?
 
-A: **Every 90 days** for production agents:
-```go
-import "github.com/sage-x-project/sage/pkg/agent/crypto/rotation"
-
-rotator := rotation.NewKeyRotator(manager)
-newKey, _ := rotator.RotateKey(oldKeyID, crypto.KeyTypeEd25519)
-```
+A: **Every 90 days** for production agents. Generate the next key under another
+name and replace the old one in the registry (`sage-did key --help`).
 
 Rotate immediately if:
 - Key compromise suspected
