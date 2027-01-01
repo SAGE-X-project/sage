@@ -61,7 +61,7 @@ the 0.10.0 packages use.
 | API | Consumers | Note |
 |---|---|---|
 | `core/rfc9421` (deleted): general signer/verifier, `HTTPVerifier`, `Canonicalizer`, parsers | sage-gateway (prod), sage-inspector (prod), sage-adk `adapters/sage` (prod) | 0.10.0 only provides session-bound HTTP (`hpke/http010`); no general RFC 9421 replacement |
-| `did.Manager`, `did.Resolver`, multi-chain resolver, `ethereum.AgentCardClient` | sage-gateway, sage-adk (prod) | `registry010.Gate` needs a trusted Source; it is not a network resolver |
+| `did.Manager`, `did.Resolver`, multi-chain resolver, `ethereum.AgentCardClient` (deleted) | sage-gateway, sage-adk (prod) | `registry010.Gate` needs a trusted Source; it is not a network resolver |
 | `did` key proof-of-possession (`SAGE-PoP`) | `pkg/vectors` (deleted), sage-inspector harness | `registry010.PoPChallenge010` builds challenge bytes only |
 | A2A card proof (`did/a2a_proof.go`) | sage-inspector (prod) | No 0.10.0 card verifier; depends on `ParseDID` and `jcs.Marshal` |
 
