@@ -30,8 +30,9 @@ import (
 // CheckDigest is step 7 of 03 §5 (Content digest, E03-13): Content-Digest
 // must hold exactly one member, sha-256, a byte sequence of 32 bytes equal
 // to SHA-256 of body, the message content as transferred. Any other member,
-// a second member, a parameter, another type or length, and a value that
-// does not parse are rejected with reason digest. A body over
+// a second member, a parameter, another type or length, a value that does not
+// parse, and base64 in another than the one canonical form (00 §7.2) are
+// rejected with reason digest. A body over
 // lim.MaxDigestBodyBytes (at most 16 MiB) is rejected as too large. A
 // message without Content-Digest passes only with an empty body; a request
 // or response with a body must also cover content-digest (step 2), so its
@@ -61,6 +62,9 @@ func CheckDigest(h http.Header, body []byte, lim core.Limits) error {
 	if m.key != "sha-256" || m.inner || len(m.item.params) != 0 || m.item.value.kind != kindBytes ||
 		len(m.item.value.text) != sha256.Size {
 		return reject(obs.ReasonDigest, "Content-Digest is not one 32-byte sha-256 member")
+	}
+	if m.raw != m.canonical {
+		return reject(obs.ReasonDigest, "Content-Digest is not in canonical form")
 	}
 	sum := sha256.Sum256(body)
 	if subtle.ConstantTimeCompare(sum[:], []byte(m.item.value.text)) != 1 {
