@@ -128,8 +128,9 @@ func (c *chain) adjust(d time.Duration) error {
 	return c.backend.AdjustTime(d)
 }
 
-// newChain follows the rules of Ethereum mainnet as of go-ethereum 1.17.10,
-// which end with Osaka. The simulated chain would have those of later forks.
+// newChain follows the rules of Ethereum mainnet before Amsterdam, which
+// go-ethereum 1.17.12 schedules for 2027-01-26: they end with Osaka. The
+// simulated chain would have those of later forks.
 func newChain(t *testing.T) *chain { return newChainAt(t, false) }
 
 // newChainAt has the rules of Amsterdam too, if asked for, as Sepolia does.

@@ -39,7 +39,6 @@ is generated: run "make notice" after a change.
 Go standard library (https://go.dev/LICENSE): BSD-3-Clause
 filippo.io/edwards25519: BSD-3-Clause
 github.com/Microsoft/go-winio: MIT
-github.com/StackExchange/wmi: MIT
 github.com/benbjohnson/clock: MIT
 github.com/beorn7/perks/quantile: MIT
 github.com/bits-and-blooms/bitset: BSD-3-Clause
@@ -67,7 +66,6 @@ github.com/gagliardetto/solana-go/rpc/jsonrpc: MIT
 github.com/gagliardetto/treeout: MIT
 github.com/go-logr/logr: Apache-2.0
 github.com/go-logr/stdr: Apache-2.0
-github.com/go-ole/go-ole: MIT
 github.com/goccy/go-json: MIT
 github.com/gofrs/flock: BSD-3-Clause
 github.com/golang-jwt/jwt/v5: MIT
@@ -101,16 +99,12 @@ github.com/prometheus/client_model/go: Apache-2.0
 github.com/prometheus/common: Apache-2.0
 github.com/prometheus/procfs: Apache-2.0
 github.com/sage-x-project/did-go: Apache-2.0
-github.com/shirou/gopsutil: BSD-3-Clause
 github.com/spf13/cobra: Apache-2.0
 github.com/spf13/pflag: BSD-3-Clause
 github.com/streamingfast/logging: Apache-2.0
 github.com/stretchr/testify: MIT
 github.com/stretchr/testify/internal/difflib: BSD-3-Clause
 github.com/stretchr/testify/internal/spew: ISC
-github.com/tklauser/go-sysconf: BSD-3-Clause
-github.com/tklauser/numcpus: Apache-2.0
-github.com/yusufpapurcu/wmi: MIT
 go.mongodb.org/mongo-driver/v2: Apache-2.0
 go.opentelemetry.io/auto/sdk: Apache-2.0
 go.opentelemetry.io/otel: Apache-2.0, BSD-3-Clause
