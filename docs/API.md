@@ -396,30 +396,6 @@ docker-compose up -d postgres redis blockchain
 
 Do the same for the server with its own DID. The [CLI guide](cli/cli-guide-en.md#register-an-agent) shows how to register both agents.
 
-### 3. Start Server
-
-```bash
-# Run SAGE server
-go run tests/session/handshake/server/main.go
-```
-
-Server will start on `http://localhost:8080`
-
-### 4. Send Test Message
-
-```bash
-# Run example client
-go run tests/session/handshake/client/main.go
-```
-
-Expected output:
-```
-Handshake successful
-Session ID: 550e8400-e29b-41d4-a716-446655440000
-Message sent: Hello, Server!
-Response: Hello, Client!
-```
-
 ---
 
 ## Authentication

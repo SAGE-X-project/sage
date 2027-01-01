@@ -658,17 +658,6 @@ go test ./pkg/agent/did -run TestDIDGeneration
 go test ./pkg/agent/did/ethereum -run TestRegisterAgent
 ```
 
-### Integration Tests
-
-```bash
-# Ethereum integration (requires local node)
-go test ./tests/integration -run TestDIDIntegration
-
-# Start local Ethereum node first
-# Hardhat: npx hardhat node
-# Ganache: ganache-cli
-```
-
 ### Performance Tests
 
 ```bash

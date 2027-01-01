@@ -4,8 +4,6 @@
 CRYPTO_BINARY=sage-crypto
 DID_BINARY=sage-did
 VERIFY_BINARY=sage-verify
-TEST_CLIENT_BINARY=test-client
-TEST_SERVER_BINARY=test-server
 BUILD_DIR=build
 BIN_DIR=$(BUILD_DIR)/bin
 CMD_DIR=cmd
@@ -154,22 +152,6 @@ $(BIN_DIR)/$(VERIFY_BINARY): FORCE
 	$(GO) build $(GOFLAGS) -ldflags "$(LDFLAGS) $(MAIN_BUILD_LDFLAGS)" -o $(BIN_DIR)/$(VERIFY_BINARY) ./$(CMD_DIR)/$(VERIFY_BINARY)
 	@echo "Build complete: $(BIN_DIR)/$(VERIFY_BINARY)"
 
-# Build test utilities (deprecated - moved to tests/handshake/)
-# .PHONY: build-test-utils
-# build-test-utils: $(BIN_DIR)/$(TEST_CLIENT_BINARY) $(BIN_DIR)/$(TEST_SERVER_BINARY)
-
-# $(BIN_DIR)/$(TEST_CLIENT_BINARY):
-# 	@echo "Building $(TEST_CLIENT_BINARY)..."
-# 	@mkdir -p $(BIN_DIR)
-# 	$(GO) build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BIN_DIR)/$(TEST_CLIENT_BINARY) ./$(CMD_DIR)/$(TEST_CLIENT_BINARY)
-# 	@echo "Build complete: $(BIN_DIR)/$(TEST_CLIENT_BINARY)"
-
-# $(BIN_DIR)/$(TEST_SERVER_BINARY):
-# 	@echo "Building $(TEST_SERVER_BINARY)..."
-# 	@mkdir -p $(BIN_DIR)
-# 	$(GO) build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BIN_DIR)/$(TEST_SERVER_BINARY) ./$(CMD_DIR)/$(TEST_SERVER_BINARY)
-# 	@echo "Build complete: $(BIN_DIR)/$(TEST_SERVER_BINARY)"
-
 # Build all examples
 .PHONY: build-examples
 build-examples: build-example-basic-demo build-example-basic-tool build-example-client \
@@ -293,115 +275,11 @@ test-crypto:
 	@echo "Running crypto package tests..."
 	$(GO) test -v ./pkg/agent/crypto/...
 
-# Run Phase 1 complete test suite
-# NOTE: Original test_phase1.sh script has been deprecated.
-# This target now runs standard tests for all agent packages.
-.PHONY: test-phase1
-test-phase1:
-	@echo "Running Phase 1 complete test suite..."
-	@echo "Note: test_phase1.sh script not found - running standard tests instead"
-	$(GO) test -v ./pkg/agent/...
-
-# Run quick tests for Phase 1 components
-# NOTE: Original run_tests.sh script has been deprecated.
-# This target now runs standard tests for core components.
-.PHONY: test-quick
-test-quick:
-	@echo "Running quick tests for Phase 1 components..."
-	@echo "Note: run_tests.sh script not found - running standard tests instead"
-	$(GO) test -v ./pkg/agent/crypto/... ./pkg/agent/did/... ./pkg/agent/core/...
-
-# Run enhanced provider tests
-.PHONY: test-provider
-test-provider:
-	@echo "Testing Enhanced Provider..."
-	$(GO) test -v ./pkg/agent/crypto/chain/ethereum -count=1
-
-# Run logger tests
-.PHONY: test-logger
-test-logger:
-	@echo "Testing Logger..."
-	$(GO) test -v ./internal/logger -count=1
-
 # Run health checker tests
 .PHONY: test-health
 test-health:
 	@echo "Testing Health Checker..."
 	$(GO) test -v ./pkg/health -count=1
-
-# Run integration tests
-.PHONY: test-integration
-test-integration:
-	@echo "Running integration tests..."
-	@echo "Starting test environment..."
-	@bash ./tools/scripts/setup_test_env.sh start
-	@echo "Running tests..."
-	@set -e; \
-	trap 'echo "Stopping test environment..."; bash ./tools/scripts/setup_test_env.sh stop' EXIT; \
-	$(GO) test -v ./tests/integration/... -tags=integration -count=1
-
-# Run integration tests without setup (assumes environment is ready)
-.PHONY: test-integration-only
-test-integration-only:
-	@echo "Running integration tests (environment should be ready)..."
-	$(GO) test -v ./tests/integration/... -tags=integration -count=1
-
-# Run E2E tests (requires external services like Sepolia)
-.PHONY: test-e2e
-test-e2e:
-	@echo "Running E2E tests..."
-	@echo "Note: Requires SEPOLIA_RPC_URL and SEPOLIA_PRIVATE_KEY environment variables"
-	$(GO) test -v -tags=e2e ./tests/integration/... -timeout 10m
-
-# Run E2E tests on Sepolia testnet
-.PHONY: test-e2e-sepolia
-test-e2e-sepolia:
-	@echo "Running Sepolia E2E tests..."
-	$(GO) test -v -tags=e2e ./tests/integration/... -run Sepolia -timeout 10m
-
-# Run E2E tests without external blockchain (local only)
-.PHONY: test-e2e-local
-test-e2e-local:
-	@echo "Running local E2E tests (RFC 9421, key management, cross-chain)..."
-	$(GO) test -v -tags=e2e ./tests/integration/... -run "RFC9421|KeyType|CrossChain|KeyRotation|MultiChain|Performance" -timeout 5m
-
-# Run E2E tests with coverage
-.PHONY: test-e2e-coverage
-test-e2e-coverage:
-	@echo "Running E2E tests with coverage..."
-	@mkdir -p $(REPORTS_DIR)
-	$(GO) test -v -tags=e2e -coverprofile=$(REPORTS_DIR)/e2e-coverage.out ./tests/integration/... -timeout 10m
-	$(GO) tool cover -html=$(REPORTS_DIR)/e2e-coverage.out -o $(REPORTS_DIR)/e2e-coverage.html
-	@echo "Coverage report: $(REPORTS_DIR)/e2e-coverage.html"
-
-# DEPRECATED: Handshake and HPKE test scripts have been removed/integrated into standard tests
-# Use 'make test-integration' or 'make test' instead
-# .PHONY: test-handshake
-# test-handshake:
-# 	@echo "Running handshake scenario..."
-# 	@bash ./tests/integration/session/handshake/run_handshake.sh
-#
-# .PHONY: test-hpke
-# test-hpke:
-# 	@echo "Running HPKE based handshake scenario..."
-# 	@bash ./tests/integration/session/hpke/run_hpke_handshake.sh
-
-# Start local blockchain for testing
-.PHONY: blockchain-start
-blockchain-start:
-	@echo "Starting local blockchain..."
-	@bash ./tools/scripts/setup_test_env.sh start
-
-# Stop local blockchain
-.PHONY: blockchain-stop
-blockchain-stop:
-	@echo "Stopping local blockchain..."
-	@bash ./tools/scripts/setup_test_env.sh stop
-
-# Check blockchain status
-.PHONY: blockchain-status
-blockchain-status:
-	@bash ./tools/scripts/setup_test_env.sh status
 
 # Run benchmarks
 .PHONY: bench
@@ -415,12 +293,6 @@ bench-full:
 	@echo "Running comprehensive benchmarks..."
 	@bash ./tools/scripts/run-benchmarks.sh
 
-# Run integration benchmarks
-.PHONY: bench-integration
-bench-integration:
-	@echo "Running integration benchmarks..."
-	$(GO) test -bench=. -benchmem ./tests/integration/... -tags=integration
-
 # Run fuzz tests
 .PHONY: fuzz
 fuzz:
@@ -432,35 +304,6 @@ fuzz:
 loadtest:
 	@echo "Running load tests..."
 	@bash ./tools/scripts/run-loadtest.sh
-
-# Verify all features (comprehensive feature verification)
-.PHONY: verify-features
-verify-features:
-	@echo "Running comprehensive feature verification..."
-	@bash ./tools/scripts/verify_all_features.sh -v
-
-# Run full test suite (all tests + verification)
-.PHONY: test-full
-test-full:
-	@echo "Running full test suite..."
-	@bash ./tools/scripts/full-test.sh
-
-# Additional verification targets
-.PHONY: verify-makefile
-verify-makefile:
-	@echo "Verifying Makefile consistency..."
-	@bash ./tools/scripts/verify_makefile.sh
-
-.PHONY: verify-rfc9421-ed25519
-verify-rfc9421-ed25519:
-	@echo "Verifying RFC 9421 Ed25519 implementation..."
-	@bash ./tools/scripts/verify_rfc9421_ed25519.sh
-
-# Cleanup test environment
-.PHONY: test-cleanup
-test-cleanup:
-	@echo "Cleaning up test environment..."
-	@bash ./tools/scripts/cleanup_test_env.sh
 
 # Database management targets
 .PHONY: db-backup
@@ -513,14 +356,11 @@ clean:
 	@rm -rf test-storage
 	@rm -f test-*.jwk test-*.pem test-message.txt
 	@rm -f test_accounts.json
-	@rm -f .blockchain.pid
 	@find . -name "*.test" -type f -delete
 	@find . -name "*.out" -type f -delete
 	@find . -name "*.log" -type f -delete
 	@find . -type d -name "__debug_bin*" -exec rm -rf {} + 2>/dev/null || true
 	@echo "Cleaning test artifacts..."
-	@rm -rf integration/tests/integration/
-	@rm -rf integration/tests/session/
 	@rm -rf testdata/
 	@echo "Cleaning loadtest results..."
 	@rm -rf tools/loadtest/analysis/*
@@ -530,8 +370,6 @@ clean:
 	@rm -rf logs/
 	@rm -rf reports/
 	@rm -rf testutil/
-	@rm -rf handshake/
-	@rm -rf integration/
 	@echo "Clean complete"
 
 # Clean everything including reports
@@ -736,9 +574,6 @@ help:
 	@echo "  make build-all-platforms         - Build binaries for all platforms"
 	@echo "  make build-platform GOOS=linux GOARCH=amd64  - Build for specific platform"
 	@echo ""
-	@echo "Library build targets:"
-	@echo ""
-	@echo ""
 	@echo "Release targets:"
 	@echo "  make package            - Create release packages (tar.gz)"
 	@echo "  make checksums          - Generate SHA256 checksums"
@@ -766,36 +601,10 @@ help:
 	@echo "Test targets:"
 	@echo "  make test          - Run all tests"
 	@echo "  make test-crypto   - Run crypto package tests only"
-	@echo "  make test-phase1   - Run Phase 1 complete test suite"
-	@echo "  make test-quick    - Run quick tests for Phase 1 components"
-	@echo "  make test-provider - Run enhanced provider tests"
-	@echo "  make test-logger   - Run logger tests"
 	@echo "  make test-health   - Run health checker tests"
-	@echo ""
-	@echo "Integration test targets:"
-	@echo "  make test-integration      - Run integration tests with setup"
-	@echo "  make test-integration-only - Run integration tests (no setup)"
-	@echo "  make blockchain-start      - Start local blockchain"
-	@echo "  make blockchain-stop       - Stop local blockchain"
-	@echo "  make blockchain-status     - Check blockchain status"
-	@echo ""
-	@echo "E2E test targets:"
-	@echo "  make test-e2e              - Run all E2E tests"
-	@echo "  make test-e2e-sepolia      - Run Sepolia E2E tests only"
-	@echo "  make test-e2e-local        - Run local E2E tests (no blockchain)"
-	@echo "  make test-e2e-coverage     - Run E2E tests with coverage report"
 	@echo ""
 	@echo "Benchmark targets:"
 	@echo "  make bench            - Run all benchmarks"
-	@echo "  make bench-integration - Run integration benchmarks"
-	@echo ""
-	@echo "Random Test targets:"
-	@echo ""
-	@echo "Verification targets:"
-	@echo "  make verify-features         - Run comprehensive feature verification"
-	@echo "  make test-full               - Run full test suite with all checks"
-	@echo "  make verify-makefile         - Verify Makefile consistency"
-	@echo "  make verify-rfc9421-ed25519  - Verify RFC 9421 Ed25519 implementation"
 	@echo ""
 	@echo "Advanced test targets:"
 	@echo "  make fuzz         - Run fuzz tests"
@@ -817,7 +626,6 @@ help:
 	@echo "  make clean          - Remove build artifacts"
 	@echo "  make clean-all      - Remove all build artifacts and reports"
 	@echo "  make clean-reports  - Remove test reports only"
-	@echo "  make test-cleanup   - Cleanup test environment"
 	@echo "  make install        - Install binaries to GOPATH/bin"
 	@echo "  make lint           - Run linter"
 	@echo "  make lint-ci        - Run CI lint checks (same as GitHub Actions)"

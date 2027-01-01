@@ -156,12 +156,9 @@ Test guides and specification verification records.
 | [`docs/test/FUZZING.md`](test/FUZZING.md) | SAGE Fuzzing Guide (Go and Foundry fuzzing) | MIXED |
 | [`docs/test/GO_TEST_COMMANDS.md`](test/GO_TEST_COMMANDS.md) | Go 테스트 명령어 모음 (Go test and CLI command reference for spec verification) | MIXED |
 | [`docs/test/SPECIFICATION_VERIFICATION_MATRIX.md`](test/SPECIFICATION_VERIFICATION_MATRIX.md) | SAGE 명세서 검증 매트릭스 (Specification verification matrix (83 items) TOC) | MIXED |
-| [`docs/test/TESTING.md`](test/TESTING.md) | SAGE Testing Guide (Test environment and execution guide) | MIXED |
-| [`docs/test/TESTING_GUIDE.md`](test/TESTING_GUIDE.md) | SAGE Testing Guide (Running tests without skips (env setup)) | STALE |
 | [`docs/test/sections/SECTION_1_RFC9421.md`](test/sections/SECTION_1_RFC9421.md) | SECTION_1_RFC9421 (RFC 9421 test items 1.x verification record) | CURRENT |
 | [`docs/test/sections/SECTION_2_CRYPTO.md`](test/sections/SECTION_2_CRYPTO.md) | SECTION_2_CRYPTO (Key management test items 2.x record) | CURRENT |
-| [`docs/test/sections/SECTION_3_DID.md`](test/sections/SECTION_3_DID.md) | 방법 1: 통합 테스트 스크립트 사용 (권장) (DID test items 3.x verification record) | STALE |
-| [`docs/test/sections/SECTION_4_BLOCKCHAIN.md`](test/sections/SECTION_4_BLOCKCHAIN.md) | Hardhat 노드 시작 (Blockchain test items 4.x verification record) | CURRENT |
+| [`docs/test/sections/SECTION_3_DID.md`](test/sections/SECTION_3_DID.md) | (1) Hardhat 로컬 노드 실행 (DID test items 3.x verification record) | STALE |
 | [`docs/test/sections/SECTION_5_MESSAGE.md`](test/sections/SECTION_5_MESSAGE.md) | Sequence 검증 (Message nonce/order/dedupe test items 5.x record) | CURRENT |
 | [`docs/test/sections/SECTION_6_CLI.md`](test/sections/SECTION_6_CLI.md) | SECTION_6_CLI (CLI test items 6.x verification record) | MIXED |
 | [`docs/test/sections/SECTION_7_SESSION.md`](test/sections/SECTION_7_SESSION.md) | SECTION_7_SESSION (Session test items 7.x verification record) | CURRENT |

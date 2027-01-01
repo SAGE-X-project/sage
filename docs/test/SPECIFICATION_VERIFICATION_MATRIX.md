@@ -1,8 +1,8 @@
 # SAGE 명세서 검증 매트릭스
 
 > 이 문서는 2025년 10월의 이전 코드(`pkg/`)를 다루며 SAGE 0.9.0은 다루지 않는다. 아래의 "100%"와
-> "83/83"은 그때 적은 값이고, 일부 항목은 해당하는 테스트가 없었다. 지금 확인하는 항목은
-> `tools/scripts/verify_all_features.sh`에 있다.
+> "83/83"은 그때 적은 값이고, 일부 항목은 해당하는 테스트가 없었다. 항목을 한 번에 돌리던 스크립트와
+> `tests/`의 통합 테스트는 v1.6.0에서 없어졌고 git 기록에 남아 있다.
 
 **버전**: 1.1
 **최종 업데이트**: 2025-10-25
@@ -54,14 +54,6 @@
 
 ## 검증 방법
 
-### 자동화된 검증
-
-전체 명세서를 한 번에 검증:
-
-```bash
-./tools/scripts/verify_all_features.sh -v
-```
-
 ### 개별 항목 검증
 
 각 섹션 문서에서 제공하는 명령어를 사용하여 개별 항목 검증
@@ -76,12 +68,6 @@ go test -v github.com/sage-x-project/sage/pkg/agent/core/rfc9421 -run 'Test.*'
 
 # 섹션 2 (암호화 키) 검증
 go test -v github.com/sage-x-project/sage/pkg/agent/crypto/keys -run 'Test.*'
-
-# 섹션 8 (HPKE) 검증
-go test -v github.com/sage-x-project/sage/tests/integration -run 'Test_8.*'
-
-# 섹션 9 (헬스체크) 검증
-go test -v github.com/sage-x-project/sage/tests/integration -run 'Test_9.*'
 ```
 
 ---
@@ -117,13 +103,8 @@ DID 생성, 등록, 조회, 관리
 - 3.3 DID 조회 (3개 항목)
 - 3.4 DID 관리 (3개 항목)
 
-### [4. 블록체인 연동](./sections/SECTION_4_BLOCKCHAIN.md)
-**상태**:  완료 (10/10 항목)
-
-Ethereum 연결, 트랜잭션, 컨트랙트 배포 및 호출
-
-- 4.1 Ethereum (6개 항목)
-- 4.2 컨트랙트 (4개 항목)
+### 4. 블록체인 연동
+**상태**: 2025-10-25에 완료 (10/10 항목). 이 테스트와 기록은 v1.6.0에서 없어졌다
 
 ### [5. 메시지 처리](./sections/SECTION_5_MESSAGE.md)
 **상태**:  완료 (10/10 항목)
@@ -168,35 +149,6 @@ DHKEM, AEAD 암호화/복호화
 
 ---
 
-## 추가 테스트
-
-### 통합 테스트
-
-```bash
-# 전체 통합 테스트 실행
-go test -v ./tests/integration/...
-
-# 특정 통합 테스트 실행
-go test -v ./tests/integration -run TestE2ESepoliaAgentRegistrationAndMessaging
-go test -v ./tests/integration -run TestMultiAgentCommunication
-```
-
-### 퍼징 테스트
-
-```bash
-# 랜덤 퍼징 테스트
-go test -v ./tests/random -run TestRandomFuzzing
-```
-
-### 부하 테스트
-
-```bash
-# 성능 및 부하 테스트
-go test -v ./tests/integration -run TestMessagePerformance
-```
-
----
-
 ## 문서 이력
 
 ### v1.1 (2025-10-25)
@@ -214,4 +166,3 @@ go test -v ./tests/integration -run TestMessagePerformance
 **참고**:
 - 백업 파일은 `archive/` 디렉토리에 보관되어 있습니다.
 - 각 섹션 파일에서 상세한 검증 방법과 예상 결과를 확인할 수 있습니다.
-- 테스트 실행 전 로컬 블록체인 노드 (http://localhost:8545)를 실행해야 합니다.

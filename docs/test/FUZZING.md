@@ -481,7 +481,6 @@ To speed up fuzzing:
 - [Go Fuzzing Documentation](https://go.dev/security/fuzz/)
 - [Foundry Book - Fuzzing](https://book.getfoundry.sh/forge/fuzz-testing)
 - [Property-Based Testing Guide](https://hypothesis.works/articles/what-is-property-based-testing/)
-- [SAGE Testing Documentation](./TESTING.md)
 
 ## Contributing
 

@@ -638,7 +638,6 @@ Structured logging with contextual fields:
 ## Related Documentation
 
 - [Development Guide](BUILD.md) - Building and testing SAGE
-- [Testing Guide](TESTING.md) - Integration and E2E testing
 - [Benchmark Guide](../tools/benchmark/README.md) - Performance benchmarks
 - [Coding Guidelines](CODING_GUIDELINES.md) - Code quality standards
 - [CI/CD Documentation](CI-CD.md) - Continuous integration workflows

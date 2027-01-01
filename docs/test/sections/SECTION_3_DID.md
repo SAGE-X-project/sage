@@ -1,4 +1,4 @@
-> **Status note (2026-09-12).** 이 기록은 `clientv4.go`, `SageRegistryV4.sol`, `deploy_v4.js` 등 삭제된 파일과 테스트를 인용합니다. 현재 DID 테스트는 `pkg/agent/did`와 `tests/integration`에 있으며, 검증 매트릭스는 `docs/test/SPECIFICATION_VERIFICATION_MATRIX.md`를 따릅니다.
+> **Status note (2026-09-12).** 이 기록은 `clientv4.go`, `SageRegistryV4.sol`, `deploy_v4.js` 등 삭제된 파일과 테스트를 인용합니다. 현재 DID 테스트는 `pkg/agent/did`에 있으며, 검증 매트릭스는 `docs/test/SPECIFICATION_VERIFICATION_MATRIX.md`를 따릅니다.
 
 ## 3. DID 관리
 
@@ -123,11 +123,6 @@ DID 생성 테스트:
 **Go 테스트**:
 
 ```bash
-# 방법 1: 통합 테스트 스크립트 사용 (권장)
-# 노드 시작, 컨트랙트 배포, 두 테스트 모두 실행, 정리를 자동으로 수행
-./scripts/test/run-did-integration-test.sh
-
-# 방법 2: 수동 실행
 # (1) Hardhat 로컬 노드 실행
 cd contracts/ethereum
 npx hardhat node
@@ -139,16 +134,6 @@ npx hardhat run scripts/deploy_v4.js --network localhost
 SAGE_INTEGRATION_TEST=1 go test -v github.com/sage-x-project/sage/pkg/agent/did/ethereum \
   -run 'TestDIDDuplicateDetection|TestDIDPreRegistrationCheck'
 ```
-
-**스크립트 내용**:
-- `scripts/test/run-did-integration-test.sh`:
-  1. 컨트랙트 디렉토리 확인
-  2. npm 의존성 확인
-  3. Hardhat 노드 자동 시작
-  4. V4 컨트랙트 자동 배포
-  5. TestDIDDuplicateDetection 실행 (Contract-level)
-  6. TestDIDPreRegistrationCheck 실행 (Early Detection)
-  7. 완료 후 자동 정리 (노드 종료)
 
 **검증 방법**:
 

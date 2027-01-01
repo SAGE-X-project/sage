@@ -1415,8 +1415,8 @@ Mobile App → Backend (SAGE) → Other Agents
 go test ./crypto/...
 go test ./did/...
 
-# 2. 통합 테스트
-go test ./tests/integration/...
+# 2. 체인에 대고 도는 테스트 (노드가 필요 없다)
+(cd adapters/registry/ethereum/chaintest && go test .)
 
 # 3. 로컬 테스트넷
 cd contracts/ethereum
