@@ -1,7 +1,7 @@
 # Cross-repository version policy (F-06)
 
-Status: policy, 2026-09-12. Automation items (signing, provenance,
-changelog generation) are tracked separately in `BACKLOG.md` section A.
+Status: policy, 2026-09-12. Last change 2027-01-01. Automation items
+are tracked separately in `BACKLOG.md` section A.
 
 ## 1. What is versioned where
 
@@ -45,7 +45,7 @@ release-candidate combination; "main" rows are removed once tagged.
 4. **Rust core: `0.x` until F-03b.** `rs-sage-core` reaches `1.0.0` when a CI job exchanges an HPKE handshake and RFC 9421 messages with the Go core. Until then minor bumps may change the API; the C header (`include/sage_crypto.h`) is regenerated and drift-checked in CI, and a changed C signature is a minor bump.
 5. **Gateway and inspector track the Go core.** They release after each `sage` tag they need, pin it in `go.mod`, and their release notes name it. They never use `replace` directives.
 6. **Release order for a coordinated change:** `sage-spec` → `sage-contracts` → `sage` → `rs-sage-core` → `sage-gateway` / `sage-inspector` → SDKs. Each step's CI must be green on the pinned upstream versions before the next step tags.
-7. **Tags are made by maintainers, from main, after CI is green;** CI builds release artefacts from tags only. Signing (Sigstore keyless), SLSA provenance and SBOMs are not in place yet; until they are, release notes state that artefacts are unsigned.
+7. **Tags are made by maintainers, from main, after CI is green;** CI builds release artefacts from tags only. Releases of `sage` after `v1.5.2` are signed (Sigstore keyless) and have SLSA provenance and SBOMs (`../../../SECURITY.md`).
 
 ## 5. Open actions
 
