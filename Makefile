@@ -151,32 +151,6 @@ fuzz:
 	@echo "Running fuzz tests..."
 	@bash ./tools/scripts/run-fuzz.sh
 
-# Database management targets
-.PHONY: db-backup
-db-backup:
-	@echo "Backing up database..."
-	@bash ./tools/scripts/backup-db.sh
-
-.PHONY: db-restore
-db-restore:
-	@echo "Restoring database..."
-	@bash ./tools/scripts/restore-db.sh
-
-.PHONY: db-seed
-db-seed:
-	@echo "Seeding database with test data..."
-	@bash ./tools/scripts/seed-db.sh
-
-.PHONY: db-migrate-up
-db-migrate-up:
-	@echo "Running database migrations (up)..."
-	@bash ./tools/scripts/migrate-up.sh
-
-.PHONY: db-migrate-down
-db-migrate-down:
-	@echo "Rolling back database migrations..."
-	@bash ./tools/scripts/migrate-down.sh
-
 # Docker targets
 .PHONY: docker-build
 docker-build:
@@ -430,13 +404,6 @@ help:
 	@echo ""
 	@echo "Advanced test targets:"
 	@echo "  make fuzz         - Run fuzz tests"
-	@echo ""
-	@echo "Database management targets:"
-	@echo "  make db-backup       - Backup database"
-	@echo "  make db-restore      - Restore database from backup"
-	@echo "  make db-seed         - Seed database with test data"
-	@echo "  make db-migrate-up   - Run database migrations (up)"
-	@echo "  make db-migrate-down - Roll back database migrations"
 	@echo ""
 	@echo "Docker targets:"
 	@echo "  make docker-build - Build Docker image"

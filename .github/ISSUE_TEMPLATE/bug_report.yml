@@ -65,7 +65,6 @@ body:
         - Crypto (Keys/Signatures)
         - DID (Resolution/Registry)
         - Blockchain (Ethereum/Solana/Kaia)
-        - Storage (Memory/PostgreSQL)
         - Health/Metrics
         - CLI Tools
         - Smart Contracts

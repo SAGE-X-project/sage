@@ -218,7 +218,7 @@ Replaced by Decision 11.
 
 - `pkg/oidc`: deleted. 0.9.0 has no part that uses tokens of an identity provider.
 
-- `pkg/storage`: stays.
+- `pkg/storage`, with its migrations and scripts: deleted. Nothing in the repository used it. The only store that 0.9.0 asks of an application is the `Store` interface of `core/replay`, and the core has one in memory.
 
 - `pkg/telemetry/metrics`: deleted. It counted what the old library did. The core reports its events through the `Tracer` of `core/obs`, which an application can count with any library.
 
