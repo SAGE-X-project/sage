@@ -167,23 +167,11 @@ bench:
 	@echo "Running benchmarks..."
 	$(GO) test -bench=. -benchmem ./...
 
-# Run comprehensive benchmarks using script
-.PHONY: bench-full
-bench-full:
-	@echo "Running comprehensive benchmarks..."
-	@bash ./tools/scripts/run-benchmarks.sh
-
 # Run fuzz tests
 .PHONY: fuzz
 fuzz:
 	@echo "Running fuzz tests..."
 	@bash ./tools/scripts/run-fuzz.sh
-
-# Run load tests
-.PHONY: loadtest
-loadtest:
-	@echo "Running load tests..."
-	@bash ./tools/scripts/run-loadtest.sh
 
 # Database management targets
 .PHONY: db-backup
@@ -242,9 +230,6 @@ clean:
 	@find . -type d -name "__debug_bin*" -exec rm -rf {} + 2>/dev/null || true
 	@echo "Cleaning test artifacts..."
 	@rm -rf testdata/
-	@echo "Cleaning loadtest results..."
-	@rm -rf tools/loadtest/analysis/*
-	@rm -rf tools/loadtest/reports/*
 	@echo "Cleaning user data and reports..."
 	@rm -rf keys/
 	@rm -rf logs/
@@ -469,8 +454,6 @@ help:
 	@echo ""
 	@echo "Advanced test targets:"
 	@echo "  make fuzz         - Run fuzz tests"
-	@echo "  make loadtest     - Run load tests"
-	@echo "  make bench-full   - Run comprehensive benchmarks"
 	@echo ""
 	@echo "Database management targets:"
 	@echo "  make db-backup       - Backup database"

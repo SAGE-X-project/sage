@@ -46,7 +46,7 @@ SECTIONS = [
      lambda p: p.startswith("examples/")),
     ("Testing", "Test guides and specification verification records.",
      lambda p: p.startswith("docs/test/")),
-    ("Operations", "Deployment configuration, containers, load and benchmark tooling.",
+    ("Operations", "Deployment configuration and containers.",
      lambda p: p.startswith("deployments/") or p.startswith("tools/") or p in {"docs/DEPLOYMENT.md", "docs/OPERATIONS.md", "docs/DATABASE.md"}),
     ("Refactoring programme", "Analyses, decisions, backlog and the generated code graph.",
      lambda p: p.startswith("docs/refactoring/")),

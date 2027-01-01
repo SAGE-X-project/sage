@@ -155,15 +155,13 @@ Test guides and specification verification records.
 
 ## Operations
 
-Deployment configuration, containers, load and benchmark tooling.
+Deployment configuration and containers.
 
 | Document | Title | Freshness |
 |---|---|---|
 | [`deployments/README.md`](../deployments/README.md) | SAGE Deployment Configurations (Deployment configuration, Docker, migrations) | STALE |
 | [`deployments/docker/README.md`](../deployments/docker/README.md) | SAGE Docker Deployment (Docker deployment of SAGE) | MIXED |
 | [`docs/DATABASE.md`](DATABASE.md) | SAGE Database Documentation (PostgreSQL storage (pkg/storage) schema and operations) | MIXED |
-| [`tools/benchmark/README.md`](../tools/benchmark/README.md) | Crypto benchmarks only (Performance benchmark suite) | MIXED |
-| [`tools/loadtest/README.md`](../tools/loadtest/README.md) | SAGE Load Testing (k6 load testing suite) | MIXED |
 | [`tools/scripts/README_VERSION.md`](../tools/scripts/README_VERSION.md) | Version Update Script (update-version.sh release helper) | MIXED |
 
 ## Refactoring programme
