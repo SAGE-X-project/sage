@@ -417,6 +417,20 @@ func digestOf(b []byte) string {
 	return base64.StdEncoding.EncodeToString(sum[:])
 }
 
+// trailingBit returns another base64 form of the 32 bytes of s: the last
+// character has a bit that belongs to no byte.
+func trailingBit(t *testing.T, s string) string {
+	t.Helper()
+	last := len(s) - 2 // before the padding
+	other := s[:last] + string(s[last]+1) + "="
+	got, err := base64.StdEncoding.DecodeString(other)
+	want, _ := base64.StdEncoding.DecodeString(s)
+	if err != nil || !bytes.Equal(got, want) {
+		t.Fatalf("%s is no other form of %s: %v", other, s, err)
+	}
+	return other
+}
+
 func TestCheckDigest(t *testing.T) {
 	body := []byte(`{"a":1}`)
 	good := "sha-256=:" + digestOf(body) + ":"
@@ -453,6 +467,8 @@ func TestCheckDigest(t *testing.T) {
 		"string value":        {h(`sha-256="` + digestOf(body) + `"`), body, obs.ReasonDigest},
 		"inner list":          {h("sha-256=(:" + digestOf(body) + ":)"), body, obs.ReasonDigest},
 		"malformed":           {h("sha-256=:%%:"), body, obs.ReasonDigest},
+		"trailing bits":       {h("sha-256=:" + trailingBit(t, digestOf(body)) + ":"), body, obs.ReasonDigest},
+		"no padding":          {h("sha-256=:" + strings.TrimRight(digestOf(body), "=") + ":"), body, obs.ReasonDigest},
 		"empty value":         {h(""), body, obs.ReasonDigest},
 		"missing with a body": {h(), body, obs.ReasonDigest},
 		"two field lines":     {h(good, good), body, obs.ReasonDuplicate},
