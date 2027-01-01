@@ -212,7 +212,7 @@ Replaced by Decision 11.
 
 - `cmd/sage-verify`, `pkg/health` and `internal/config`: deleted. `sage-verify` was the only user of the two packages, and it reports about a configuration that the tools of 0.9.0 do not use. They take their networks from a JSON file and check the chain themselves.
 
-- The RPC provider in `pkg/blockchain/ethereum`: stays.
+- The RPC provider in `pkg/blockchain/ethereum`: deleted. Its only user was `internal/config`. The contract bindings under that folder leave with the DID package that uses them.
 
 - `tools/benchmark`, `tools/analyze` and `tools/loadtest`: deleted, and not moved to a `sage-bench`. The benchmarks measure the old library, the load tests a server that this repository does not have.
 
