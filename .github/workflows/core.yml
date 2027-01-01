@@ -27,13 +27,16 @@ defaults:
 
 jobs:
   test:
-    name: Core test (Go ${{ matrix.go }})
+    # "Core test (Go of go.mod)" and "Core test (newest Go)". The names stay the
+    # same when the versions change, so that a ruleset can require the checks.
+    name: Core test (${{ strategy.job-index == 0 && 'Go of go.mod' || 'newest Go' }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
         # The two supported Go releases; the first is the toolchain of go.mod.
+        # tools/scripts/check-go-version.sh checks the versions and their order.
         go: ['1.26.12', '1.27.5']
     steps:
       - name: Checkout code
@@ -43,6 +46,8 @@ jobs:
         with:
           go-version: ${{ matrix.go }}
           cache-dependency-path: core/go.mod
+      - name: Show the Go version
+        run: go version
       - name: Check formatting
         run: test -z "$(gofmt -l .)"
       - name: Check dependency budget and forbidden patterns
