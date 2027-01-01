@@ -135,7 +135,7 @@ Workspace settings (`.vscode/settings.json`):
 
 **`main` branch** (enforced by a repository ruleset):
 - Changes only through pull requests; 1 approving review (administrators may bypass for their own PRs)
-- Required status checks: Go Tests, Lint, Build (ubuntu-latest), Contract Bindings (sage-contracts), Integration Tests, Core lint, Adapters test, Adapters lint. [What runs when](docs/dev/ci-version-suites.md)
+- Required status checks: Go Tests, Lint, Build (ubuntu-latest), Contract Bindings (sage-contracts), Integration Tests, Core test (Go of go.mod), Core test (newest Go), Core lint, Adapters test, Adapters lint. [What runs when](docs/dev/ci-version-suites.md)
 - Branch must be up to date with `main`; linear history (squash or rebase merges)
 - No force pushes or deletion
 
