@@ -202,6 +202,7 @@ Replaced by Decision 11.
 
 - Decision 7 item 2, and for this code rule 3 of `v2/VERSION_POLICY.md`: it does not stay for two minor releases after it was marked as deprecated, until v1.8.0.
 - The line "Release shape" under "Resulting plan adjustments".
+- Decision 8 item 1, where it names `pkg/oidc`, `pkg/health`, `pkg/storage` and `crypto/vault` as parts that remain: they do not. The list below deletes the first three. `crypto/vault` was removed before, in #578, and `adapters/keystore/file` takes its place.
 - Decision 8 item 1, for what `core` or an adapter replaces. For the rest the rule stays: being unused is no reason to delete. The list below decides about each of them alone.
 - Decision 8 item 2: `core/message` leaves with the other packages.
 - Decision 8 item 4 and Decision 10 item 3, where they move the examples and the tests to repositories of their own with their history: the examples and the integration tests of the old library are deleted, and the history of git keeps them. Whether the commands get a repository of their own is not decided here.
