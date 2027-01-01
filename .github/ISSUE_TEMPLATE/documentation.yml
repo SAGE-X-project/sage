@@ -31,7 +31,7 @@ body:
     attributes:
       label: Documentation Location
       description: Path or URL to the documentation
-      placeholder: docs/ARCHITECTURE.md, README.md, pkg/agent/README.md, etc.
+      placeholder: README.md, docs/cli/cli-guide-en.md, docs/BUILD.md, etc.
     validations:
       required: true
 

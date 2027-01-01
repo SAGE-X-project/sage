@@ -10,9 +10,15 @@
       "internal/registryrunner",
       "internal/qualification/...",
       "tools/registrycoverage",
-      "cmd/sage-registry-worker"
+      "cmd/sage-registry-worker",
+      "internal/app"
     ],
     "0.10": [
+      "pkg/agent/crypto/keys",
+      "pkg/agent/did",
+      "pkg/agent/hpke",
+      "pkg/agent/internal/rfc8785",
+      "pkg/agent/session",
       "pkg/agent/didsource010",
       "pkg/agent/execution010",
       "pkg/agent/guard010",

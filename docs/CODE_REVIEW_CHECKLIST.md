@@ -1,6 +1,6 @@
 # SAGE Code Review Checklist
 
-**Last Updated**: 2025-10-10
+**Last Updated**: 2027-01-01
 **Version**: 1.0
 
 이 체크리스트는 SAGE 프로젝트의 코드 리뷰 시 확인해야 할 항목들을 정리한 문서입니다.
@@ -50,7 +50,7 @@
 
 ### 키 처리
 - [ ] 서명 키와 암호화 키를 명확히 구분하는가?
-- [ ] Resolver에서 적절한 메서드(`ResolvePublicKey` vs `ResolveKEMKey`)를 호출하는가?
+- [ ] 레지스트리에서 읽은 키를 `did.ResolveAgent`가 돌려준 `Agent`에서만 꺼내는가? (`SigningKey`, `EligibleKeys`, `KEMKey`)
 - [ ] Ed25519 키와 X25519 키 용도가 올바른가?
 
 ---
@@ -174,69 +174,29 @@
 
 ##  SAGE 프로젝트 특화 체크리스트
 
-### DID & Resolver
-- [ ] DID 형식이 올바른가? (`did:sage:chain:identifier`)
-- [ ] Resolver가 올바른 키 타입을 반환하는가?
-  - `ResolvePublicKey()` → Ed25519 (서명 검증용)
-  - `ResolveKEMKey()` → X25519 (HPKE 암호화용)
-- [ ] DID 검증 로직이 있는가?
-- [ ] Metadata 서명 검증을 수행하는가?
+### 모듈 경계
+- [ ] `core`가 표준 라이브러리와 정해진 모듈만 가져오는가? (`core/scripts/check-budget.sh`)
+- [ ] `core`가 파일, 환경 변수, 전역 상태를 쓰지 않는가? 밖에 미치는 일은 호스트가 넘긴 인터페이스를 거치는가?
+- [ ] 명세를 구현한 코드에 오류 번호(`E06-02` 등)나 절 번호가 주석으로 있는가?
 
-### HPKE
-- [ ] Info 파라미터가 올바르게 구성되는가?
-- [ ] Export context가 적절한가?
-- [ ] Sender와 Receiver의 역할이 명확한가?
-- [ ] 키 확인(ACK tag)을 검증하는가?
+### DID와 레지스트리 (`core/did`, `adapters/registry/ethereum`)
+- [ ] DID를 `did.Parse`로 읽고, 비교할 때 `String()`이 돌려주는 표준형을 쓰는가?
+- [ ] 레지스트리를 읽지 못하면 검증이 실패하는가?
+- [ ] 체인마다 네트워크 하나와 레지스트리 하나만 쓰는가?
 
-### RFC 9421 HTTP Signatures
-- [ ] 서명에 필요한 컴포넌트가 포함되는가?
-  - `@method`, `@path`, `content-digest`, `date`, `@authority`
-- [ ] Nonce를 사용하여 재생 공격을 방지하는가?
-- [ ] 타임스탬프 윈도우를 확인하는가?
-- [ ] Content-Digest를 검증하는가?
+### HTTP 서명 (`core/httpsig`, `core/httpwire`)
+- [ ] `@method`, `@target-uri`, `@authority`와 본문의 `content-digest`가 서명에 들어가는가?
+- [ ] 검증에 실패한 이유를 상대에게 알려 주지 않는가? (`WriteAuthenticationFailure`)
+- [ ] nonce를 기록하는 단계가 다른 검사를 모두 통과한 뒤에 오는가?
 
-### Session Management
-- [ ] 세션 ID 생성이 안전한가?
-- [ ] Key ID 바인딩이 올바른가?
-- [ ] 세션 만료를 처리하는가?
-- [ ] Idle timeout이 적절한가?
+### 핸드셰이크와 세션 (`core/hpke`, `core/session`)
+- [ ] 핸드셰이크에 응답하는 쪽이 `hpke.Responder`의 `Precheck`를 `ServerOptions`에 넘기는가?
+- [ ] 세션을 쓰는 동안 적어도 5분마다 `Recheck`를 부르는가?
+- [ ] 다 쓴 세션을 `Close`로 닫는가?
 
-### Smart Contract 연동
-- [ ] ABI 인코딩/디코딩이 올바른가?
-- [ ] Gas 추정이 적절한가?
-- [ ] 트랜잭션 에러를 처리하는가?
-- [ ] 이벤트 로그를 적절히 파싱하는가?
-
----
-
-##  알려진 이슈 패턴
-
-### 타입 어설션 버그 (HPKE Fix)
-HPKE 버그로부터 배운 교훈:
-
-```go
-//  BEFORE: 잘못된 패턴
-pub, _ := resolver.ResolvePublicKey(ctx, serverDID)
-sigKey := pub.(ed25519.PublicKey)  // 실제로는 *ecdh.PublicKey 반환!
-
-//  AFTER: 올바른 패턴
-// 1. 목적별로 메서드 분리
-kemKey, err := resolver.ResolveKEMKey(ctx, serverDID)
-if err != nil {
-    return fmt.Errorf("failed to resolve KEM key: %w", err)
-}
-
-// 2. 안전한 타입 어설션
-pub, ok := kemKey.(*ecdh.PublicKey)
-if !ok {
-    return fmt.Errorf("expected *ecdh.PublicKey for HPKE, got %T", kemKey)
-}
-```
-
-**체크 포인트:**
-- [ ] Resolver 메서드 용도가 명확한가?
-- [ ] 키 타입과 용도가 일치하는가?
-- [ ] 타입 어설션에 comma-ok 패턴을 사용하는가?
+### 명령줄 도구 (`cmd/`, `internal/cli`)
+- [ ] 개인키를 출력하거나 인자로 받는 명령이 없는가?
+- [ ] 명령이나 플래그를 바꿨으면 `docs/cli/`의 영어판과 한국어판을 함께 고쳤는가?
 
 ---
 
@@ -270,7 +230,6 @@ PR 제출 전 스스로 체크:
 - [SAGE Coding Guidelines](./CODING_GUIDELINES.md)
 - [Go Code Review Comments](https://github.com/golang/go/wiki/CodeReviewComments)
 - [Effective Go](https://golang.org/doc/effective_go)
-- [SAGE HPKE Bug Fix](https://github.com/sage-x-project/sage/commit/9cba982)
 
 ---
 
@@ -291,4 +250,5 @@ PR 제출 전 스스로 체크:
 ---
 
 **체크리스트 히스토리:**
-- 2025-10-10: v1.0 초기 작성 (HPKE 타입 어설션 버그 교훈 반영)
+- 2025-10-10: v1.0 초기 작성
+- 2027-01-01: 프로젝트 특화 항목을 `core`와 `adapters`에 맞춰 다시 썼다

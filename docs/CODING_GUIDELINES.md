@@ -1,9 +1,9 @@
 # SAGE Coding Guidelines
 
-**Last Updated**: 2025-10-10
+**Last Updated**: 2027-01-01
 **Version**: 1.0
 
-이 문서는 SAGE 프로젝트의 Go 코드 작성 가이드라인을 정의합니다. 특히 HPKE 타입 어설션 버그로부터 배운 교훈을 바탕으로 타입 안전성과 에러 핸들링 베스트 프랙티스를 다룹니다.
+이 문서는 SAGE 프로젝트에서 Go 코드를 쓸 때 지킬 것 가운데 타입 안전성과 에러 처리를 다룹니다. 예제의 이름은 설명하려고 지은 것이며, 실제 코드의 이름을 쓸 때는 어느 패키지의 것인지 적었습니다.
 
 ---
 
@@ -13,8 +13,9 @@
 2. [interface{} 사용 가이드라인](#interface-사용-가이드라인)
 3. [타입 어설션 패턴](#타입-어설션-패턴)
 4. [에러 핸들링 베스트 프랙티스](#에러-핸들링-베스트-프랙티스)
-5. [DID Resolver 구현 가이드](#did-resolver-구현-가이드)
-6. [코드 예제](#코드-예제)
+5. [코드 예제](#코드-예제)
+6. [테스트 가이드라인](#테스트-가이드라인)
+7. [체크리스트](#체크리스트)
 
 ---
 
@@ -25,17 +26,17 @@
 **DO:**
 ```go
 // 명확한 타입을 반환하는 인터페이스 정의
-type KeyResolver interface {
-    ResolveSigningKey(ctx context.Context, did AgentDID) (ed25519.PublicKey, error)
-    ResolveEncryptionKey(ctx context.Context, did AgentDID) (*ecdh.PublicKey, error)
+type KeySource interface {
+    ResolveSigningKey(ctx context.Context, id did.DID) (ed25519.PublicKey, error)
+    ResolveEncryptionKey(ctx context.Context, id did.DID) (*ecdh.PublicKey, error)
 }
 ```
 
 **DON'T:**
 ```go
 // interface{}를 반환하는 모호한 인터페이스
-type KeyResolver interface {
-    ResolveKey(ctx context.Context, did AgentDID) (interface{}, error)
+type KeySource interface {
+    ResolveKey(ctx context.Context, id did.DID) (interface{}, error)
 }
 ```
 
@@ -43,21 +44,16 @@ type KeyResolver interface {
 
 각 메서드는 하나의 명확한 목적을 가져야 합니다.
 
-**DO:**
+**DO:** `adapters/keystore/file`의 `Store`는 서명 키와 암호화 키를 다른 메서드로 꺼내고, 돌려주는 타입도 다릅니다.
 ```go
-// 서명 키와 암호화 키를 분리
-type Resolver interface {
-    ResolvePublicKey(ctx context.Context, did AgentDID) (interface{}, error)      // Ed25519 for signature verification
-    ResolveKEMKey(ctx context.Context, did AgentDID) (interface{}, error)         // X25519 for HPKE encryption
-}
+func (s *Store) Signer(id ID, passphrase secret.Bytes) (crypto.Signer, error)
+func (s *Store) KEMKey(id ID, passphrase secret.Bytes) (crypto.KEMKey, error)
 ```
 
 **DON'T:**
 ```go
 // 하나의 메서드로 모든 키 처리
-type Resolver interface {
-    ResolveKey(ctx context.Context, did AgentDID, keyType string) (interface{}, error)
-}
+func (s *Store) Key(id ID, keyType string) (interface{}, error)
 ```
 
 ---
@@ -81,18 +77,18 @@ type Resolver interface {
 #### 패턴 1: 타입별 메서드 분리
 ```go
 // BEFORE (Bad)
-func (r *Resolver) ResolveKey(ctx context.Context, did AgentDID) (interface{}, error)
+func (r *Resolver) ResolveKey(ctx context.Context, id did.DID) (interface{}, error)
 
 // AFTER (Good)
-func (r *Resolver) ResolveSigningKey(ctx context.Context, did AgentDID) (ed25519.PublicKey, error)
-func (r *Resolver) ResolveKEMKey(ctx context.Context, did AgentDID) (*ecdh.PublicKey, error)
+func (r *Resolver) ResolveSigningKey(ctx context.Context, id did.DID) (ed25519.PublicKey, error)
+func (r *Resolver) ResolveKEMKey(ctx context.Context, id did.DID) (*ecdh.PublicKey, error)
 ```
 
 #### 패턴 2: 타입 파라미터 (Go 1.18+)
 ```go
 // Generic resolver (if truly needed)
 type Resolver[T any] interface {
-    Resolve(ctx context.Context, did AgentDID) (T, error)
+    Resolve(ctx context.Context, id did.DID) (T, error)
 }
 
 // Usage
@@ -283,121 +279,9 @@ defer func() {
 
 ---
 
-## DID Resolver 구현 가이드
-
-### HPKE 버그로부터의 교훈
-
-**문제 상황:**
-```go
-//  BAD: 하나의 메서드로 서명 키와 암호화 키 모두 처리
-type Resolver interface {
-    ResolvePublicKey(ctx context.Context, did AgentDID) (interface{}, error)
-}
-
-// 클라이언트 코드에서 타입 혼동 발생
-pub, _ := resolver.ResolvePublicKey(ctx, serverDID)
-sigKey := pub.(ed25519.PublicKey)  // 실제로는 *ecdh.PublicKey가 반환되어 패닉!
-```
-
-**해결 방법:**
-```go
-//  GOOD: 목적별로 메서드 분리
-type Resolver interface {
-    // Ed25519 signing key for signature verification
-    ResolvePublicKey(ctx context.Context, did AgentDID) (interface{}, error)
-
-    // X25519 KEM key for HPKE encryption
-    ResolveKEMKey(ctx context.Context, did AgentDID) (interface{}, error)
-}
-
-// 또는 더 명확하게:
-type Resolver interface {
-    ResolveSigningKey(ctx context.Context, did AgentDID) (ed25519.PublicKey, error)
-    ResolveEncryptionKey(ctx context.Context, did AgentDID) (*ecdh.PublicKey, error)
-}
-```
-
-### 구현 예제
-
-```go
-type AgentResolver struct {
-    signingKeys    map[string]ed25519.PublicKey
-    encryptionKeys map[string]*ecdh.PublicKey
-}
-
-func (r *AgentResolver) ResolvePublicKey(ctx context.Context, did AgentDID) (interface{}, error) {
-    key, ok := r.signingKeys[string(did)]
-    if !ok {
-        return nil, fmt.Errorf("signing key not found for DID: %s", did)
-    }
-    return key, nil
-}
-
-func (r *AgentResolver) ResolveKEMKey(ctx context.Context, did AgentDID) (interface{}, error) {
-    key, ok := r.encryptionKeys[string(did)]
-    if !ok {
-        return nil, fmt.Errorf("encryption key not found for DID: %s", did)
-    }
-    return key, nil
-}
-```
-
----
-
 ## 코드 예제
 
-### 예제 1: 안전한 키 검증
-
-```go
-func VerifyHandshakeSignature(resolver Resolver, did AgentDID, msg, sig []byte) error {
-    // 1. 서명 검증용 키 조회 (명확한 목적)
-    keyInterface, err := resolver.ResolvePublicKey(context.Background(), did)
-    if err != nil {
-        return fmt.Errorf("failed to resolve signing key: %w", err)
-    }
-
-    // 2. 안전한 타입 어설션
-    pub, ok := keyInterface.(ed25519.PublicKey)
-    if !ok {
-        return fmt.Errorf("expected ed25519.PublicKey for signature verification, got %T", keyInterface)
-    }
-
-    // 3. 검증 수행
-    if !ed25519.Verify(pub, msg, sig) {
-        return errors.New("signature verification failed")
-    }
-
-    return nil
-}
-```
-
-### 예제 2: HPKE 초기화
-
-```go
-func InitializeHPKE(resolver Resolver, recipientDID AgentDID, plaintext []byte) (*HPKEResult, error) {
-    // 1. 암호화용 KEM 키 조회 (명확한 목적)
-    kemInterface, err := resolver.ResolveKEMKey(context.Background(), recipientDID)
-    if err != nil {
-        return nil, fmt.Errorf("failed to resolve KEM key: %w", err)
-    }
-
-    // 2. 안전한 타입 어설션
-    recipientPub, ok := kemInterface.(*ecdh.PublicKey)
-    if !ok {
-        return nil, fmt.Errorf("expected *ecdh.PublicKey for HPKE, got %T", kemInterface)
-    }
-
-    // 3. HPKE 수행
-    enc, ct, err := hpke.SealBase(recipientPub, plaintext, info, aad)
-    if err != nil {
-        return nil, fmt.Errorf("HPKE seal failed: %w", err)
-    }
-
-    return &HPKEResult{Enc: enc, Ciphertext: ct}, nil
-}
-```
-
-### 예제 3: 멀티 타입 처리
+### 여러 종류의 키 처리
 
 ```go
 type KeyMaterial interface {
@@ -428,7 +312,7 @@ func ProcessKeyMaterial(km KeyMaterial) error {
 
 ## 테스트 가이드라인
 
-### 1. 타입 어설션 테스트
+### 타입 어설션 테스트
 
 ```go
 func TestKeyTypeAssertion(t *testing.T) {
@@ -471,29 +355,6 @@ func TestKeyTypeAssertion(t *testing.T) {
 }
 ```
 
-### 2. Resolver 테스트
-
-```go
-func TestResolverKeyTypes(t *testing.T) {
-    resolver := &TestResolver{
-        signingKey: ed25519.PublicKey(make([]byte, 32)),
-        kemKey:     mustGenerateX25519Key(),
-    }
-
-    // Test signing key
-    sigKey, err := resolver.ResolvePublicKey(context.Background(), "did:test:123")
-    require.NoError(t, err)
-    _, ok := sigKey.(ed25519.PublicKey)
-    require.True(t, ok, "signing key should be ed25519.PublicKey")
-
-    // Test KEM key
-    kemKey, err := resolver.ResolveKEMKey(context.Background(), "did:test:123")
-    require.NoError(t, err)
-    _, ok = kemKey.(*ecdh.PublicKey)
-    require.True(t, ok, "KEM key should be *ecdh.PublicKey")
-}
-```
-
 ---
 
 ## 체크리스트
@@ -515,10 +376,10 @@ func TestResolverKeyTypes(t *testing.T) {
 
 - [Effective Go](https://golang.org/doc/effective_go)
 - [Go Code Review Comments](https://github.com/golang/go/wiki/CodeReviewComments)
-- [SAGE HPKE Bug Report](https://github.com/sage-x-project/sage/commit/9cba982) - 타입 어설션 버그 수정
 - [Go Error Handling Best Practices](https://go.dev/blog/error-handling-and-go)
 
 ---
 
 **문서 히스토리:**
-- 2025-10-10: v1.0 초기 작성 (HPKE 타입 어설션 버그 교훈 반영)
+- 2025-10-10: v1.0 초기 작성
+- 2027-01-01: v1.5.x 라이브러리의 이름을 쓰던 예제를 뺐다

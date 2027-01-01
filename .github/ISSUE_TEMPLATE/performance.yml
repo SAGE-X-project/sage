@@ -18,7 +18,6 @@ body:
         - Signature Generation/Verification
         - DID Resolution
         - Blockchain Calls
-        - Database Queries
         - Session Management
         - Memory Usage
         - Network I/O
@@ -103,9 +102,9 @@ body:
       placeholder: |
         - CPU: 8 cores, 3.5 GHz
         - RAM: 16 GB
-        - Go version: 1.23.0
+        - Go version: 1.26.12
         - OS: Ubuntu 22.04
-        - SAGE version: v1.0.1
+        - SAGE version: output of `sage-crypto --version` or git commit hash
     validations:
       required: true
 

@@ -2,7 +2,7 @@
 # Finds and runs the native Go fuzz targets of the core module and of every
 # module under adapters/. Modules and targets are found at run time, so a new
 # one needs no edit here or in .github/workflows/fuzz.yml. The root module is
-# not included: its targets test the draft.1 code (tools/scripts/run-fuzz.sh).
+# not included: its only target is FuzzDecodeKey in internal/cli.
 #
 #   scripts/fuzz.sh list                      print every target
 #   scripts/fuzz.sh run BUDGET [TARGET...]    fuzz each target, or all, for

@@ -6,7 +6,7 @@
 
 **Decision Makers:** SAGE Core Team
 
-**Technical Story:** [DID Implementation](https://github.com/sage-x-project/sage/tree/main/pkg/agent/did)
+**Technical Story:** [DID Implementation](https://github.com/SAGE-X-project/sage/tree/v1.5.2/pkg/agent/did)
 
 ---
 
@@ -516,7 +516,7 @@ did:ethr:0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266
 ## Related Decisions
 
 - **Multi-Chain Support**: Decided in ADR-003 (this document)
-- **SageRegistryV4**: See [V4 Update Deployment Guide](../V4_UPDATE_DEPLOYMENT_GUIDE.md)
+- **SageRegistryV4**: See [V4 Update Deployment Guide](https://github.com/SAGE-X-project/sage/blob/0107563970e3/docs/V4_UPDATE_DEPLOYMENT_GUIDE.md)
 - **DID Document Format**: W3C DID Core 1.0 compliant
 
 ---
@@ -627,9 +627,9 @@ publicKey := didDoc.PublicKeys[0]
 
 ## Related Documents
 
-- [DID Implementation](../../pkg/agent/did/README.md)
-- [SageRegistryV4 Smart Contract](https://github.com/SAGE-X-project/sage-contracts/blob/main/ethereum/contracts/SageRegistryV4.sol)
-- [Solana Agent Program](https://github.com/SAGE-X-project/sage-contracts/blob/main/solana/programs/agent_registry/)
+- [DID Implementation](https://github.com/SAGE-X-project/sage/blob/v1.5.2/pkg/agent/did/README.md)
+- [SageRegistryV4 Smart Contract](https://github.com/SAGE-X-project/sage/blob/5e3b27932feb/contracts/ethereum/contracts/SageRegistryV4.sol)
+- [Solana Agent Program](https://github.com/SAGE-X-project/sage-contracts/tree/main/v1/solana/programs/sage-registry)
 - [W3C DID Core Specification](https://www.w3.org/TR/did-core/)
 - [A2A Integration Guide](../archive/2026-09/SAGE_A2A_INTEGRATION_GUIDE.md)
 

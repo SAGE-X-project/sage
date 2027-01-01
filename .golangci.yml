@@ -13,16 +13,14 @@ linters:
     # Layer boundaries (docs/refactoring/REFACTORING_DESIGN.md, Phase 0).
     # Allowed import direction: cmd -> internal -> pkg; nothing imports
     # examples/ or tools/. Inside pkg the clusters are
-    # L0 crypto -> L1 did / session / transport -> L2 hpke / core.
+    # L0 crypto -> L1 did / session -> L2 hpke.
     # Baseline exceptions are listed per rule with the backlog item that removes them.
     depguard:
       rules:
         pkg-is-the-public-api:
           # pkg/** may import only pkg/** and third-party code.
-          # Test files may use internal/testutil until internal/testutil exists (D-05).
           files:
             - "**/pkg/**/*.go"
-            - "!**/*_test.go"
           deny:
             - pkg: github.com/sage-x-project/sage/internal
               desc: pkg must not depend on internal (composition roots and CLI plumbing)
@@ -59,23 +57,16 @@ linters:
               desc: crypto (L0) must not depend on did (L1)
             - pkg: github.com/sage-x-project/sage/pkg/agent/session
               desc: crypto (L0) must not depend on session (L1)
-            - pkg: github.com/sage-x-project/sage/pkg/agent/transport
-              desc: crypto (L0) must not depend on transport (L1)
             - pkg: github.com/sage-x-project/sage/pkg/agent/hpke
               desc: crypto (L0) must not depend on hpke (L2)
-            - pkg: github.com/sage-x-project/sage/pkg/agent/core
-              desc: crypto (L0) must not depend on core (L2)
         l1-identity-and-channel:
           files:
             - "**/pkg/agent/did/**/*.go"
             - "**/pkg/agent/session/*.go"
-            - "**/pkg/agent/transport/**/*.go"
             - "!**/*_test.go"
           deny:
             - pkg: github.com/sage-x-project/sage/pkg/agent/hpke
-              desc: L1 (did/session/transport) must not depend on hpke (L2)
-            - pkg: github.com/sage-x-project/sage/pkg/agent/core
-              desc: L1 (did/session/transport) must not depend on core (L2)
+              desc: L1 (did/session) must not depend on hpke (L2)
   exclusions:
     generated: lax
     rules:

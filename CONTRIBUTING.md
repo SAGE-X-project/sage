@@ -36,10 +36,9 @@ Thank you for your interest in contributing to SAGE (Secure Agent Guarantee Engi
 ### Prerequisites
 
 - **Go 1.26 or 1.27**: Required for backend development (see [docs/GO_VERSION_REQUIREMENT.md](docs/GO_VERSION_REQUIREMENT.md))
-- **Node.js 22+**: Required for smart contract development
 - **Git**: Version control
 - **Make**: Build automation
-- **Docker** (optional): For containerized development and testing
+- **Docker** (optional): To build the container image
 
 ### Fork and Clone
 
@@ -72,7 +71,6 @@ make test
 
 Install extensions:
 - Go (golang.go)
-- Solidity (juanblanco.solidity)
 - EditorConfig (editorconfig.editorconfig)
 
 Workspace settings (`.vscode/settings.json`):
@@ -96,8 +94,8 @@ Workspace settings (`.vscode/settings.json`):
 
 ### Branch Types
 
-- **`main`**: Production-ready code, protected branch
-- **`dev`**: Integration branch for features, default target for PRs
+- **`main`**: The target of pull requests, protected branch
+- **`spec/*`**: Work on one version of the specification that takes several pull requests. It goes into `main` when the version is complete
 - **`feature/*`**: New features (e.g., `feature/add-multi-sig-support`)
 - **`fix/*`**: Bug fixes (e.g., `fix/session-expiry-bug`)
 - **`refactor/*`**: Code refactoring (e.g., `refactor/crypto-module`)
@@ -107,10 +105,10 @@ Workspace settings (`.vscode/settings.json`):
 
 ### Workflow
 
-1. **Create a feature branch from `dev`:**
+1. **Create a feature branch from `main`:**
    ```bash
-   git checkout dev
-   git pull upstream dev
+   git checkout main
+   git pull upstream main
    git checkout -b feature/my-new-feature
    ```
 
@@ -123,7 +121,7 @@ Workspace settings (`.vscode/settings.json`):
 3. **Keep your branch up to date:**
    ```bash
    git fetch upstream
-   git rebase upstream/dev
+   git rebase upstream/main
    ```
 
 4. **Push to your fork:**
@@ -131,22 +129,17 @@ Workspace settings (`.vscode/settings.json`):
    git push origin feature/my-new-feature
    ```
 
-5. **Open a Pull Request** to `dev` branch
+5. **Open a Pull Request** to `main`
 
 ### Branch Protection Rules
 
 **`main` branch** (enforced by a repository ruleset):
 - Changes only through pull requests; 1 approving review (administrators may bypass for their own PRs)
-- Required status checks: Go Tests, Lint, Build (ubuntu-latest), Contract Bindings (sage-contracts), Integration Tests
+- Required status checks: Go Tests, Lint, Build (ubuntu-latest), Contract Bindings (sage-contracts), Integration Tests, Core test (Go of go.mod), Core test (newest Go), Core lint, Adapters test, Adapters lint. [What runs when](docs/dev/ci-version-suites.md)
 - Branch must be up to date with `main`; linear history (squash or rebase merges)
 - No force pushes or deletion
 
-**Release tags (`v*`):** creation, update and deletion restricted to administrators.
-
-**`dev` branch:**
-- Requires pull request reviews (1 approval)
-- Requires status checks to pass
-- Allows squash merging
+**Tags:** creation, update and deletion restricted to administrators.
 
 ## Commit Guidelines
 
@@ -178,13 +171,10 @@ We follow [Conventional Commits](https://www.conventionalcommits.org/) specifica
 ### Scopes
 
 Common scopes:
-- `crypto`: Cryptographic operations module
-- `did`: Decentralized identity module
-- `hpke`: HPKE implementation
-- `handshake`: Handshake protocol
-- `session`: Session management
-- `contracts`: Smart contracts
+- `core`, or one of its packages: `crypto`, `did`, `hpke`, `session`, `httpsig`, `httpwire`, `card`
+- `adapters`, or one of them: `keystore`, `registry`, `websocket`
 - `cli`: Command-line tools
+- `ci`: Workflows
 - `docs`: Documentation
 - `tests`: Test infrastructure
 
@@ -211,10 +201,10 @@ Fixes #456
 ```
 
 ```
-docs(api): Update REST API documentation
+docs(cli): Explain how to replace a signing key
 
-Add examples for session creation and message encryption endpoints.
-Include error response formats and rate limiting details.
+Add the order of the commands and how long to wait before the old key
+is revoked.
 ```
 
 **Bad commit messages:**
@@ -270,7 +260,7 @@ Follow the same format as commit messages:
 ```
 feat(crypto): Add Ed448 signature support
 fix(session): Resolve session cleanup deadlock
-docs: Update architecture documentation
+docs: Explain the network file
 ```
 
 ### PR Description Template
@@ -319,10 +309,11 @@ Apply appropriate labels:
 - `bug`: Bug fix
 - `enhancement`: New feature or improvement
 - `documentation`: Documentation updates
+- `dependencies`: Updates of a dependency
+- `security`: Changes that matter for security
+- `breaking-change`: Introduces breaking changes
 - `good first issue`: Suitable for first-time contributors
 - `help wanted`: Looking for community input
-- `priority: high`: High priority issue
-- `breaking change`: Introduces breaking changes
 
 ## Code Style
 
@@ -370,60 +361,16 @@ Follow official [Go Code Review Comments](https://github.com/golang/go/wiki/Code
    - Comments should explain *why*, not *what*
    - Use complete sentences
 
-### Solidity Code Style
+### Smart Contracts
 
-Follow [Solidity Style Guide](https://docs.soliditylang.org/en/latest/style-guide.html).
-
-**Key guidelines:**
-
-1. **Use `solhint`** for linting
-
-2. **Order of elements:**
-   ```solidity
-   // 1. Pragmas
-   pragma solidity ^0.8.19;
-
-   // 2. Imports
-   import "./interfaces/IRegistry.sol";
-
-   // 3. Interfaces, Libraries, Contracts
-
-   contract SageRegistry {
-       // 4. Type declarations
-       using SafeMath for uint256;
-
-       // 5. State variables
-       mapping(address => Agent) public agents;
-
-       // 6. Events
-       event AgentRegistered(address indexed agent);
-
-       // 7. Modifiers
-       modifier onlyOwner() { ... }
-
-       // 8. Constructor
-
-       // 9. External functions
-
-       // 10. Public functions
-
-       // 11. Internal functions
-
-       // 12. Private functions
-   }
-   ```
-
-3. **Gas optimization:**
-   - Use `immutable` for constants set in constructor
-   - Pack struct variables efficiently
-   - Use `calldata` instead of `memory` for read-only function parameters
+The contracts are in [sage-contracts](https://github.com/SAGE-X-project/sage-contracts). Send changes of Solidity code there. This repository has only the Go bindings, which `make bindings` generates from the commit in `.contracts-version`.
 
 ### Testing Code Style
 
 1. **Test naming:**
    ```go
-   func TestSessionManager_CreateSession(t *testing.T) { ... }
-   func TestSessionManager_CreateSession_InvalidKey(t *testing.T) { ... }
+   func TestParseDID(t *testing.T) { ... }
+   func TestParseDIDRejectsOtherMethods(t *testing.T) { ... }
    ```
 
 2. **Table-driven tests:**
@@ -452,7 +399,7 @@ Follow [Solidity Style Guide](https://docs.soliditylang.org/en/latest/style-guid
 ### Test Coverage
 
 - **Minimum coverage**: 70% for all packages
-- **Critical paths**: 90%+ coverage (crypto, session, handshake)
+- **Critical paths**: 90%+ coverage (crypto, hpke, session, signatures)
 - **New features**: Must include tests
 
 ### Test Categories
@@ -474,11 +421,15 @@ Follow [Solidity Style Guide](https://docs.soliditylang.org/en/latest/style-guid
 ### Running Tests
 
 ```bash
-# All tests
+# The root module: the tools and the packages for later drafts
 make test
 
-# Specific package
-go test ./pkg/agent/crypto/...
+# The core and every adapter
+(cd core && go test ./...)
+adapters/scripts/each-module.sh go test ./...
+
+# One package
+(cd core && go test ./crypto)
 
 # With coverage
 go test -coverprofile=coverage.out ./...
@@ -489,48 +440,47 @@ go tool cover -html=coverage.out
 
 # Benchmarks
 make bench
+
+# Every fuzz target of the core and the adapters, 30 seconds each
+make fuzz
+
+# One fuzz target for ten minutes; "list" prints their names
+scripts/fuzz.sh list
+scripts/fuzz.sh run 600 core/jcs:FuzzParse
 ```
+
+The `Fuzz` workflow runs them on pull requests that change the core or an adapter, and every night. When a target fails, Go writes the input to `testdata/fuzz/` beside the test. Commit that file with the fix, and every later `go test` checks it. If the failure could be a security problem, report it as [SECURITY.md](SECURITY.md) says instead.
 
 ## Documentation
 
 ### Code Documentation
 
-1. **Package documentation** (at top of any file in the package):
+1. **Package documentation** (at the top of one file in the package):
    ```go
-   // Package crypto provides cryptographic operations for SAGE.
-   //
-   // Supported algorithms:
-   //   - Ed25519 for signing
-   //   - X25519 for key exchange
-   //   - ChaCha20-Poly1305 for AEAD encryption
-   package crypto
+   // Package did parses and compares did:sage identifiers (spec
+   // 0.9.0-draft.1.1, 06-did-sage.md §1 and §2) and defines the resolution
+   // interface the host implements (§3).
+   package did
    ```
 
 2. **Function documentation**:
    ```go
-   // CreateSession establishes a new encrypted session with the given parameters.
-   //
-   // The session ID must be unique. The shared secret is used to derive session
-   // keys via HKDF. Returns an error if the session ID already exists or if
-   // key derivation fails.
-   //
-   // Example:
-   //   sess, err := mgr.CreateSession("sess-123", sharedSecret)
-   //   if err != nil {
-   //       log.Fatal(err)
-   //   }
-   func (m *Manager) CreateSession(sessionID string, sharedSecret []byte) (*Session, error)
+   // ParseChain trims whitespace and lower-cases name, then accepts ethereum,
+   // eth, solana and sol (§2). It is for names in configuration.
+   func ParseChain(name string) (Chain, error)
    ```
 
 ### External Documentation
 
 Update relevant documentation files:
 
-- `README.md`: Project overview and quick start
-- `docs/ARCHITECTURE.md`: System architecture
-- `docs/API.md`: API reference
-- `docs/BUILD.md`: Build instructions
+- `README.md`: Project overview and quick start. Its Go examples are also in `internal/readme/example_test.go`, and a test compares the two
+- `docs/cli/`: Guide to `sage-crypto` and `sage-did`, in English and Korean
+- `docs/BUILD.md` and `INSTALL.md`: Build instructions
+- `docs/dev/`: CI, releases and the packages for later drafts
 - `CHANGELOG.md`: Notable changes per version
+
+The reference of the API is the documentation in the code: `(cd core && go doc -all ./httpwire)`. After you add, move or rename a document, run `make docs-index`.
 
 ## Review Process
 
@@ -567,166 +517,9 @@ Update relevant documentation files:
 
 ## Release Process
 
-### Versioning
-
-We follow [Semantic Versioning 2.0.0](https://semver.org/):
-
-**Format**: `MAJOR.MINOR.PATCH`
-
-#### MAJOR Version (X.0.0)
-
-Increment when making **incompatible API changes** that break backward compatibility.
-
-**Examples:**
-- Removing or renaming public functions, methods, or types
-- Changing function signatures (parameters, return types)
-- Removing support for a network or blockchain
-- Major architecture redesign affecting public APIs
-- Changing data formats that break existing integrations
-
-**Breaking Change Indicators:**
-- `BREAKING CHANGE:` in commit message footer
-- API endpoints removed or significantly changed
-- Configuration file format changes requiring migration
-- Database schema changes requiring migration
-
-#### MINOR Version (0.X.0)
-
-Increment when adding **new functionality** in a backward-compatible manner.
-
-**Examples:**
-- Adding new public functions, methods, or types
-- Adding new CLI commands or flags
-- Implementing new cryptographic algorithms
-- Adding support for new blockchains or networks
-- Adding new transport layer implementations
-- Performance improvements without API changes
-- Deprecating features (without removing them)
-
-**Feature Indicators:**
-- `feat:` commit type
-- New modules or packages
-- Enhanced existing functionality
-- New configuration options
-
-#### PATCH Version (0.0.X)
-
-Increment for **backward-compatible bug fixes** and minor improvements.
-
-**Examples:**
-- Fixing bugs without changing public APIs
-- Security patches and vulnerability fixes
-- Documentation corrections and improvements
-- Internal refactoring without API changes
-- Test improvements and coverage increases
-- Build script and CI/CD improvements
-- Dependency updates (non-breaking)
-
-**Patch Indicators:**
-- `fix:` commit type
-- `docs:` commit type
-- `test:` commit type
-- `chore:` commit type
-- `perf:` commit type (minor optimizations)
-
-### Version Decision Guide
-
-Use this decision tree to determine version bump:
-
-```
-Does the change break backward compatibility?
-├─ YES → MAJOR version bump (e.g., 1.0.0 → 2.0.0)
-└─ NO
-   └─ Does the change add new functionality?
-      ├─ YES → MINOR version bump (e.g., 1.0.0 → 1.1.0)
-      └─ NO → PATCH version bump (e.g., 1.0.0 → 1.0.1)
-```
-
-### Pre-release Versions
-
-For testing before stable release:
-
-- **Alpha**: `1.0.0-alpha.1` - Internal testing, unstable
-- **Beta**: `1.0.0-beta.1` - External testing, feature complete
-- **Release Candidate**: `1.0.0-rc.1` - Final testing, production candidate
-
-### Files to Update
-
-When releasing a new version, update these files:
-
-1. **`VERSION`** - Root version file (single line)
-2. **`package.json`** - Root Node.js package version
-3. **`contracts/ethereum/package.json`** - Smart contract package version
-4. **`CHANGELOG.md`** - Add release notes
-5. **`docs/INDEX.md`** - Update "Last Updated" date
-
-### Release Checklist
-
-**Preparation:**
-1. Ensure all tests pass: the commands of "Build and test" in [README.md](README.md#build-and-test), and `make test`
-2. Run security scans: `make security-scan`
-3. Update `CHANGELOG.md` with release notes
-4. Update version in all relevant files (see above)
-5. Review and merge all pending PRs for this release
-
-**Release Steps:**
-1. Create release branch from `main`:
-   ```bash
-   git checkout main
-   git pull origin main
-   git checkout -b release/v1.2.3
-   ```
-
-2. Update version files:
-   ```bash
-   echo "1.2.3" > VERSION
-   # Update package.json files
-   npm version 1.2.3 --no-git-tag-version
-   cd contracts/ethereum && npm version 1.2.3 --no-git-tag-version && cd ../..
-   ```
-
-3. Commit version bump:
-   ```bash
-   git add VERSION package.json contracts/ethereum/package.json CHANGELOG.md
-   git commit -m "chore(release): Prepare v1.2.3 release"
-   ```
-
-4. Create Pull Request to `main`:
-   - Title: `Release: v1.2.3`
-   - Description: Include changelog highlights
-   - Require 2 approvals
-
-5. After merge, create and push annotated tag:
-   ```bash
-   git checkout main
-   git pull origin main
-   git tag -a v1.2.3 -m "Release v1.2.3
-
-   - Feature 1: Description
-   - Feature 2: Description
-   - Fix: Bug fix description
-
-   See CHANGELOG.md for full details."
-
-   git push origin v1.2.3
-   ```
-
-6. GitHub Actions will automatically:
-   - Build binaries for all platforms
-   - Run test suite and security scans
-   - Create GitHub Release with artifacts
-   - Publish documentation updates
-
-7. Verify release:
-   - Check GitHub Release page
-   - Test released binaries
-   - Verify documentation is updated
-
-**Post-Release:**
-1. Announce release in GitHub Discussions
-2. Update project website (if applicable)
-3. Notify community channels
-4. Close milestone for this version
+- **Versions:** the [version policy](docs/refactoring/v2/VERSION_POLICY.md) says when a version changes and how long a deprecated name stays. While the specification is a draft, a release of `core` or of an adapter has the version of the specification.
+- **Releases:** [Releasing the modules](docs/dev/releasing-modules.md) has the steps, the order of the tags and what the workflows do. Only administrators create the tags.
+- **Verification:** [SECURITY.md](SECURITY.md#verifying-releases) shows how to check a release.
 
 ## Getting Help
 
@@ -747,11 +540,7 @@ When asking for help:
 
 ## License
 
-By contributing to SAGE, you agree that your contributions will be licensed under:
-- **Backend (Go)**: LGPL-3.0 License
-- **Smart Contracts**: MIT License
-
-See [LICENSE](LICENSE) for details.
+By contributing to SAGE, you agree that your contributions will be licensed under the LGPL-3.0, see [LICENSE](LICENSE). The contracts in sage-contracts have the MIT License.
 
 ## Acknowledgments
 

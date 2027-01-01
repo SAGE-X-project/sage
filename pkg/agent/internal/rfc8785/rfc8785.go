@@ -17,9 +17,7 @@
 // along with SAGE. If not, see <https://www.gnu.org/licenses/>.
 
 // Package rfc8785 implements the JSON Canonicalization Scheme (RFC 8785) for
-// packages under pkg/agent. It is the shared implementation behind the public
-// crypto/jcs package; SAGE 0.10.0 packages call it directly so that they do
-// not depend on that historical public entry point. The rules are those of
+// the 0.10.0 and 0.11.0 packages under pkg/agent. The rules are those of
 // RFC 8785: object members sorted by the UTF-16 code units of their names, no
 // insignificant whitespace, strings escaped as ECMAScript JSON.stringify does
 // (only `"`, `\` and control characters below U+0020), and numbers formatted

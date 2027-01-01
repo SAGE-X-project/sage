@@ -991,9 +991,9 @@ make test-e2e
 ## 참고 자료
 
 ### 내부 문서
-- [NEXT_TASKS_PRIORITY.md](./NEXT_TASKS_PRIORITY.md) - 전체 작업 우선순위
-- [ARCHITECTURE.md](./ARCHITECTURE.md) - 시스템 아키텍처
-- [TESTING.md](./TESTING.md) - 테스트 전략
+- [NEXT_TASKS_PRIORITY.md](https://github.com/SAGE-X-project/sage/blob/b19117f5ae63/docs/NEXT_TASKS_PRIORITY.md) - 전체 작업 우선순위
+- [ARCHITECTURE.md](https://github.com/SAGE-X-project/sage/blob/v1.5.2/docs/ARCHITECTURE.md) - 시스템 아키텍처
+- TESTING.md - 테스트 전략
 
 ### 외부 자료
 - [Go Performance Tips](https://github.com/dgryski/go-perfbook)

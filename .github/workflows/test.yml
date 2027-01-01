@@ -75,8 +75,8 @@ jobs:
           fi
           python3 .github/scripts/ci_versions.py select --event "$EVENT" --base "$BASE_REF" --changed "$RUNNER_TEMP/changed.txt" --output "$GITHUB_OUTPUT"
 
-  # draft.1 suite: the draft.1 packages of the root module (the deployed
-  # draft.1 implementation until W-079) and the packages no version owns.
+  # draft.1 suite: the packages of the root module that no other version owns,
+  # which are the command-line tools and what they share.
   # The core module (draft.1.1) is tested by core.yml.
   draft1-go:
     name: draft.1 Go Tests (Go ${{ matrix.go }})

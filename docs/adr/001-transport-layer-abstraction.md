@@ -6,7 +6,7 @@
 
 **Decision Makers:** SAGE Core Team
 
-**Technical Story:** [Transport Layer Implementation](https://github.com/sage-x-project/sage/tree/main/pkg/agent/transport)
+**Technical Story:** [Transport Layer Implementation](https://github.com/SAGE-X-project/sage/tree/v1.5.2/pkg/agent/transport)
 
 ---
 
@@ -344,8 +344,8 @@ handshake := NewHandshake(httpTransport)
 
 ## Related Documents
 
-- [Transport Layer README](../../pkg/agent/transport/README.md)
-- [SAGE A2A Implementation Guide](../SAGE_A2A_GO_IMPLEMENTATION_GUIDE.md)
+- [Transport Layer README](https://github.com/SAGE-X-project/sage/blob/v1.5.2/pkg/agent/transport/README.md)
+- [SAGE A2A Implementation Guide](https://github.com/SAGE-X-project/sage/blob/0107563970e3/docs/SAGE_A2A_GO_IMPLEMENTATION_GUIDE.md)
 
 ---
 
