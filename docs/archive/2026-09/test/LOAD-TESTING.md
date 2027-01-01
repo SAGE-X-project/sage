@@ -685,8 +685,8 @@ node loadtest/analysis/compare.js baseline-before.json baseline-after.json
 - [k6 Documentation](https://k6.io/docs/)
 - [k6 Best Practices](https://k6.io/docs/misc/fine-tuning-os/)
 - [Performance Testing Patterns](https://k6.io/docs/test-types/introduction/)
-- [SAGE API Documentation](./API.md)
-- [SAGE Monitoring](../docker/grafana/dashboards/)
+- [SAGE API Documentation](https://github.com/SAGE-X-project/sage/blob/v1.5.2/docs/API.md)
+- [SAGE Monitoring](https://github.com/SAGE-X-project/sage/tree/v1.5.2/deployments/docker/grafana/dashboards)
 
 ---
 

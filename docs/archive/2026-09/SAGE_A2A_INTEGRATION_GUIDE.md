@@ -914,10 +914,10 @@ func handleAgentRequest(w http.ResponseWriter, r *http.Request) {
 
 ### SAGE Documentation
 
-- [SAGE Architecture](../ARCHITECTURE.md)
-- [DID Registry V4 Contract](https://github.com/SAGE-X-project/sage-contracts/blob/main/ethereum/contracts/SageRegistryV4.sol)
-- [Multi-Key Resolution Tests](../pkg/agent/did/ethereum/clientv4_multikey_resolution_test.go)
-- [RFC9421 Verifier](../../../pkg/agent/core/rfc9421/verifier.go)
+- [SAGE Architecture](https://github.com/SAGE-X-project/sage/blob/v1.5.2/docs/ARCHITECTURE.md)
+- [DID Registry V4 Contract](https://github.com/SAGE-X-project/sage/blob/5e3b27932feb/contracts/ethereum/contracts/SageRegistryV4.sol)
+- [Multi-Key Resolution Tests](https://github.com/SAGE-X-project/sage/blob/d4d0d4c205d3/pkg/agent/did/ethereum/clientv4_multikey_resolution_test.go)
+- [RFC9421 Verifier](https://github.com/SAGE-X-project/sage/blob/v1.5.2/pkg/agent/core/rfc9421/verifier.go)
 
 ### External Specifications
 

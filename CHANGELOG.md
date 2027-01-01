@@ -364,7 +364,7 @@ const params = {
 - KeyType enum reordered (ECDSA=0, Ed25519=1, X25519=2)
 - Registration flow changed from single-phase to three-phase
 - New contract addresses required (AgentCardRegistry vs SageRegistryV4)
-- See [AgentCardRegistry Migration Guide](docs/AGENTCARD_MIGRATION_GUIDE.md) for details
+- See [AgentCardRegistry Migration Guide](https://github.com/SAGE-X-project/sage/blob/v1.5.2/docs/AGENTCARD_MIGRATION_GUIDE.md) for details
 
 **Deprecated:**
 - SageRegistryV4 single-phase registration (still functional but deprecated)
@@ -460,7 +460,7 @@ Comprehensive security improvements addressing body tampering, ECDSA support, an
 
 #### New Documentation
 
-- **KME Integration Guide**: [KME Public Key Integration](docs/KME_PUBLIC_KEY_INTEGRATION.md)
+- **KME Integration Guide**: [KME Public Key Integration](https://github.com/SAGE-X-project/sage/blob/v1.5.2/docs/KME_PUBLIC_KEY_INTEGRATION.md)
   - Architecture overview
   - API reference (Solidity + Go)
   - Usage examples
@@ -470,7 +470,7 @@ Comprehensive security improvements addressing body tampering, ECDSA support, an
 
 #### Updated Documentation
 
-- **Migration Guide**: [AgentCardRegistry Migration Guide](docs/AGENTCARD_MIGRATION_GUIDE.md)
+- **Migration Guide**: [AgentCardRegistry Migration Guide](https://github.com/SAGE-X-project/sage/blob/v1.5.2/docs/AGENTCARD_MIGRATION_GUIDE.md)
   - Step-by-step migration instructions from SageRegistryV4
   - Code examples for three-phase flow
   - CLI command reference (commit/register/activate)
@@ -479,7 +479,7 @@ Comprehensive security improvements addressing body tampering, ECDSA support, an
   - Contract deployment instructions
   - Fixed broken references and file extensions (commit `ed3674d`)
 
-- **Quick Start Guide**: [PR #118 Quick Start Guide](docs/QUICKSTART_PR118.md) (596 lines)
+- **Quick Start Guide**: [PR #118 Quick Start Guide](https://github.com/SAGE-X-project/sage/blob/v1.5.2/docs/QUICKSTART_PR118.md) (596 lines)
   - RFC9421 Body Integrity Validation examples
   - HPKE ECDSA Signature Support integration
   - Enhanced HPKE Error Handling patterns
@@ -487,7 +487,7 @@ Comprehensive security improvements addressing body tampering, ECDSA support, an
   - Complete end-to-end secure communication example
 
 - **Architecture Documentation**:
-  - [Solidity Contracts Analysis](docs/contracts/SOLIDITY_CONTRACTS_ANALYSIS.md): Moved from root to docs/contracts/ (commit `e2239ae`)
+  - [Solidity Contracts Analysis](https://github.com/SAGE-X-project/sage/blob/v1.5.2/docs/contracts/SOLIDITY_CONTRACTS_ANALYSIS.md): Moved from root to docs/contracts/ (commit `e2239ae`)
   - Three-phase registration flow diagrams
   - Security design rationale
   - Gas optimization strategies

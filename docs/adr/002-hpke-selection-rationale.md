@@ -6,7 +6,7 @@
 
 **Decision Makers:** SAGE Core Team
 
-**Technical Story:** [HPKE Implementation](https://github.com/sage-x-project/sage/tree/main/pkg/agent/hpke)
+**Technical Story:** [HPKE Implementation](https://github.com/SAGE-X-project/sage/tree/v1.5.2/pkg/agent/hpke)
 
 ---
 
@@ -421,9 +421,9 @@ ChaCha20-Poly1305 (1KB)      8 μs       125,000 msg/sec
 ## Related Documents
 
 - [RFC 9180: Hybrid Public Key Encryption](https://www.rfc-editor.org/rfc/rfc9180.html)
-- [HPKE Implementation](../../pkg/agent/hpke/)
-- [Cryptography Documentation](../crypto/)
-- [Session Management](../../pkg/agent/session/)
+- [HPKE Implementation](https://github.com/SAGE-X-project/sage/tree/v1.5.2/pkg/agent/hpke)
+- [Cryptography Documentation](https://github.com/SAGE-X-project/sage/tree/v1.5.2/docs/crypto)
+- [Session Management](https://github.com/SAGE-X-project/sage/tree/v1.5.2/pkg/agent/session)
 
 ---
 

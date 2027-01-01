@@ -105,11 +105,11 @@ go run cmd/agent-peer/main.go -config config/example.yaml
 
 ## 문서
 
-- [요구사항 명세서](requirements.md) - 기능 및 비기능 요구사항
+- [요구사항 명세서](https://github.com/SAGE-X-project/sage/blob/25b49a69f4d2/docs/dev/requirements.md) - 기능 및 비기능 요구사항
 - [아키텍처 문서](architecture.md) - 시스템 설계 및 모듈 구조
 - [개발 가이드](development-guide.md) - 개발 환경 설정 및 코드 구조
 - [API 명세서](api-spec.md) - SDK 및 Gateway API 문서
-- [보안 설계서](../../../dev/security-design.md) - 보안 아키텍처 및 위협 모델
+- [보안 설계서](https://github.com/SAGE-X-project/sage/blob/v1.5.2/docs/dev/security-design.md) - 보안 아키텍처 및 위협 모델
 
 ## 기여하기
 
@@ -123,7 +123,7 @@ SAGE는 오픈소스 프로젝트로 여러분의 기여를 환영합니다!
 4. Pull Request 생성
 5. 코드 리뷰 및 병합
 
-자세한 내용은 [CONTRIBUTING.md](CONTRIBUTING.md)를 참조하세요.
+자세한 내용은 [CONTRIBUTING.md](../../../../CONTRIBUTING.md)를 참조하세요.
 
 ### 커뮤니케이션
 
@@ -133,4 +133,4 @@ SAGE는 오픈소스 프로젝트로 여러분의 기여를 환영합니다!
 
 ## 라이선스
 
-이 프로젝트는 MIT 라이선스 하에 배포됩니다. 자세한 내용은 [LICENSE](LICENSE) 파일을 참조하세요.
+이 프로젝트는 MIT 라이선스 하에 배포됩니다. 자세한 내용은 [LICENSE](../../../../LICENSE) 파일을 참조하세요.
