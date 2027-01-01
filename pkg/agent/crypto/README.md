@@ -12,7 +12,7 @@ SAGE requires robust cryptographic operations for agent authentication, message 
 - **Flexible Storage**: in-memory and plain-file (0600); encrypted files are the module `adapters/keystore/file`
 - **Blockchain Ready**: Native Ethereum and Solana provider support
 - **Format Agnostic**: Import/export keys in JWK and PEM formats
-- **Production Secure**: file permissions (0600), key rotation; no OS keychain or hardware-backed storage is implemented
+- **Production Secure**: file permissions (0600); no OS keychain or hardware-backed storage is implemented
 
 ## Architecture
 
@@ -527,35 +527,6 @@ log.Printf("Agent DID: %s", agentDID)
 // Result: "did:sage:solana:CuieVDEDtLo7FypA9SbLM9saXFdb1dsshEkyErMqkRQq"
 ```
 
-### Key Rotation
-
-```go
-import (
-    "github.com/sage-x-project/sage/pkg/agent/crypto"
-    "github.com/sage-x-project/sage/pkg/agent/crypto/rotation"
-)
-
-manager := crypto.NewManager()
-
-// Create rotator
-rotator := rotation.NewKeyRotator(manager)
-
-// Generate initial key
-oldKey, _ := manager.GenerateKeyPair(crypto.KeyTypeEd25519)
-manager.StoreKeyPair(oldKey)
-
-// Rotate key
-newKey, err := rotator.RotateKey(oldKey.ID(), crypto.KeyTypeEd25519)
-if err != nil {
-    log.Fatal(err)
-}
-
-log.Printf("Rotated from %s to %s", oldKey.ID(), newKey.ID())
-
-// Old key is automatically deleted
-// New key is stored and ready to use
-```
-
 ## Directory Structure
 
 ```
@@ -602,10 +573,6 @@ pkg/agent/crypto/
 │   └── solana/                  # Solana provider
 │       ├── provider.go          # Solana provider
 │       └── provider_test.go     # Provider tests
-│
-└── rotation/                    # Key rotation
-    ├── rotator.go               # Key rotation logic
-    └── rotator_test.go          # Rotation tests
 ```
 
 ## Testing
@@ -730,13 +697,8 @@ core module over a KMS.
 
 ### Q: How often should I rotate keys?
 
-A: **Every 90 days** for production agents:
-```go
-import "github.com/sage-x-project/sage/pkg/agent/crypto/rotation"
-
-rotator := rotation.NewKeyRotator(manager)
-newKey, _ := rotator.RotateKey(oldKeyID, crypto.KeyTypeEd25519)
-```
+A: **Every 90 days** for production agents. Generate the next key under another
+name and replace the old one in the registry (`sage-did key --help`).
 
 Rotate immediately if:
 - Key compromise suspected

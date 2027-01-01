@@ -17,7 +17,7 @@
 // along with SAGE. If not, see <https://www.gnu.org/licenses/>.
 
 // Package telemetry groups the observability adapters of SAGE: Prometheus
-// metrics (metrics) and structured logging (logger). It is a platform leaf
-// in the layer model (REFACTORING_DESIGN.md section 3.1): protocol packages
-// may depend on it, it depends on nothing else in the module.
+// metrics (metrics). It is a platform leaf in the layer model
+// (REFACTORING_DESIGN.md section 3.1): protocol packages may depend on it, it
+// depends on nothing else in the module.
 package telemetry

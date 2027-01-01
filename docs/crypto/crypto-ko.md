@@ -8,7 +8,6 @@ SAGE (Secure Agent Guarantee Engine) 프로젝트의 암호화 기능을 제공�
 - **키 내보내기/가져오기**: JWK (JSON Web Key), PEM 형식 지원
 - **안전한 키 저장소**: 메모리 및 파일 기반 저장소
 - **암호화된 키 저장**: 별도 모듈 `adapters/keystore/file`
-- **키 회전**: 자동 키 회전 및 이력 관리
 - **메시지 서명 및 검증**: 디지털 서명 생성 및 검증
 - **ECDH 키 교환**: X25519 기반 키 협상 및 HPKE 지원
 - **RFC 9421 지원**: HTTP Message Signatures 표준 준수
@@ -44,8 +43,6 @@ crypto/
 ├── storage/              # 키 저장소
 │   ├── memory.go        # 메모리 저장소
 │   └── file.go          # 파일 저장소
-├── rotation/             # 키 회전
-│   └── rotator.go       # 키 회전 관리
 └── chain/               # 블록체인 통합
     ├── types.go         # Chain Provider 인터페이스
     ├── registry.go      # Provider 레지스트리
@@ -83,7 +80,6 @@ go test -v ./crypto/...
 go test ./crypto/keys
 go test ./crypto/formats
 go test ./crypto/storage
-go test ./crypto/rotation
 go test ./crypto/chain
 go test ./crypto/chain/ethereum
 go test ./crypto/chain/solana

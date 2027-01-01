@@ -97,7 +97,6 @@ Package-level READMEs under pkg/ and internal/.
 | [`pkg/agent/transport/README.md`](../pkg/agent/transport/README.md) | SAGE Transport Layer (Transport abstraction layer) | MIXED |
 | [`pkg/agent/transport/http/README.md`](../pkg/agent/transport/http/README.md) | HTTP Transport for SAGE (HTTP transport) | MIXED |
 | [`pkg/agent/transport/websocket/README.md`](../pkg/agent/transport/websocket/README.md) | WebSocket Transport for SAGE (WebSocket transport) | MIXED |
-| [`pkg/telemetry/logger/README.md`](../pkg/telemetry/logger/README.md) | Logger Package |  |
 | [`pkg/telemetry/metrics/README.md`](../pkg/telemetry/metrics/README.md) | Metrics Package |  |
 
 ## Command-line tools

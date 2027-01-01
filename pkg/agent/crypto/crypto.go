@@ -24,4 +24,3 @@ package crypto
 // - crypto/storage: Key storage implementations
 // - crypto/formats: Key import/export formats
 // - crypto/chain: Blockchain integration
-// - crypto/rotation: Key rotation support

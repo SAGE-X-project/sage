@@ -685,7 +685,6 @@ pkg/telemetry/metrics/
 
 ## Related Packages
 
-- `pkg/telemetry/logger` - Structured logging (complements metrics)
 - `pkg/agent` - Uses metrics for agent operations
 - `pkg/server` - Exposes metrics endpoint
 

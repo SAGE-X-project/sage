@@ -80,6 +80,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `sdk/` (clients in Python, TypeScript, Rust and Java) and `api/` (an OpenAPI description with examples). They called an HTTP server that does not exist in this repository. The history of git keeps them, and `v1.5.2` is the last release with them. A client in another language starts from [rs-sage-core](https://github.com/SAGE-X-project/rs-sage-core), which has a C interface and a WebAssembly build.
 - `tools/benchmark`, `tools/analyze` and `tools/loadtest` with `make bench-full` and `make loadtest`. The benchmarks measured the library of v1.5.x, the load tests a server that this repository does not have. Replacement: none.
 - The mock types `Resolver`, `DIDCache`, `DIDDocument` and `ParsedDID` of `pkg/agent/did/ethereum`, which returned `"mock-public-key"` for every DID.
+- `pkg/telemetry/logger`. Replacement: `log/slog`. The core reports through the `Tracer` of `core/obs`, and `obs.SlogTracer` writes to a `*slog.Logger`.
+- `pkg/agent/crypto/rotation`. Replacement: keys with names in `adapters/keystore/file`, and `sage-did key add` and `key revoke`.
 - `sage-crypto sign`, `verify`, `rotate` and `address`, and `sage-did list`, `debug`, `verify`, `key list`, `key approve` and `key verify-pop`. To rotate a key, generate one under another name and replace it in the registry (`sage-did key --help`).
 - `sage-did card validate` and `card show`. `card generate` makes draft.1 cards now, and `card verify` checks one against the registry.
 - The RPC provider and the transaction helpers of `pkg/blockchain/ethereum` (`Provider`, `Endpoint`, `EthClient`). Replacement: `adapters/registry/ethereum` for the registry of SAGE; none for other contracts.
