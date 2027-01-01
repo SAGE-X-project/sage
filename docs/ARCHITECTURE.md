@@ -1,5 +1,7 @@
 # SAGE Architecture
 
+> **Note (2027-01-01).** The Solana packages were removed in v1.6.0. What this document says about Solana is about `v1.5.2`.
+
 This document provides a comprehensive overview of the SAGE (Secure Agent Guarantee Engine) architecture, component design, and data flow patterns.
 
 ## Table of Contents
@@ -99,9 +101,6 @@ did/
 ├── ethereum/          # Ethereum DID client
 │   ├── client.go      # Smart contract interaction
 │   └── provider.go    # Enhanced RPC provider with retry logic
-├── solana/            # Solana DID client
-│   ├── client.go      # Solana RPC interaction
-│   └── program.go     # On-chain program interface
 └── types.go           # Shared DID types (AgentMetadata, etc.)
 ```
 

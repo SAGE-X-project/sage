@@ -1,5 +1,7 @@
 # SAGE Cryptographic Operations
 
+> **Note (2027-01-01).** The Solana packages were removed in v1.6.0. What this document says about Solana is about `v1.5.2`.
+
 The `crypto` package provides comprehensive cryptographic key management for SAGE's secure agent communication infrastructure. It offers multi-algorithm support, flexible key storage backends, and blockchain-specific providers for decentralized identity management.
 
 ## Overview
@@ -293,25 +295,6 @@ address := provider.DeriveAddress(keyPair.PublicKey())
 // Result: "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266"
 ```
 
-#### Solana Provider
-
-**Package**: `github.com/sage-x-project/sage/pkg/agent/crypto/chain/solana`
-
-**Features:**
-- Ed25519 key generation
-- Base58 address encoding
-- Transaction signing
-
-**Usage:**
-```go
-import "github.com/sage-x-project/sage/pkg/agent/crypto/chain/solana"
-
-provider := solana.NewProvider()
-keyPair, _ := provider.GenerateKeyPair()
-address := provider.DeriveAddress(keyPair.PublicKey())
-// Result: "CuieVDEDtLo7FypA9SbLM9saXFdb1dsshEkyErMqkRQq"
-```
-
 ## Usage Examples
 
 ### Basic Key Generation
@@ -505,28 +488,6 @@ signature, _ := keyPair.Sign(message)
 log.Printf("Signature: %x", signature)
 ```
 
-#### Solana
-
-```go
-import (
-    "github.com/sage-x-project/sage/pkg/agent/crypto/chain/solana"
-    "github.com/sage-x-project/sage/pkg/agent/did"
-)
-
-// Generate Solana-compatible key
-provider := solana.NewProvider()
-keyPair, _ := provider.GenerateKeyPair()
-
-// Derive Solana address
-address := provider.DeriveAddress(keyPair.PublicKey())
-log.Printf("Solana address: %s", address)
-
-// Generate DID
-agentDID := did.GenerateAgentDIDWithAddress(did.ChainSolana, address)
-log.Printf("Agent DID: %s", agentDID)
-// Result: "did:sage:solana:CuieVDEDtLo7FypA9SbLM9saXFdb1dsshEkyErMqkRQq"
-```
-
 ## Directory Structure
 
 ```
@@ -566,12 +527,9 @@ pkg/agent/crypto/
 │   ├── types.go                 # Provider interface
 │   ├── registry.go              # Provider registry
 │   ├── key_mapper.go            # Algorithm to chain mapping
-│   ├── ethereum/                # Ethereum provider
-│   │   ├── provider.go          # Basic provider
-│   │   ├── enhanced_provider.go # Enhanced provider (gas, nonce)
-│   │   └── provider_test.go     # Provider tests
-│   └── solana/                  # Solana provider
-│       ├── provider.go          # Solana provider
+│   └── ethereum/                # Ethereum provider
+│       ├── provider.go          # Basic provider
+│       ├── enhanced_provider.go # Enhanced provider (gas, nonce)
 │       └── provider_test.go     # Provider tests
 ```
 

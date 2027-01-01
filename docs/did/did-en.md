@@ -1,5 +1,7 @@
 # SAGE DID Package
 
+> **Note (2027-01-01).** The Solana packages were removed in v1.6.0. What this document says about Solana is about `v1.5.2`.
+
 > **Removed behaviour (SAGE 0.9.0-draft.1.1):** the SAGE "Message" signature format is not accepted. `VerifySignature`, `VerifyWithMetadata`, `VerifyAgentMessage`, `VerifyMessageFromHeaders` and `QuickVerify` refuse every message with `rfc9421.ErrMessageFormatRemoved` (errata E03-19, security review C1). The examples that use them below are kept for reference only; authenticate requests with RFC 9421 HTTP message signatures (`SignHTTPRequest`, and `VerifyHTTPRequest` with `StrictHTTPVerificationOptions()`; nil options are not strict).
 
 A Go package providing Decentralized Identifier (DID) functionality for AI agents in the SAGE (Secure Agent Guarantee Engine) project.
@@ -37,16 +39,13 @@ did/
 ├── resolver.go           # MultiChainResolver implementation
 ├── verification.go       # MetadataVerifier implementation
 ├── utils.go              # Utility functions
-├── ethereum/             # Ethereum blockchain client
-│   ├── agentcard_client.go # AgentCardRegistry client (commit-reveal, keys, KEM)
-│   ├── chainclient.go   # did.ChainClient methods (resolve, list, update, deactivate)
-│   ├── client.go        # Deprecated EthereumClient wrapper
-│   ├── key_policy.go    # Which on-chain keys become the signing / KEM key
-│   ├── abi.go           # Embedded AgentCardRegistry ABI
-│   └── AgentCardRegistry.abi.json
-└── solana/              # Solana blockchain client (in development)
-    ├── client.go        # Solana DID operations
-    └── resolver.go      # Solana-specific resolution
+└── ethereum/             # Ethereum blockchain client
+    ├── agentcard_client.go # AgentCardRegistry client (commit-reveal, keys, KEM)
+    ├── chainclient.go   # did.ChainClient methods (resolve, list, update, deactivate)
+    ├── client.go        # Deprecated EthereumClient wrapper
+    ├── key_policy.go    # Which on-chain keys become the signing / KEM key
+    ├── abi.go           # Embedded AgentCardRegistry ABI
+    └── AgentCardRegistry.abi.json
 ```
 
 ### Integration with Core Module
@@ -81,7 +80,6 @@ go test -v ./did/...
 # Test specific packages
 go test ./did
 go test ./did/ethereum
-go test ./did/solana
 ```
 
 ## Usage

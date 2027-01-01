@@ -1,5 +1,7 @@
 # SAGE Crypto Package
 
+> **알림 (2027-01-01).** Solana 패키지는 v1.6.0에서 없어졌다. 이 문서가 Solana에 대해 적은 내용은 `v1.5.2`의 것이다.
+
 SAGE (Secure Agent Guarantee Engine) 프로젝트의 암호화 기능을 제공하는 Go 패키지입니다.
 
 ## 주요 기능
@@ -48,11 +50,9 @@ crypto/
     ├── registry.go      # Provider 레지스트리
     ├── key_mapper.go    # 키 타입 매핑
     ├── utils.go         # 유틸리티 함수
-    ├── ethereum/        # Ethereum 지원
-    │   ├── provider.go
-    │   └── enhanced_provider.go
-    └── solana/          # Solana 지원
-        └── provider.go
+    └── ethereum/        # Ethereum 지원
+        ├── provider.go
+        └── enhanced_provider.go
 ```
 
 ## 빌드 방법
@@ -82,7 +82,6 @@ go test ./crypto/formats
 go test ./crypto/storage
 go test ./crypto/chain
 go test ./crypto/chain/ethereum
-go test ./crypto/chain/solana
 ```
 
 ## 사용 방법

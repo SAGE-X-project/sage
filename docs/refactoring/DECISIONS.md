@@ -222,7 +222,7 @@ Replaced by Decision 11.
 
 - `pkg/telemetry/metrics`: stays.
 
-- `pkg/agent/did/solana` and `pkg/agent/crypto/chain/solana`: stay.
+- `pkg/agent/did/solana` and `pkg/agent/crypto/chain/solana`: deleted. `ethereum` is the only chain that 0.9.0-draft.1.1 can resolve; the specification does not define how to look up an agent on Solana.
 
 - `deployments/`: stays.
 

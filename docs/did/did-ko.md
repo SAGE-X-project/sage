@@ -1,5 +1,7 @@
 # SAGE DID Package
 
+> **알림 (2027-01-01).** Solana 패키지는 v1.6.0에서 없어졌다. 이 문서가 Solana에 대해 적은 내용은 `v1.5.2`의 것이다.
+
 > **제거된 동작 (SAGE 0.9.0-draft.1.1):** SAGE "Message" 서명 형식은 받아들이지 않습니다. `VerifySignature`, `VerifyWithMetadata`, `VerifyAgentMessage`, `VerifyMessageFromHeaders`, `QuickVerify`는 모든 메시지를 `rfc9421.ErrMessageFormatRemoved`로 거절합니다(errata E03-19, 보안 리뷰 C1). 아래에서 이 메서드를 쓰는 예시는 참고용으로만 남겨 둡니다. 요청 인증에는 RFC 9421 HTTP 메시지 서명(`SignHTTPRequest`, 그리고 `StrictHTTPVerificationOptions()`를 넘긴 `VerifyHTTPRequest`)을 쓰십시오. nil 옵션은 엄격하지 않습니다.
 
 SAGE (Secure Agent Guarantee Engine) 프로젝트에서 AI 에이전트를 위한 탈중앙화 식별자(DID) 기능을 제공하는 Go 패키지입니다.
@@ -37,16 +39,13 @@ did/
 ├── resolver.go           # MultiChainResolver 구현
 ├── verification.go       # MetadataVerifier 구현
 ├── utils.go              # 유틸리티 함수
-├── ethereum/             # Ethereum 블록체인 클라이언트
-│   ├── agentcard_client.go # AgentCardRegistry client (commit-reveal, keys, KEM)
-│   ├── chainclient.go   # did.ChainClient methods (resolve, list, update, deactivate)
-│   ├── client.go        # Deprecated EthereumClient wrapper
-│   ├── key_policy.go    # Which on-chain keys become the signing / KEM key
-│   ├── abi.go           # Embedded AgentCardRegistry ABI
-│   └── AgentCardRegistry.abi.json
-└── solana/              # Solana 블록체인 클라이언트 (개발중)
-    ├── client.go        # Solana DID 작업
-    └── resolver.go      # Solana 전용 조회
+└── ethereum/             # Ethereum 블록체인 클라이언트
+    ├── agentcard_client.go # AgentCardRegistry client (commit-reveal, keys, KEM)
+    ├── chainclient.go   # did.ChainClient methods (resolve, list, update, deactivate)
+    ├── client.go        # Deprecated EthereumClient wrapper
+    ├── key_policy.go    # Which on-chain keys become the signing / KEM key
+    ├── abi.go           # Embedded AgentCardRegistry ABI
+    └── AgentCardRegistry.abi.json
 ```
 
 ### Core 모듈과의 통합
@@ -81,7 +80,6 @@ go test -v ./did/...
 # 특정 패키지 테스트
 go test ./did
 go test ./did/ethereum
-go test ./did/solana
 ```
 
 ## 사용 방법
