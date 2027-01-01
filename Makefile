@@ -311,7 +311,7 @@ tidy:
 .PHONY: update-version
 update-version:
 	@echo "Updating project version..."
-	@bash ./tools/scripts/update-version.sh
+	@bash ./tools/scripts/update-version.sh $(NEW_VERSION)
 
 # Clean test reports
 .PHONY: clean-reports
@@ -410,5 +410,5 @@ help:
 	@echo "  make lint-ci        - Run CI lint checks (same as GitHub Actions)"
 	@echo "  make fmt            - Format code"
 	@echo "  make tidy           - Run go mod tidy"
-	@echo "  make update-version - Update project version"
+	@echo "  make update-version NEW_VERSION=1.6.0 - Set the version of the tools"
 	@echo "  make help           - Show this help message"
