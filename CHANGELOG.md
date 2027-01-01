@@ -7,25 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-**Breaking:** this release removes the library of v1.5.x. A program that imports one of the removed packages does not build after the upgrade. It can stay on `v1.5.2` or move to the replacement that [Removed](#removed) names. Entries in the other lists that name a removed package describe a change made before it was removed.
+**Breaking:** this release removes the library of v1.5.x. A program that imports one of the removed packages does not build after the upgrade. It can stay on `v1.5.2` or move to the replacement that [Removed](#removed) names; [a table](docs/LEGACY_010_DEPRECATION.md) goes by function and also names the APIs for 0.10. Support of 1.5.x ends with this release ([SECURITY.md](SECURITY.md)). Entries in the other lists that name a removed package describe a change made before it was removed.
 
 ### Added
 - `core`, a module of its own: the protocol of SAGE 0.9.0-draft.1.1, without code of `pkg/`. It has signed messages (`wire`, `httpwire`), RFC 9421 signatures for other HTTP requests (`httpsig`), DIDs and resolution rules (`did`), agent cards (`card`), the HPKE handshake (`hpke`), sessions (`session`) and connections that can refuse private addresses (`fetch`). Its wire format is not that of the releases up to 1.5.2.
 - `adapters/websocket`, a module of its own: carries the messages of `core` over WebSocket.
 - `adapters/registry/ethereum`, a module of its own: its `Resolver` reads agents from two or more nodes that must agree, and its `Registrar` registers agents and changes their entries.
 - Complete eip155 record observations and `didsource010.EIP155Source` for fresh DID projections, with proof checks, consistent finalized blocks and durable version continuity. The reader remains an explicit deployment boundary; no RPC, ABI or existing contract is certified.
-- `sage-vectors` command (`gen`, `check`, `list`): generates the 212 test vectors of 0.9.0-draft.1.1 with the core and checks the core against them (crypto, JCS, RFC 9421, HPKE, sessions, `did:sage`, transport), among them 170 inputs that must be refused. They are published in the sage-spec repository; `make vectors` / `make vectors-check`. `pkg/vectors` has the 26 vectors of the code outside of `core`.
+- `sage-vectors` command (`gen`, `check`, `list`): generates the 212 test vectors of 0.9.0-draft.1.1 with the core and checks the core against them (crypto, JCS, RFC 9421, HPKE, sessions, `did:sage`, transport), among them 170 inputs that must be refused. They are published in the sage-spec repository; `make vectors` / `make vectors-check`.
 - `adapters/keystore/file`, a module of its own: keeps the signing, KEM and registry transaction keys of agents in encrypted files (XChaCha20-Poly1305, Argon2id). A key is named by its DID, its role and an optional name that allows rotation, never by its KeyID, and the store gives out `crypto.Signer` and `crypto.KEMKey` handles, not private keys. The `Adapter modules` workflow checks every module under `adapters/`.
-- `guard010.CanonicalManifest`: validates an artifact manifest under the same limits as `ManifestCommitment` (up to 8194 JSON members) and returns the canonical bytes that the commitment hashes, so hosts no longer need the lenient `jcs.Canonicalize` for manifests.
+- `guard010.CanonicalManifest`: validates an artifact manifest under the same limits as `ManifestCommitment` (up to 8194 JSON members) and returns the canonical bytes that the commitment hashes.
 - Repository hygiene: `.github/CODEOWNERS` (core team), `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1), `.editorconfig`, `.pre-commit-config.yaml` (local hooks: gofmt, go vet, no-init gate, Go version consistency, docs index), and `tools/scripts/check-go-version.sh` (`make check-go-version`, run in the Lint job) that fails when a Dockerfile or workflow uses a Go version other than go.mod's toolchain. Dependabot reviewers point at the existing `sage-core-dev` team. The disabled end-to-end CI job (targeting a suite that never existed) and the disabled load-test workflow are removed.
-- `rfc9421.ReplayGuard`, `NewNonceReplayGuard`, `NewHTTPVerifierWithReplayGuard`, `HTTPVerifier.Close`, `StrictHTTPVerificationOptions`, and new `HTTPVerificationOptions` fields (`MaxClockSkew`, `RequireContentDigest`, `RequireNonce`, `DisableReplayCheck`).
-- `did.Manager.HasClient`, `MultiChainResolver.HasResolver`.
-- `did.Manager.Resolver`, `did.VerifyA2ACardProofWithDID`, `did.ValidateA2ACardWithProofAndDID`.
-- `http.HTTPServer.SetMaxBodyBytes`, `websocket.WSServer.SetMaxMessageBytes`, `SetRequireOrigin`; `rfc9421.MaxBodyBytes`; `hpke.ErrInitRejected`, `hpke.ServerOpts.Logger`.
-- `jcs.Marshal`, `jcs.Canonicalize`; `did.ParseA2AAgentCardWithProof`; `keys.LowS`, `keys.EncodeRawECDSASignature`.
-- `rfc9421.HTTPVerificationOptions.ExpectedDID`, `ExpectedKeyID`, `ExpectedAuthorities`; `rfc9421.KeyIDDID`.
-- `rfc9421.HTTPVerifier.SignResponse`, `VerifyResponse`, `Canonicalizer.BuildResponseSignatureBase`, `BodyIntegrityValidator.ValidateResponseContentDigest`, `ResponseSigner`, `StrictHTTPResponseVerificationOptions`, `HTTPVerificationOptions.RequireRequestBinding`; `IsComponentCovered` now compares component parameters (`"@method";req` differs from `"@method"`).
-- `session.Config.RekeyInterval`, `session.SeqSize`, `HeaderSize`, `ReplayWindowSize`, `DefaultRekeyInterval`, `ErrReplayedMessage`, `ErrStaleMessage`, `ErrDataTooShort`, `SecureSession.SendSequence`.
 
 ### Changed
 - The image tag `latest` moves only with a release that is not a pre-release, whose image is signed. Before, every build of `main` moved it. Until the next such release it stays an unsigned build of `main`.
@@ -64,15 +56,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Upgraded `@nomicfoundation/hardhat-ignition-ethers` and `@nomicfoundation/hardhat-ignition` to v3.0.5
   - Upgraded `prettier-plugin-solidity` and Hardhat ecosystem packages
 
-### Deprecated
-- Legacy APIs with a SAGE 0.10.0 replacement are marked `Deprecated:` (docs/LEGACY_010_DEPRECATION.md, class A) and leave with the library of v1.5.x (docs/refactoring/DECISIONS.md, Decision 12):
-  - `did.ParseDID`, `did.ValidateDID` -> `did.ParseDID010`, `did.ParseDIDURL010`
-  - `jcs.Canonicalize` -> `guard010.Canonicalize` (or `guard010.CanonicalManifest` for manifests)
-  - `hpke.CombineSecrets`, `hpke.MakeAckTag`, `hpke.DefaultInfo`, `hpke.DefaultExportContext`, `hpke.InfoBuilder`, `hpke.DefaultInfoBuilder` -> `hpke.CombineSecrets010`, `hpke.MakeAckTag010`, `hpke.VerifyAckTag010`, `hpke.BuildDomains010`
-  - `hpke.Client`, `hpke.NewClient`, `hpke.Server`, `hpke.NewServer` -> `hpke.CompletionEndpoint010`
-  - `session.SecureSession`, `session.NewSecureSession*`, `session.DeriveSessionSeed`, `session.ComputeSessionIDFromSeed`, `session.Params`, `session.Manager` -> `session.RecordSession010` through `hpke.CompletionEndpoint010`
-- In-repository legacy callers (the sage-spec 1.0.0-draft.1 vectors, the legacy registry CLI and their tests) keep using them with a scoped `//nolint:staticcheck` that states why.
-
 ### Removed
 - The examples of the library of v1.5.x: `a2a-integration`, `mcp-integration`, `metrics-demo`, `agent-initialization` and `simple-agent-init`. The README has examples for 0.9.0, and the [guide to the tools](docs/cli/cli-guide-en.md) registers an agent and makes its card.
 - `pkg/telemetry/metrics`. Replacement: none for Prometheus. A `Tracer` of `core/obs` gets the events of the core, and an application can count them.
@@ -95,9 +78,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `pkg/agent/core` with `core/message`, `core/message/nonce` and `core/rfc9421`. Replacement: `core/httpwire` for the messages of SAGE, `core/httpsig` for RFC 9421 signatures of other HTTP requests, and `core/replay` for nonces.
 - `sage-did card validate` and `card show`. `card generate` makes draft.1 cards now, and `card verify` checks one against the registry.
 - The RPC provider and the transaction helpers of `pkg/blockchain/ethereum` (`Provider`, `Endpoint`, `EthClient`). Replacement: `adapters/registry/ethereum` for the registry of SAGE; none for other contracts.
-- `pkg/agent/crypto/vault` (`FileVault`, `MemoryVault`): nothing in the repository used it outside tests, and it kept different names in one file (`a/k` and `b/k`). There is no migration: its files hold a key without saying which agent or algorithm it is for. Use `adapters/keystore/file`.
+- `pkg/agent/crypto/vault` (`FileVault`, `MemoryVault`). Replacement: `adapters/keystore/file`. It does not read the files of the removed package: store the keys again with `sage-crypto import`.
 - `pkg/oidc` (`auth0`). Replacement: none.
-- **Breaking:** `pkg/agent/handshake` (the deprecated four-phase handshake) and its session adapter `internal/session_creator.go`. The server did not check the nonce and timestamp of a message and its peer cache had no size limit. Use `core/hpke`.
+- **Breaking:** `pkg/agent/handshake` (the deprecated four-phase handshake) and its session adapter `internal/session_creator.go`. Replacement: `core/hpke`.
 - `sage-verify` and `pkg/health`. Replacement: none for the health checks. `sage-did resolve` checks the nodes of the network file and prints the judgement of a verifier.
 - The cgo library `lib/` (exported only a hard-coded version string and two no-op functions; never built in CI) with its Makefile targets and the library sections of `docs/BUILD.md` and `INSTALL.md`; `make package` / `make release` no longer depend on it. The simulation-only random tester (`cmd/random-test`, `tests/random`) and the unused message-validation packages `core/message/{dedupe,order,validator}` (replaced by `session.ReplayGuard` and the RFC 9421 verifiers).
 - `deployments/docker` and `deployments/config` (a Docker Compose stack, a second Dockerfile and sample settings for a server that this repository does not have) and `.env.example`. Replacement: none. The image with `sage-crypto` and `sage-did` comes from the `Dockerfile` in the root folder.

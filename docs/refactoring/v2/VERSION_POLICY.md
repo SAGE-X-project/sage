@@ -8,7 +8,7 @@ changelog generation) are tracked separately in `BACKLOG.md` section A.
 | Repository | Artefact | Scheme | Today |
 |---|---|---|---|
 | `sage-spec` | the protocol: `spec/*.md` and `vectors/*.json` | SemVer of the protocol; `1.0.0-draft.N` until frozen | `1.0.0-draft.1` (untagged, main `a34dd49`) |
-| `sage` (Go core) | Go module `github.com/sage-x-project/sage` | Go module tags `vMAJOR.MINOR.PATCH`, no `/v2` path move (DECISIONS.md 2) | `v1.5.2`; main carries the unreleased 1.6.0 changes |
+| `sage` (Go core) | Go module `github.com/sage-x-project/sage` | Go module tags `vMAJOR.MINOR.PATCH`, no `/v2` path move (DECISIONS.md 2) | `v1.5.2`; main carries the unreleased 1.6.0 changes, without the library of v1.5.x. `core` and the modules under `adapters/` have tags of their own ([releasing the modules](../../dev/releasing-modules.md)) |
 | `sage-contracts` | Solidity sources, `abi/*.json` | SemVer of the ABI set; a tag is the unit `sage` pins | untagged (main `d9f313b`); first tag `v1.5.0` planned |
 | `rs-sage-core` | crate `sage_crypto_core`, `include/sage_crypto.h`, WASM package | Cargo SemVer; `0.x` until live interoperability with the Go core is proven (F-03b) | `0.3.0` (main `284f754`) |
 | `sage-gateway`, `sage-inspector` | Go binaries | Go module tags; each release names the `sage` version it was built against | untagged; pinned to `sage` pseudo-versions |
@@ -41,7 +41,7 @@ release-candidate combination; "main" rows are removed once tagged.
 
 1. **Spec first.** A protocol change lands in `sage-spec` (text and vectors) before any implementation; implementations then bump their spec ref in the same PR that makes them pass. A spec major bump is the only event that forces a coordinated release of every repository.
 2. **Contracts tag, then repin.** `sage` never pins a contracts commit that is not on `sage-contracts` main; once `v1.5.0` exists, `.contracts-version` holds tags only and `make bindings-check` fails on drift.
-3. **Go core: minor releases, deprecations for two minors.** Exported symbols are removed two minor releases after the release that marked them `Deprecated:` (the 1.6.0 changelog lists the current set). Breaking changes that cannot be shimmed go into a major release with a `/v2` module path, which is not planned. Exception: the code of v1.5.x is removed in v1.6.0 (`../DECISIONS.md`, Decision 12).
+3. **Go core: minor releases, deprecations for two minors.** Exported symbols are removed two minor releases after the release that marked them `Deprecated:`. Breaking changes that cannot be shimmed go into a major release with a `/v2` module path, which is not planned. Exception: v1.6.0 removes the library of v1.5.x in one step (`../DECISIONS.md`, Decision 12), and its support ends with that release (`../../../SECURITY.md`). Programs that import the old packages stay on `v1.5.2`.
 4. **Rust core: `0.x` until F-03b.** `rs-sage-core` reaches `1.0.0` when a CI job exchanges an HPKE handshake and RFC 9421 messages with the Go core. Until then minor bumps may change the API; the C header (`include/sage_crypto.h`) is regenerated and drift-checked in CI, and a changed C signature is a minor bump.
 5. **Gateway and inspector track the Go core.** They release after each `sage` tag they need, pin it in `go.mod`, and their release notes name it. They never use `replace` directives.
 6. **Release order for a coordinated change:** `sage-spec` → `sage-contracts` → `sage` → `rs-sage-core` → `sage-gateway` / `sage-inspector` → SDKs. Each step's CI must be green on the pinned upstream versions before the next step tags.
