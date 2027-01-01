@@ -133,33 +133,7 @@ func SectionSize(h http.Header) int {
 // ignored but must still be valid structured fields (E03-06). lim supplies
 // the size limits; a Limits outside the spec ranges returns core.ErrLimits.
 func Parse(h http.Header, label string, lim core.Limits) (Parsed, error) {
-	if err := lim.Validate(); err != nil {
-		return Parsed{}, err
-	}
-	if SectionSize(h) > lim.MaxHeaderBytes {
-		return Parsed{}, reject(obs.ReasonTooLarge, "header section exceeds its limit")
-	}
-	inputValue, err := oneLine(h, FieldSignatureInput, true)
-	if err != nil {
-		return Parsed{}, err
-	}
-	sigValue, err := oneLine(h, FieldSignature, true)
-	if err != nil {
-		return Parsed{}, err
-	}
-	for _, name := range []string{FieldContentDigest, FieldSAGEDID} {
-		if _, err := oneLine(h, name, false); err != nil {
-			return Parsed{}, err
-		}
-	}
-	if len(inputValue) > lim.MaxSignatureFieldBytes || len(sigValue) > lim.MaxSignatureFieldBytes {
-		return Parsed{}, reject(obs.ReasonTooLarge, "signature field exceeds 8 KiB")
-	}
-	inputs, err := parseDictionary(inputValue)
-	if err != nil {
-		return Parsed{}, err
-	}
-	sigs, err := parseDictionary(sigValue)
+	inputs, sigs, err := signatureFields(h, lim)
 	if err != nil {
 		return Parsed{}, err
 	}
@@ -168,6 +142,42 @@ func Parse(h http.Header, label string, lim core.Limits) (Parsed, error) {
 		return Parsed{}, err
 	}
 	return build(in, sig, lim)
+}
+
+// signatureFields applies the rules of 03 §1 and §2 that hold for every signed
+// message before a label is chosen: the size limits (E03-21), one field line
+// for each signature-relevant field (E03-07), and dictionaries that parse. It
+// returns the members of Signature-Input and of Signature.
+func signatureFields(h http.Header, lim core.Limits) (inputs, sigs []member, err error) {
+	if err := lim.Validate(); err != nil {
+		return nil, nil, err
+	}
+	if SectionSize(h) > lim.MaxHeaderBytes {
+		return nil, nil, reject(obs.ReasonTooLarge, "header section exceeds its limit")
+	}
+	inputValue, err := oneLine(h, FieldSignatureInput, true)
+	if err != nil {
+		return nil, nil, err
+	}
+	sigValue, err := oneLine(h, FieldSignature, true)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, name := range []string{FieldContentDigest, FieldSAGEDID} {
+		if _, err := oneLine(h, name, false); err != nil {
+			return nil, nil, err
+		}
+	}
+	if len(inputValue) > lim.MaxSignatureFieldBytes || len(sigValue) > lim.MaxSignatureFieldBytes {
+		return nil, nil, reject(obs.ReasonTooLarge, "signature field exceeds 8 KiB")
+	}
+	if inputs, err = parseDictionary(inputValue); err != nil {
+		return nil, nil, err
+	}
+	if sigs, err = parseDictionary(sigValue); err != nil {
+		return nil, nil, err
+	}
+	return inputs, sigs, nil
 }
 
 // oneLine returns the value of the one field line of name. A required field

@@ -177,9 +177,8 @@ func (s *Signer) SignResponse(ctx context.Context, resp Response, req Request, p
 	if err := checkAuthority(req.Target); err != nil {
 		return Fields{}, fmt.Errorf("%w: request target URI or @authority: %v", ErrSignMessage, detail(err))
 	}
-	// A response signature binds a signed request (03 §4, E03-20).
-	if !hasField(req.Header, FieldSignature) {
-		return Fields{}, fmt.Errorf("%w: the request is not signed", ErrSignMessage)
+	if err := checkAnswered(req); err != nil {
+		return Fields{}, fmt.Errorf("%w: the request: %v", ErrSignMessage, detail(err))
 	}
 	comps := []Component{field(compStatus), reqField(compMethod), reqField(compTargetURI), reqField(compAuthority)}
 	if hasField(req.Header, FieldContentDigest) {

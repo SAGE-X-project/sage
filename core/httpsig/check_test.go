@@ -124,7 +124,7 @@ func TestNormalAuthority(t *testing.T) {
 
 func TestCheckResponse(t *testing.T) {
 	req := Request{Method: "POST", Target: testTarget, Header: http.Header{
-		"Signature": {"sig1=:AAAA:"}, "Content-Digest": {ContentDigest([]byte("q"))}}, Body: []byte("q")}
+		"Signature-Input": {"sig1=()"}, "Signature": {"sig1=:AAAA:"}, "Content-Digest": {ContentDigest([]byte("q"))}}, Body: []byte("q")}
 	resp := Response{Status: 200, Header: http.Header{}, Body: []byte("b")}
 	const must = `"@status" "@method";req "@target-uri";req "@authority";req "content-digest";req "signature";req "content-digest"`
 	const params = `;keyid="k";created=1`
@@ -161,7 +161,7 @@ func TestCheckResponse(t *testing.T) {
 	// Without a request body, Content-Digest and response body, the
 	// content-digest forms are not required; "signature";req always is,
 	// and an unsigned request fails closed (E03-20).
-	signedGet := Request{Method: "GET", Target: testTarget, Header: http.Header{"Signature": {"sig1=:AAAA:"}}}
+	signedGet := Request{Method: "GET", Target: testTarget, Header: http.Header{"Signature-Input": {"sig1=()"}, "Signature": {"sig1=:AAAA:"}}}
 	if err := CheckResponse(parsedOf(t, `sig1=("@status" "@method";req "@target-uri";req "@authority";req "signature";req)`+params),
 		Response{Status: 204}, signedGet); err != nil {
 		t.Fatal(err)
