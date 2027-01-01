@@ -74,6 +74,8 @@ Deleted from `sage`: `pkg/agent/handshake`, `core/message`, `crypto/vault`
 (v1.8.0); `sdk/` archived; `pkg/storage`, `pkg/oidc`, `pkg/health` moved to
 `sage-gateway` or deleted (open decision, `review/11` §6 item 4).
 
+Update 2027-01-01: `sdk/` is deleted and not archived (`../DECISIONS.md`, Decision 11).
+
 ```mermaid
 graph LR
   spec[sage-spec] --> sage

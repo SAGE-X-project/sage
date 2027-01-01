@@ -21,8 +21,8 @@ GRAPH = ROOT / "docs" / "refactoring" / "DOCS_GRAPH.md"
 # Scanned roots (relative to the repository). node_modules and build output
 # are skipped; generated code-graph output is skipped.
 ROOTS = ["README.md", "INSTALL.md", "CONTRIBUTING.md", "SECURITY.md", "CHANGELOG.md",
-         "docs", "api", "examples", "pkg",
-         "internal", "deployments", "tools", "sdk"]
+         "docs", "examples", "pkg",
+         "internal", "deployments", "tools"]
 SKIP_PARTS = {"node_modules", "artifacts", "cache", "typechain-types", "dist", "target", "reports", "flattened"}
 SKIP_FILES = {"docs/INDEX.md", "docs/refactoring/graph/delta.md"}
 
@@ -34,7 +34,7 @@ SECTIONS = [
     ("Architecture and design", "System design, decisions and rationale.",
      lambda p: p.startswith("docs/adr/") or p.startswith("docs/dev/") or p in {"docs/ARCHITECTURE.md", "docs/API.md", "docs/KME_PUBLIC_KEY_INTEGRATION.md", "docs/AGENTCARD_MIGRATION_GUIDE.md", "docs/QUICKSTART_PR118.md", "docs/SAGE_A2A_INTEGRATION_GUIDE.md", "docs/PERFORMANCE_BENCHMARKS.md"}),
     ("Protocols: handshake, HPKE, RFC 9421", "Wire protocols and their cryptographic design.",
-     lambda p: p.startswith("docs/handshake/") or p.startswith("docs/core/") or p.startswith("api/")),
+     lambda p: p.startswith("docs/handshake/") or p.startswith("docs/core/")),
     ("Go packages", "Package-level READMEs under pkg/ and internal/.",
      lambda p: (p.startswith("pkg/") or p.startswith("internal/")) and p.endswith("README.md")
      or p.startswith("docs/crypto/") or p.startswith("docs/did/")),
@@ -48,8 +48,6 @@ SECTIONS = [
      lambda p: p.startswith("docs/test/")),
     ("Operations", "Deployment configuration, containers, load and benchmark tooling.",
      lambda p: p.startswith("deployments/") or p.startswith("tools/") or p in {"docs/DEPLOYMENT.md", "docs/OPERATIONS.md", "docs/DATABASE.md"}),
-    ("Language clients (experimental)", "Not interoperable with the Go core; see DECISIONS.md, Decision 4.",
-     lambda p: p.startswith("sdk/")),
     ("Refactoring programme", "Analyses, decisions, backlog and the generated code graph.",
      lambda p: p.startswith("docs/refactoring/")),
     ("Detailed guides (Korean)", "Long-form series; several parts describe superseded APIs (see freshness).",

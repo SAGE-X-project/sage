@@ -17,9 +17,6 @@
 5. [Security](#security)
 6. [Error Handling](#error-handling)
 7. [Rate Limiting](#rate-limiting)
-8. [Examples](#examples)
-9. [SDK Reference](#sdk-reference)
-10. [API Explorer](#api-explorer)
 
 ---
 
@@ -498,8 +495,6 @@ Signature-Input: sig1=("@method" "@path" "@authority"
 Signature: sig1=:base64_signature:
 ```
 
-See [HTTP Signatures Example](../api/examples/signatures.md) for details.
-
 ---
 
 ## Endpoints
@@ -548,8 +543,6 @@ Send encrypted agent-to-agent message.
 - `401 Unauthorized`: Signature verification failed
 - `500 Internal Server Error`: Server error
 
-**See Also:** [Authentication Example](../api/examples/authentication.md)
-
 ---
 
 ### Protected Endpoints
@@ -584,8 +577,6 @@ Signature: sig1=:base64_sig:
   }
 }
 ```
-
-**See Also:** [HTTP Signatures Example](../api/examples/signatures.md)
 
 ---
 
@@ -874,144 +865,6 @@ func sendWithRetry(msg *Message) error {
         return err
     }
 }
-```
-
----
-
-## Examples
-
-### Complete Examples
-
-1. **[Authentication](../api/examples/authentication.md)**
-   - HPKE handshake flow
-   - DID resolution
-   - Message signing
-   - Session establishment
-
-2. **[Session Management](../api/examples/sessions.md)**
-   - Session lifecycle
-   - Expiration handling
-   - Activity tracking
-   - Monitoring queries
-
-3. **[HTTP Signatures](../api/examples/signatures.md)**
-   - RFC 9421 implementation
-   - Signature creation
-   - Signature verification
-   - Content digests
-
-### Code Samples
-
-**Go:**
-```go
-// See tests/session/handshake/client/main.go
-// Complete working example
-```
-
-**Python:**
-```python
-# Coming soon: Python SDK
-# pip install sage-python-sdk
-```
-
-**Rust:**
-```rust
-// Coming soon: Rust SDK
-// cargo add sage-sdk
-```
-
-**Java:**
-```java
-// Coming soon: Java SDK
-// implementation 'com.sage:sage-sdk:1.0.0'
-```
-
----
-
-## SDK Reference
-
-### Official SDKs
-
-| Language | Status | Repository | Documentation |
-|----------|--------|------------|---------------|
-| Go |  Built-in | `pkg/` | [GoDoc](https://pkg.go.dev/github.com/sage-x-project/sage) |
-| Python |  Planned | TBD | TBD |
-| Rust |  Planned | TBD | TBD |
-| Java |  Planned | TBD | TBD |
-
-### Go SDK
-
-**Installation:**
-```bash
-go get github.com/sage-x-project/sage
-```
-
-**Usage:**
-```go
-import (
-    "github.com/sage-x-project/sage/pkg/crypto"
-    "github.com/sage-x-project/sage/pkg/session"
-    "github.com/sage-x-project/sage/pkg/signature"
-)
-
-// Generate keys
-keyPair, err := crypto.GenerateKeyPair()
-
-// Create session
-sess, err := session.NewSession(clientDID, serverDID)
-
-// Sign message
-sig, err := signature.SignMessage(message, privateKey)
-```
-
----
-
-## API Explorer
-
-### Swagger UI
-
-Interactive API documentation available via Swagger UI:
-
-```bash
-# Start Swagger UI with docker-compose
-docker-compose --profile docs up swagger-ui
-
-# Access at http://localhost:8081
-```
-
-### OpenAPI Specification
-
-Download the OpenAPI 3.0 specification:
-
-```bash
-# Raw YAML
-curl http://localhost:8081/api/openapi.yaml
-
-# JSON format
-curl http://localhost:8081/api/openapi.json
-```
-
-**File Location:** `api/openapi.yaml`
-
-### Code Generation
-
-Generate client SDKs from OpenAPI spec:
-
-```bash
-# Install openapi-generator
-npm install -g @openapitools/openapi-generator-cli
-
-# Generate Python client
-openapi-generator-cli generate \
-  -i api/openapi.yaml \
-  -g python \
-  -o sdk/python
-
-# Generate Java client
-openapi-generator-cli generate \
-  -i api/openapi.yaml \
-  -g java \
-  -o sdk/java
 ```
 
 ---

@@ -27,8 +27,6 @@ paths = [
   '''(^|/)README\.md$''',
   '''^\.gitleaksignore$''',
   '''^\.gitleaks\.toml$''',
-  '''^api/''',
-  '''^sdk/[^/]+/(README|.*\.md)$''',
 ]
 regexes = [
   # Exact RFC 8032 section 7.1 test-1 Ed25519 PUBLIC key in the

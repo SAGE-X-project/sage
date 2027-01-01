@@ -28,7 +28,6 @@ coverage:
     - "**/examples/**"
     - "tools/**"
     - "docs/**"
-    - "sdk/**"
 
 comment:
   # PR comment settings

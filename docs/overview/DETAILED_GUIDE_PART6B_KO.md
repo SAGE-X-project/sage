@@ -1,6 +1,6 @@
 # SAGE 프로젝트 상세 가이드 - Part 6B: 실전 통합 가이드
 
-> **Status note (2026-12-25).** 2장의 CLI 사용법은 지금의 도구에 맞춰 고쳤습니다. 외부 SDK 예제는 실험 단계인 `sdk/` 클라이언트의 상태와 다릅니다. SDK 상태는 루트 README의 "Multi-Language Bindings"를 기준으로 하세요.
+> **Status note (2026-12-25).** 2장의 CLI 사용법은 지금의 도구에 맞춰 고쳤습니다. 4장과 5장이 쓰는 TypeScript·Python SDK는 이 저장소에 없습니다. 다른 언어의 클라이언트는 [rs-sage-core](https://github.com/SAGE-X-project/rs-sage-core)에서 시작하세요.
 
 ## 목차
 1. [시작하기 전에](#1-시작하기-전에)
