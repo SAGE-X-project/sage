@@ -31,7 +31,6 @@ The SAGE (Secure Agent Guarantee Engine) API provides secure, decentralized comm
 - **HTTP Signatures**: RFC 9421 compliant message authentication
 - **Replay Protection**: Nonce-based prevention of replay attacks
 - **Session Management**: Efficient stateful communication channels
-- **Production-Ready**: PostgreSQL persistence, Prometheus metrics, Grafana dashboards
 
 ### Architecture
 
@@ -126,9 +125,6 @@ go mod download
 
 # Build CLI tools
 make build
-
-# Start infrastructure
-docker-compose up -d postgres redis blockchain
 ```
 
 ### 2. Generate Agent Credentials
@@ -588,39 +584,6 @@ func sendWithRetry(msg *Message) error {
     }
 }
 ```
-
----
-
-## Monitoring
-
-### Prometheus Metrics
-
-SAGE exposes metrics at `http://localhost:9090/metrics`:
-
-```promql
-# Request rate
-rate(sage_api_requests_total[5m])
-
-# Error rate
-rate(sage_api_errors_total[5m])
-
-# Response time (95th percentile)
-histogram_quantile(0.95, rate(sage_api_duration_seconds_bucket[5m]))
-
-# Active sessions
-sage_sessions_active
-```
-
-### Grafana Dashboards
-
-Pre-built dashboards available:
-
-1. **API Overview**: Request rates, errors, latencies
-2. **Sessions**: Active sessions, expiration rates
-3. **Security**: Signature failures, replay attacks
-4. **Database**: Query performance, connection pool
-
-**Access:** `http://localhost:3000` (default: admin/admin)
 
 ---
 

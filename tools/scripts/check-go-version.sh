@@ -19,7 +19,7 @@ fi
 fail=0
 bad() { echo "$1: $2; want $3" >&2; fail=1; }
 
-for f in Dockerfile deployments/docker/Dockerfile; do
+for f in Dockerfile; do
   while IFS= read -r line; do
     case $line in
       "FROM golang:$want-alpine@sha256:"*) ;;

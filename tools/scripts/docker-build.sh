@@ -97,5 +97,4 @@ docker images | grep "$IMAGE_NAME" | head -5
 echo ""
 echo -e "${YELLOW}Usage examples:${NC}"
 echo "  docker run --rm $IMAGE_NAME:$VERSION sage-crypto --version"
-echo "  docker-compose up -d"
 echo "  docker run -it $IMAGE_NAME:$VERSION /bin/sh"

@@ -224,6 +224,6 @@ Replaced by Decision 11.
 
 - `pkg/agent/did/solana` and `pkg/agent/crypto/chain/solana`: deleted. `ethereum` is the only chain that 0.9.0-draft.1.1 can resolve; the specification does not define how to look up an agent on Solana.
 
-- `deployments/`: stays.
+- `deployments/`: deleted, except `deployments/migrations`, which belongs to `pkg/storage`. It started a server that this repository does not have. The `Dockerfile` in the root folder, which makes the released image, stays.
 
 **Consequence.** Programs that import a removed package do not build with v1.6.0. They stay on v1.5.2 or move to the replacement that `CHANGELOG.md` names. Repositories of the organisation that still need a part of the old library move first, so it leaves in several pull requests.
