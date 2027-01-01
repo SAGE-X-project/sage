@@ -83,6 +83,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `pkg/telemetry/logger`. Replacement: `log/slog`. The core reports through the `Tracer` of `core/obs`, and `obs.SlogTracer` writes to a `*slog.Logger`.
 - `pkg/agent/crypto/rotation`. Replacement: keys with names in `adapters/keystore/file`, and `sage-did key add` and `key revoke`.
 - `sage-crypto sign`, `verify`, `rotate` and `address`, and `sage-did list`, `debug`, `verify`, `key list`, `key approve` and `key verify-pop`. To rotate a key, generate one under another name and replace it in the registry (`sage-did key --help`).
+- `pkg/agent/transport/http` and `pkg/agent/transport/websocket`. Replacement: `core/httpwire` and `adapters/websocket`.
 - `sage-did card validate` and `card show`. `card generate` makes draft.1 cards now, and `card verify` checks one against the registry.
 - The RPC provider and the transaction helpers of `pkg/blockchain/ethereum` (`Provider`, `Endpoint`, `EthClient`). Replacement: `adapters/registry/ethereum` for the registry of SAGE; none for other contracts.
 - `pkg/agent/crypto/vault` (`FileVault`, `MemoryVault`): nothing in the repository used it outside tests, and it kept different names in one file (`a/k` and `b/k`). There is no migration: its files hold a key without saying which agent or algorithm it is for. Use `adapters/keystore/file`.
