@@ -57,7 +57,23 @@ jobs:
         with:
           go-version: ${{ env.GO_VERSION }}
           cache: true
+          cache-dependency-path: |
+            go.sum
+            adapters/registry/ethereum/chaintest/go.sum
 
+      # The Ethereum adapter, and sage-did and sage-crypto as programs built from
+      # this commit, against a chain in the test process that has the registry
+      # contract. It needs no service of this job.
+      - name: Run the adapter and the tools against a chain
+        working-directory: adapters/registry/ethereum/chaintest
+        # grep fails when a test did not run or was skipped.
+        run: |
+          set -o pipefail
+          go test -count=1 -v -timeout 10m . | tee "$RUNNER_TEMP/chaintest.log"
+          grep '^--- PASS: TestLifeOfAnAgent ' "$RUNNER_TEMP/chaintest.log"
+          grep '^--- PASS: TestTools ' "$RUNNER_TEMP/chaintest.log"
+
+      # The code outside of core/ and adapters/, with a Hardhat node and Redis.
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
