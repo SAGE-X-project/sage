@@ -1,5 +1,7 @@
 # SAGE 명세서 검증 매트릭스
 
+> **Archived on 2027-01-01** (formerly `docs/test/SPECIFICATION_VERIFICATION_MATRIX.md`). This document is kept for history only: the record of October 2025 for the 83 test items of `feature_list.docx`, with the seven sections below `sections/`. The code that it names was removed in v1.6.0.
+
 > 이 문서는 2025년 10월의 이전 코드(`pkg/`)를 다루며 SAGE 0.9.0은 다루지 않는다. 아래의 "100%"와
 > "83/83"은 그때 적은 값이고, 일부 항목은 해당하는 테스트가 없었다. 항목을 한 번에 돌리던 스크립트와
 > `tests/`의 통합 테스트는 v1.6.0에서 없어졌고 git 기록에 남아 있다.

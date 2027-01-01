@@ -1,6 +1,6 @@
 ## 6. CLI 도구
 
-> **2026-12-25에 다시 썼다.** 두 도구를 SAGE 0.9.0-draft.1.1에 맞춰 새로 만들면서 명령이 바뀌었다. 2025-10-25에 옛 명령으로 확인한 기록은 git 이력에 있다. 명령의 사용법은 [CLI 안내서](../../cli/cli-guide-ko.md)에 있다.
+> **2026-12-25에 다시 썼다.** 두 도구를 SAGE 0.9.0-draft.1.1에 맞춰 새로 만들면서 명령이 바뀌었다. 2025-10-25에 옛 명령으로 확인한 기록은 git 이력에 있다. 명령의 사용법은 [CLI 안내서](../../../../cli/cli-guide-ko.md)에 있다.
 
 ### 6.1 시험항목과 지금의 명령
 
@@ -70,7 +70,7 @@ did:sage:ethereum:test  account        secp256k1
 
 ### 6.4 sage-did 직접 실행하기
 
-레지스트리 컨트랙트, 이더가 든 account 키, 네트워크 파일이 필요하다. `register`는 `commit`을 실행하고 1분이 지나야 하고, `activate`는 활성화 대기 시간이 지나야 한다. 준비하는 방법은 [CLI 안내서](../../cli/cli-guide-ko.md#네트워크-파일)에 있다.
+레지스트리 컨트랙트, 이더가 든 account 키, 네트워크 파일이 필요하다. `register`는 `commit`을 실행하고 1분이 지나야 하고, `activate`는 활성화 대기 시간이 지나야 한다. 준비하는 방법은 [CLI 안내서](../../../../cli/cli-guide-ko.md#네트워크-파일)에 있다.
 
 ```bash
 sage-did commit did:sage:ethereum:my-agent --name "My agent" --endpoint https://agent.example

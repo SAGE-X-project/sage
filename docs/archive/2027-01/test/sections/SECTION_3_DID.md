@@ -29,7 +29,7 @@ echo test-passphrase > "$T/pass"
   --keys "$T/keys" --passphrase-file "$T/pass"
 ```
 
-에이전트를 등록하는 명령은 [CLI 안내서](../../cli/cli-guide-ko.md#에이전트-등록하기)에 있다.
+에이전트를 등록하는 명령은 [CLI 안내서](../../../../cli/cli-guide-ko.md#에이전트-등록하기)에 있다.
 
 **예상 결과**:
 

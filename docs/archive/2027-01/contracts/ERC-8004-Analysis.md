@@ -1,5 +1,7 @@
 # EIP-8004 (ERC-8004): Trustless Agents 상세 분석 리포트
 
+> **Archived on 2027-01-01** (formerly `docs/contracts/ERC-8004-Analysis.md`). This document is kept for history only: an analysis of the draft ERC-8004 of October 2025.
+
 ## 개요
 
 ### 기본 정보

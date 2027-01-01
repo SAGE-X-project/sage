@@ -152,11 +152,6 @@ docker-build:
 	@echo "Building Docker image..."
 	@bash ./tools/scripts/docker-build.sh
 
-.PHONY: docker-run
-docker-run:
-	@echo "Running Docker container..."
-	@bash ./tools/scripts/docker-run.sh
-
 # Clean build artifacts
 .PHONY: clean
 clean:
@@ -399,7 +394,6 @@ help:
 	@echo ""
 	@echo "Docker targets:"
 	@echo "  make docker-build - Build Docker image"
-	@echo "  make docker-run   - Run Docker container"
 	@echo ""
 	@echo "Utility targets:"
 	@echo "  make clean          - Remove build artifacts"

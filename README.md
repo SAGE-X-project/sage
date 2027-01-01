@@ -327,7 +327,7 @@ After a change to a Go block of this file, change the same region in `internal/r
 - API: `go doc` for each package, for example `(cd core && go doc -all ./httpwire)`
 - [CI and the versions of the specification](docs/dev/ci-version-suites.md)
 - [Changelog](CHANGELOG.md)
-- [Index of all documents](docs/INDEX.md). Most of the others describe the earlier code.
+- [Index of all documents](docs/INDEX.md). The others are for contributors, for later drafts, or records of earlier work.
 
 ## Contributing and support
 

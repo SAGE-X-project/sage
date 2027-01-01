@@ -1,5 +1,7 @@
 # SAGE vs ERC-8004: 핵심 차이점 분석
 
+> **Archived on 2027-01-01** (formerly `docs/contracts/SAGE-vs-ERC8004-Comparison.md`). This document is kept for history only: a comparison of October 2025 between the draft ERC-8004 and the SAGE of that time.
+
 ## 핵심 발견사항
 
 **ERC-8004는 Agent Management에 집중하고, SAGE는 Message Integrity까지 보장합니다.**
