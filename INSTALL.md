@@ -176,7 +176,7 @@ sage-did --help
 
 ## LGPL-3.0 Compliance
 
-SAGE is consumed as a Go module (and as the `sage-crypto`, `sage-did`, `sage-verify` binaries); there is no separate C library. Under LGPL-3.0 a user who modifies SAGE relinks by rebuilding their Go program against the modified module (`replace` directive or a fork), which the sections below describe in terms of source provision and installation information.
+SAGE is consumed as a Go module (and as the `sage-crypto` and `sage-did` binaries); there is no separate C library. Under LGPL-3.0 a user who modifies SAGE relinks by rebuilding their Go program against the modified module (`replace` directive or a fork), which the sections below describe in terms of source provision and installation information.
 
 ### Source Code Provision
 

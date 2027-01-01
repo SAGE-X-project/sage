@@ -38,7 +38,7 @@ SECTIONS = [
     ("Go packages", "Package-level READMEs under pkg/ and internal/.",
      lambda p: (p.startswith("pkg/") or p.startswith("internal/")) and p.endswith("README.md")
      or p.startswith("docs/crypto/") or p.startswith("docs/did/")),
-    ("Command-line tools", "sage-crypto, sage-did and sage-verify.",
+    ("Command-line tools", "sage-crypto and sage-did.",
      lambda p: p.startswith("docs/cli/")),
     ("Smart contracts", "Contract-facing guides; the contracts themselves live in github.com/SAGE-X-project/sage-contracts.",
      lambda p: p.startswith("docs/contracts/")),
@@ -59,7 +59,6 @@ SECTIONS = [
 CLI_TOOLS = [
     ("sage-crypto", "an encrypted store for the keys of agents: generate, import (hex, JWK, PEM), show, list, delete"),
     ("sage-did", "agents in the registry: commit, register, activate, update, close, keys, cards, and what a verifier accepts"),
-    ("sage-verify", "health, blockchain and system checks; `deployment` prints the configuration and deployment record for a network and tests the RPC and registry code"),
 ]
 
 

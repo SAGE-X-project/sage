@@ -3,7 +3,6 @@
 # Variables
 CRYPTO_BINARY=sage-crypto
 DID_BINARY=sage-did
-VERIFY_BINARY=sage-verify
 BUILD_DIR=build
 BIN_DIR=$(BUILD_DIR)/bin
 CMD_DIR=cmd
@@ -57,7 +56,7 @@ build: build-binaries
 
 # Build core binaries
 .PHONY: build-binaries
-build-binaries: build-crypto build-did build-verify
+build-binaries: build-crypto build-did
 
 # Build all binaries for all platforms
 .PHONY: build-all-platforms
@@ -89,10 +88,6 @@ build-platform:
 		-ldflags "$(LDFLAGS) $(BUILD_LDFLAGS)" \
 		-o $(DIST_DIR)/$(GOOS)-$(GOARCH)/$(DID_BINARY)$(if $(filter windows,$(GOOS)),.exe,) \
 		./$(CMD_DIR)/$(DID_BINARY)
-	@GOTOOLCHAIN=$(GOTOOLCHAIN) CGO_ENABLED=0 GOOS=$(GOOS) GOARCH=$(GOARCH) $(GO) build $(GOFLAGS) -trimpath \
-		-ldflags "$(LDFLAGS) $(BUILD_LDFLAGS)" \
-		-o $(DIST_DIR)/$(GOOS)-$(GOARCH)/$(VERIFY_BINARY)$(if $(filter windows,$(GOOS)),.exe,) \
-		./$(CMD_DIR)/$(VERIFY_BINARY)
 	@echo "Build complete: $(DIST_DIR)/$(GOOS)-$(GOARCH)/"
 
 # Make cannot know whether a tool in $(BIN_DIR) is up to date, so it asks Go every
@@ -132,17 +127,6 @@ $(BIN_DIR)/$(DID_BINARY): FORCE
 	$(GO) build $(GOFLAGS) -ldflags "$(LDFLAGS) $(MAIN_BUILD_LDFLAGS)" -o $(BIN_DIR)/$(DID_BINARY) ./$(CMD_DIR)/$(DID_BINARY)
 	@echo "Build complete: $(BIN_DIR)/$(DID_BINARY)"
 
-# Build sage-verify binary
-.PHONY: build-verify
-build-verify: $(BIN_DIR)/$(VERIFY_BINARY)
-
-$(BIN_DIR)/$(VERIFY_BINARY): FORCE
-	@echo "Building $(VERIFY_BINARY)..."
-	@echo "Version: $(VERSION) | Commit: $(GIT_COMMIT) | Branch: $(GIT_BRANCH)"
-	@mkdir -p $(BIN_DIR)
-	$(GO) build $(GOFLAGS) -ldflags "$(LDFLAGS) $(MAIN_BUILD_LDFLAGS)" -o $(BIN_DIR)/$(VERIFY_BINARY) ./$(CMD_DIR)/$(VERIFY_BINARY)
-	@echo "Build complete: $(BIN_DIR)/$(VERIFY_BINARY)"
-
 # Run tests
 .PHONY: test
 test:
@@ -154,12 +138,6 @@ test:
 test-crypto:
 	@echo "Running crypto package tests..."
 	$(GO) test -v ./pkg/agent/crypto/...
-
-# Run health checker tests
-.PHONY: test-health
-test-health:
-	@echo "Testing Health Checker..."
-	$(GO) test -v ./pkg/health -count=1
 
 # Run benchmarks
 .PHONY: bench
@@ -217,7 +195,7 @@ clean:
 	@rm -rf $(BUILD_DIR)
 	@rm -rf $(DIST_DIR)
 	@rm -f $(BINARY_NAME)
-	@rm -f sage-crypto sage-did sage-verify
+	@rm -f sage-crypto sage-did
 	@rm -f test_output.tmp
 	@rm -f coverage.out coverage.html
 	@rm -f *.test
@@ -433,7 +411,6 @@ help:
 	@echo "  make build-binaries     - Build all CLI binaries"
 	@echo "  make build-crypto       - Build sage-crypto binary only"
 	@echo "  make build-did          - Build sage-did binary only"
-	@echo "  make build-verify       - Build sage-verify binary only"
 	@echo ""
 	@echo "Cross-platform build targets:"
 	@echo "  make build-all-platforms         - Build binaries for all platforms"
@@ -447,7 +424,6 @@ help:
 	@echo "Test targets:"
 	@echo "  make test          - Run all tests"
 	@echo "  make test-crypto   - Run crypto package tests only"
-	@echo "  make test-health   - Run health checker tests"
 	@echo ""
 	@echo "Benchmark targets:"
 	@echo "  make bench            - Run all benchmarks"

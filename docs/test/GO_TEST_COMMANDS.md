@@ -390,12 +390,6 @@ go test -v ./...
 go test -cover ./...
 ```
 
-### 9.4 헬스 체크 테스트
-
-```bash
-go test -v github.com/sage-x-project/sage/pkg/health
-```
-
 ---
 
 ## 테스트 실행 팁

@@ -84,6 +84,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `sage-did card validate` and `card show`. `card generate` makes draft.1 cards now, and `card verify` checks one against the registry.
 - `pkg/agent/crypto/vault` (`FileVault`, `MemoryVault`): nothing in the repository used it outside tests, and it kept different names in one file (`a/k` and `b/k`). There is no migration: its files hold a key without saying which agent or algorithm it is for. Use `adapters/keystore/file`.
 - **Breaking:** `pkg/agent/handshake` (the deprecated four-phase handshake) and its session adapter `internal/session_creator.go`. The server did not check the nonce and timestamp of a message and its peer cache had no size limit. Use `pkg/agent/hpke`.
+- `sage-verify` and `pkg/health`. Replacement: none for the health checks. `sage-did resolve` checks the nodes of the network file and prints the judgement of a verifier.
 - The cgo library `lib/` (exported only a hard-coded version string and two no-op functions; never built in CI) with its Makefile targets and the library sections of `docs/BUILD.md` and `INSTALL.md`; `make package` / `make release` no longer depend on it. The simulation-only random tester (`cmd/random-test`, `tests/random`) and the unused message-validation packages `core/message/{dedupe,order,validator}` (replaced by `session.ReplayGuard` and the RFC 9421 verifiers).
 
 ### Fixed

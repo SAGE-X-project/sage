@@ -210,7 +210,7 @@ Replaced by Decision 11.
 
 **What nothing replaces.**
 
-- `cmd/sage-verify`, `pkg/health` and `internal/config`: stay.
+- `cmd/sage-verify`, `pkg/health` and `internal/config`: deleted. `sage-verify` was the only user of the two packages, and it reports about a configuration that the tools of 0.9.0 do not use. They take their networks from a JSON file and check the chain themselves.
 
 - The RPC provider in `pkg/blockchain/ethereum`: stays.
 

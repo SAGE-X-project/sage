@@ -88,7 +88,6 @@ make build
 # Build specific binary
 make build-crypto      # sage-crypto CLI
 make build-did         # sage-did CLI
-make build-verify      # sage-verify CLI
 ```
 
 **Output:**
@@ -110,28 +109,22 @@ make build-all-platforms
 build/dist/
 ├── linux-amd64/
 │   ├── sage-crypto
-│   ├── sage-did
-│   └── sage-verify
+│   └── sage-did
 ├── linux-arm64/
 │   ├── sage-crypto
-│   ├── sage-did
-│   └── sage-verify
+│   └── sage-did
 ├── darwin-amd64/
 │   ├── sage-crypto
-│   ├── sage-did
-│   └── sage-verify
+│   └── sage-did
 ├── darwin-arm64/
 │   ├── sage-crypto
-│   ├── sage-did
-│   └── sage-verify
+│   └── sage-did
 ├── windows-amd64/
 │   ├── sage-crypto.exe
-│   ├── sage-did.exe
-│   └── sage-verify.exe
+│   └── sage-did.exe
 └── windows-arm64/
     ├── sage-crypto.exe
-    ├── sage-did.exe
-    └── sage-verify.exe
+    └── sage-did.exe
 ```
 
 ### Build for Specific Platform

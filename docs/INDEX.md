@@ -102,13 +102,12 @@ Package-level READMEs under pkg/ and internal/.
 
 ## Command-line tools
 
-sage-crypto, sage-did and sage-verify.
+sage-crypto and sage-did.
 
 | Binary | Purpose |
 |---|---|
 | `sage-crypto` (`cmd/sage-crypto`) | an encrypted store for the keys of agents: generate, import (hex, JWK, PEM), show, list, delete |
 | `sage-did` (`cmd/sage-did`) | agents in the registry: commit, register, activate, update, close, keys, cards, and what a verifier accepts |
-| `sage-verify` (`cmd/sage-verify`) | health, blockchain and system checks; `deployment` prints the configuration and deployment record for a network and tests the RPC and registry code |
 
 Guides:
 
@@ -151,7 +150,6 @@ Test guides and specification verification records.
 | [`docs/test/sections/SECTION_6_CLI.md`](test/sections/SECTION_6_CLI.md) | SECTION_6_CLI (CLI test items 6.x verification record) | MIXED |
 | [`docs/test/sections/SECTION_7_SESSION.md`](test/sections/SECTION_7_SESSION.md) | SECTION_7_SESSION (Session test items 7.x verification record) | CURRENT |
 | [`docs/test/sections/SECTION_8_HPKE.md`](test/sections/SECTION_8_HPKE.md) | SECTION_8_HPKE (HPKE test items 8.x verification record) | CURRENT |
-| [`docs/test/sections/SECTION_9_HEALTH.md`](test/sections/SECTION_9_HEALTH.md) | 1. Hardhat 노드 시작 (별도 터미널) (Health-check test items 9.x record and overall run summary) | CURRENT |
 
 ## Operations
 
