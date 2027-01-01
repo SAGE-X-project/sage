@@ -216,7 +216,7 @@ Replaced by Decision 11.
 
 - `tools/benchmark`, `tools/analyze` and `tools/loadtest`: deleted, and not moved to a `sage-bench`. The benchmarks measure the old library, the load tests a server that this repository does not have.
 
-- `pkg/oidc`: stays.
+- `pkg/oidc`: deleted. 0.9.0 has no part that uses tokens of an identity provider.
 
 - `pkg/storage`: stays.
 
