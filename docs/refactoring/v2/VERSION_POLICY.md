@@ -26,7 +26,7 @@ Nothing tracks a moving branch except the spec vector checkouts listed as
 | `sage` CI, `rs-sage-core` CI, `sage-inspector` CI | `sage-spec` | `actions/checkout` of `SAGE-X-project/sage-spec` at `ref: main` (to fix: pin `ref:` to the spec tag the implementation claims) | PR that bumps the ref |
 | `sage-gateway`, `sage-inspector` | `sage` | `go.mod` pseudo-version or tag | `go get github.com/sage-x-project/sage@vX.Y.Z` in a PR |
 | `sage-sdk-*` | `rs-sage-core` | crate version / header + `.wasm` from a release | release of the SDK |
-| implementations | `sage-spec` | a `spec` declaration: `sage` README + `pkg/vectors` (suite list), `rs-sage-core` README, gateway/inspector README; must name the spec version whose vectors CI runs | PR that bumps the ref above |
+| implementations | `sage-spec` | a `spec` declaration: `sage` README + `core/vectors/suites` (suite list), `rs-sage-core` README, gateway/inspector README; must name the spec version whose vectors CI runs | PR that bumps the ref above |
 
 ## 3. Compatibility matrix
 

@@ -84,6 +84,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The mock types `Resolver`, `DIDCache`, `DIDDocument` and `ParsedDID` of `pkg/agent/did/ethereum`, which returned `"mock-public-key"` for every DID.
 - `pkg/telemetry/logger`. Replacement: `log/slog`. The core reports through the `Tracer` of `core/obs`, and `obs.SlogTracer` writes to a `*slog.Logger`.
 - `pkg/agent/crypto/rotation`. Replacement: keys with names in `adapters/keystore/file`, and `sage-did key add` and `key revoke`.
+- `pkg/vectors`. Replacement: `core/vectors` and `core/vectors/suites`, which `sage-vectors` uses. They have the 212 vectors of 0.9.0-draft.1.1, and the 26 of the removed package are among them.
 - `sage-crypto sign`, `verify`, `rotate` and `address`, and `sage-did list`, `debug`, `verify`, `key list`, `key approve` and `key verify-pop`. To rotate a key, generate one under another name and replace it in the registry (`sage-did key --help`).
 - `pkg/storage` (memory and PostgreSQL) with `deployments/migrations`, the `db-*` targets and `docs/DATABASE.md`. Replacement: none for PostgreSQL. The core keeps its sessions itself, and a server with several processes implements the `Store` interface of `core/replay` over a database of its choice.
 - `pkg/agent/transport/http` and `pkg/agent/transport/websocket`. Replacement: `core/httpwire` and `adapters/websocket`.
