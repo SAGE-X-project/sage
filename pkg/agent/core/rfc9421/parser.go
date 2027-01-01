@@ -97,7 +97,7 @@ func ParseSignature(input string) (map[string][]byte, error) {
 		sigValue := strings.TrimSpace(parts[1])
 
 		// RFC 8941 byte sequence format: :base64:
-		if !strings.HasPrefix(sigValue, ":") || !strings.HasSuffix(sigValue, ":") {
+		if len(sigValue) < 2 || !strings.HasPrefix(sigValue, ":") || !strings.HasSuffix(sigValue, ":") {
 			return nil, fmt.Errorf("invalid byte sequence format for signature '%s'", sigName)
 		}
 
@@ -150,7 +150,7 @@ func parseSignatureValue(value string) (*SignatureInputParams, error) {
 // parseComponents parses the component list
 func parseComponents(componentStr string) ([]string, error) {
 	var components []string
-	current := ""
+	var current strings.Builder
 	inQuote := false
 	depth := 0
 
@@ -158,26 +158,26 @@ func parseComponents(componentStr string) ([]string, error) {
 		switch ch {
 		case '"':
 			inQuote = !inQuote
-			current += string(ch)
+			current.WriteRune(ch)
 		case ';':
 			// Semicolon is part of structured components like "@query-param";name="id"
-			current += string(ch)
+			current.WriteRune(ch)
 		case ' ', '\t':
 			if inQuote || depth > 0 {
-				current += string(ch)
-			} else if current != "" {
+				current.WriteRune(ch)
+			} else if current.Len() > 0 {
 				// End of component
-				components = append(components, current)
-				current = ""
+				components = append(components, current.String())
+				current.Reset()
 			}
 		default:
-			current += string(ch)
+			current.WriteRune(ch)
 		}
 	}
 
 	// Handle any remaining component
-	if current != "" {
-		components = append(components, current)
+	if current.Len() > 0 {
+		components = append(components, current.String())
 	}
 
 	if inQuote {
@@ -219,6 +219,9 @@ func parseParameters(paramStr string, params *SignatureInputParams) error {
 
 		// Remove quotes if present
 		if strings.HasPrefix(value, "\"") && strings.HasSuffix(value, "\"") {
+			if len(value) < 2 {
+				return fmt.Errorf("invalid quoted string format for parameter '%s'", key)
+			}
 			value = value[1 : len(value)-1]
 		}
 
@@ -252,7 +255,7 @@ func parseParameters(paramStr string, params *SignatureInputParams) error {
 // splitSignatures splits multiple signatures by comma, handling nested structures
 func splitSignatures(input string) []string {
 	var signatures []string
-	current := ""
+	var current strings.Builder
 	depth := 0
 	inQuote := false
 
@@ -260,35 +263,37 @@ func splitSignatures(input string) []string {
 		switch ch {
 		case '"':
 			inQuote = !inQuote
-			current += string(ch)
+			current.WriteRune(ch)
 		case '(':
 			if !inQuote {
 				depth++
 			}
-			current += string(ch)
+			current.WriteRune(ch)
 		case ')':
 			if !inQuote {
 				depth--
 			}
-			current += string(ch)
+			current.WriteRune(ch)
 		case ',':
 			if !inQuote && depth == 0 {
-				signatures = append(signatures, current)
-				current = ""
+				signatures = append(signatures, current.String())
+				current.Reset()
 			} else {
-				current += string(ch)
+				current.WriteRune(ch)
 			}
 		default:
-			current += string(ch)
+			current.WriteRune(ch)
 		}
 	}
 
-	if current != "" {
-		signatures = append(signatures, current)
+	if current.Len() > 0 {
+		signatures = append(signatures, current.String())
 	}
 
 	return signatures
 }
+
+var queryParamName = regexp.MustCompile(`name\s*=\s*"([^"]+)"`)
 
 // parseQueryParam extracts the parameter name from a @query-param component
 func parseQueryParam(component string) (string, error) {
@@ -301,8 +306,7 @@ func parseQueryParam(component string) (string, error) {
 	}
 
 	// Find the name parameter
-	re := regexp.MustCompile(`name\s*=\s*"([^"]+)"`)
-	matches := re.FindStringSubmatch(component)
+	matches := queryParamName.FindStringSubmatch(component)
 	if len(matches) < 2 {
 		return "", fmt.Errorf("missing name parameter in @query-param")
 	}

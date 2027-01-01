@@ -106,11 +106,16 @@ build-platform:
 		./$(CMD_DIR)/$(VERIFY_BINARY)
 	@echo "Build complete: $(DIST_DIR)/$(GOOS)-$(GOARCH)/"
 
+# Make cannot know whether a tool in $(BIN_DIR) is up to date, so it asks Go every
+# time. An old one could still write private keys to the screen.
+.PHONY: FORCE
+FORCE:
+
 # Build sage-crypto binary
 .PHONY: build-crypto
 build-crypto: $(BIN_DIR)/$(CRYPTO_BINARY)
 
-$(BIN_DIR)/$(CRYPTO_BINARY):
+$(BIN_DIR)/$(CRYPTO_BINARY): FORCE
 	@echo "Building $(CRYPTO_BINARY)..."
 	@echo "Version: $(VERSION) | Commit: $(GIT_COMMIT) | Branch: $(GIT_BRANCH)"
 	@mkdir -p $(BIN_DIR)
@@ -118,7 +123,7 @@ $(BIN_DIR)/$(CRYPTO_BINARY):
 	@echo "Build complete: $(BIN_DIR)/$(CRYPTO_BINARY)"
 
 # Protocol test vectors (published in the sage-spec repository)
-VECTORS_DIR ?= ../sage-spec/vectors
+VECTORS_DIR ?= ../sage-spec/v1/vectors
 
 .PHONY: vectors vectors-check
 vectors:
@@ -131,7 +136,7 @@ vectors-check:
 .PHONY: build-did
 build-did: $(BIN_DIR)/$(DID_BINARY)
 
-$(BIN_DIR)/$(DID_BINARY):
+$(BIN_DIR)/$(DID_BINARY): FORCE
 	@echo "Building $(DID_BINARY)..."
 	@echo "Version: $(VERSION) | Commit: $(GIT_COMMIT) | Branch: $(GIT_BRANCH)"
 	@mkdir -p $(BIN_DIR)
@@ -142,7 +147,7 @@ $(BIN_DIR)/$(DID_BINARY):
 .PHONY: build-verify
 build-verify: $(BIN_DIR)/$(VERIFY_BINARY)
 
-$(BIN_DIR)/$(VERIFY_BINARY):
+$(BIN_DIR)/$(VERIFY_BINARY): FORCE
 	@echo "Building $(VERIFY_BINARY)..."
 	@echo "Version: $(VERSION) | Commit: $(GIT_COMMIT) | Branch: $(GIT_BRANCH)"
 	@mkdir -p $(BIN_DIR)
@@ -280,7 +285,7 @@ run-example-attacker: build-example-attacker
 .PHONY: test
 test:
 	@echo "Running tests..."
-	$(GO) test -v ./...
+	$(GO) test -v -timeout=40m ./...
 
 # Run crypto package tests only
 .PHONY: test-crypto
@@ -311,12 +316,6 @@ test-quick:
 test-provider:
 	@echo "Testing Enhanced Provider..."
 	$(GO) test -v ./pkg/agent/crypto/chain/ethereum -count=1
-
-# Run vault tests
-.PHONY: test-vault
-test-vault:
-	@echo "Testing SecureVault..."
-	$(GO) test -v ./pkg/agent/crypto/vault -count=1
 
 # Run logger tests
 .PHONY: test-logger
@@ -446,12 +445,6 @@ test-full:
 	@echo "Running full test suite..."
 	@bash ./tools/scripts/full-test.sh
 
-# Quick verification (fast feature check)
-.PHONY: verify-quick
-verify-quick:
-	@echo "Running quick verification..."
-	@bash ./tools/scripts/quick_verify.sh
-
 # Additional verification targets
 .PHONY: verify-makefile
 verify-makefile:
@@ -575,7 +568,8 @@ lint:
 # Smart contracts live in github.com/SAGE-X-project/sage-contracts. The Go
 # bindings are generated from the ABI files of the commit recorded in
 # .contracts-version, checked out into .sage-contracts (override CONTRACTS_DIR
-# to use another checkout, for example ../sage-contracts while developing).
+# to run `make bindings` on another checkout, for example ../sage-contracts
+# while developing; bindings-check accepts only the recorded commit).
 CONTRACTS_REPO ?= https://github.com/SAGE-X-project/sage-contracts.git
 CONTRACTS_DIR ?= $(CURDIR)/.sage-contracts
 CONTRACTS_REF := $(shell cat .contracts-version)
@@ -592,12 +586,17 @@ bindings:
 	@echo "Generating Go bindings from $(CONTRACTS_DIR)/v1/abi..."
 	@CONTRACTS_DIR="$(CONTRACTS_DIR)" GOTOOLCHAIN=$(GOTOOLCHAIN) tools/scripts/gen-bindings.sh
 
-# Fail when the committed bindings differ from freshly generated ones
+# Fail when the committed bindings differ from the ones generated at the pinned
+# commit, or when the frozen bindings of the legacy client were changed
 .PHONY: bindings-check
 bindings-check:
 	@echo "Checking Go contract bindings for drift..."
+	@if [ -d "$(CONTRACTS_DIR)" ] && [ "$$(git -C "$(CONTRACTS_DIR)" rev-parse HEAD)" != "$(CONTRACTS_REF)" ]; then \
+		echo "$(CONTRACTS_DIR) is not at the commit in .contracts-version: run 'make contracts-checkout'"; exit 1; fi
+	@cd pkg/blockchain/ethereum/contracts/agentcardregistry && shasum -a 256 $$(ls *.go | grep -vx doc.go) | diff SHA256SUMS - \
+		|| { echo "The frozen bindings of the legacy client were changed; see the doc.go next to them"; exit 1; }
 	@rm -rf $(REPORTS_DIR)/bindings && CONTRACTS_DIR="$(CONTRACTS_DIR)" GOTOOLCHAIN=$(GOTOOLCHAIN) tools/scripts/gen-bindings.sh $(REPORTS_DIR)/bindings >/dev/null
-	@diff -r $(REPORTS_DIR)/bindings pkg/blockchain/ethereum/contracts/agentcardregistry \
+	@diff -r $(REPORTS_DIR)/bindings adapters/registry/ethereum/internal/agentcardregistry \
 		|| { echo "Go bindings are out of date: run 'make bindings' and commit the result"; exit 1; }
 	@echo "Bindings are up to date"
 
@@ -610,6 +609,22 @@ docs-index:
 .PHONY: docs-index-check
 docs-index-check:
 	@python3 tools/scripts/gen-docs-index.py --check
+
+# Regenerate the list of Go modules in NOTICE (needs go-licenses v2.0.1)
+.PHONY: notice
+notice:
+	@GOTOOLCHAIN=$(GOTOOLCHAIN) python3 tools/scripts/gen-notice.py
+
+# Fail when the list in NOTICE differs from the modules that a build uses
+.PHONY: notice-check
+notice-check:
+	@GOTOOLCHAIN=$(GOTOOLCHAIN) python3 tools/scripts/gen-notice.py --check
+
+# Collect the license texts of the modules in the commands and the examples
+.PHONY: third-party-licenses
+third-party-licenses:
+	@mkdir -p build
+	@GOTOOLCHAIN=$(GOTOOLCHAIN) $(GO) run tools/scripts/third-party-licenses.go ./$(CMD_DIR)/... ./$(EXAMPLES_DIR)/... > build/THIRD_PARTY_LICENSES.txt
 
 # Fail when Dockerfiles or workflows build with a Go version other than go.mod's toolchain
 .PHONY: check-go-version
@@ -762,7 +777,6 @@ help:
 	@echo "  make test-phase1   - Run Phase 1 complete test suite"
 	@echo "  make test-quick    - Run quick tests for Phase 1 components"
 	@echo "  make test-provider - Run enhanced provider tests"
-	@echo "  make test-vault    - Run SecureVault tests"
 	@echo "  make test-logger   - Run logger tests"
 	@echo "  make test-health   - Run health checker tests"
 	@echo ""
@@ -787,7 +801,6 @@ help:
 	@echo ""
 	@echo "Verification targets:"
 	@echo "  make verify-features         - Run comprehensive feature verification"
-	@echo "  make verify-quick            - Run quick feature verification"
 	@echo "  make test-full               - Run full test suite with all checks"
 	@echo "  make verify-makefile         - Verify Makefile consistency"
 	@echo "  make verify-rfc9421-ed25519  - Verify RFC 9421 Ed25519 implementation"

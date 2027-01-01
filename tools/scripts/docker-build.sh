@@ -13,7 +13,7 @@ NC='\033[0m'
 
 # Configuration
 IMAGE_NAME="${IMAGE_NAME:-sage-backend}"
-VERSION="${VERSION:-$(git describe --tags --always --dirty 2>/dev/null || echo 'dev')}"
+VERSION="${VERSION:-$(git describe --tags --match 'v*' --always --dirty 2>/dev/null || echo 'dev')}"
 BUILD_DATE="$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
 PLATFORMS="${PLATFORMS:-linux/amd64,linux/arm64}"
 

@@ -35,7 +35,7 @@ Thank you for your interest in contributing to SAGE (Secure Agent Guarantee Engi
 
 ### Prerequisites
 
-- **Go 1.26.8+**: Required for backend development (see [docs/GO_VERSION_REQUIREMENT.md](docs/GO_VERSION_REQUIREMENT.md))
+- **Go 1.26 or 1.27**: Required for backend development (see [docs/GO_VERSION_REQUIREMENT.md](docs/GO_VERSION_REQUIREMENT.md))
 - **Node.js 22+**: Required for smart contract development
 - **Git**: Version control
 - **Make**: Build automation
@@ -169,7 +169,7 @@ solana-test-validator
 
 **`main` branch** (enforced by a repository ruleset):
 - Changes only through pull requests; 1 approving review (administrators may bypass for their own PRs)
-- Required status checks: Go Tests, Lint, Build (ubuntu-latest), Smart Contract Tests, Integration Tests
+- Required status checks: Go Tests, Lint, Build (ubuntu-latest), Contract Bindings (sage-contracts), Integration Tests
 - Branch must be up to date with `main`; linear history (squash or rebase merges)
 - No force pushes or deletion
 

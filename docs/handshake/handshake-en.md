@@ -1,5 +1,7 @@
 # SAGE Handshake Package
 
+> **Removed.** The four-phase `pkg/agent/handshake` package described here has been deleted from this repository. This document is kept as a record of the old protocol. Use the HPKE handshake: [hpke-based-handshake-en.md](./hpke-based-handshake-en.md).
+
 This Go package from the SAGE (Secure Agent Guarantee Engine) project provides the pre-negotiation required for secure session communication.
 
 ## Key Features

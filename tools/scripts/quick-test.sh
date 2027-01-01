@@ -45,9 +45,6 @@ run_test "./core/rfc9421" "RFC 9421 HTTP Message Signatures"
 # Key management
 run_test "./crypto/keys" "Cryptographic key management"
 
-# Secure storage
-run_test "./crypto/vault" "Secure vault storage"
-
 # Message validation
 run_test "./core/message/validator" "Message validation"
 

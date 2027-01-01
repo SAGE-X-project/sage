@@ -44,7 +44,25 @@ print_skip() {
     echo -e "       ${YELLOW}$1${NC}"
 }
 
-# 테스트 실행 함수
+# go test는 -run에 맞는 테스트가 없거나 모두 건너뛰어도 성공으로 끝난다. 그런 항목은
+# 아무것도 검증하지 않았으므로, 통과한 테스트가 없으면 실패로 처리한다. -run에 하위
+# 테스트가 있으면 통과한 하위 테스트도 있어야 한다. 'A|B'에서 하나만 없는 것과, 이름만
+# 맞고 하위 테스트를 모두 건너뛴 것은 찾지 못한다.
+ran_no_test() {
+    local test_cmd="$1"
+    local log_file="$2"
+
+    [[ "$test_cmd" == "go test "* ]] || return 1
+    if grep -q "no tests to run" "$log_file" || ! grep -q '^--- PASS: ' "$log_file" ||
+        { [[ "$test_cmd" == *"-run '"*/*"'"* ]] && ! grep -qE '^ +--- PASS: ' "$log_file"; }; then
+        echo "통과한 테스트가 없음: $test_cmd" | tee -a "$log_file"
+        return 0
+    fi
+    return 1
+}
+
+# 테스트 실행 함수. 실패는 FAILED_TESTS로 센다. set -e가 나머지 항목을 막지 않도록
+# 언제나 0을 돌려준다.
 run_test() {
     local test_name="$1"
     local test_cmd="$2"
@@ -52,7 +70,7 @@ run_test() {
 
     TOTAL_TESTS=$((TOTAL_TESTS + 1))
 
-    if eval "$test_cmd" > "$log_file" 2>&1; then
+    if eval "$test_cmd" > "$log_file" 2>&1 && ! ran_no_test "$test_cmd" "$log_file"; then
         print_success "$test_name 통과"
         PASSED_TESTS=$((PASSED_TESTS + 1))
         return 0
@@ -63,7 +81,7 @@ run_test() {
             echo "       로그: $log_file"
             tail -20 "$log_file" | sed 's/^/         /'
         fi
-        return 1
+        return 0
     fi
 }
 
@@ -84,12 +102,12 @@ run_cli_test() {
         else
             print_error "$test_name 출력 불일치"
             FAILED_TESTS=$((FAILED_TESTS + 1))
-            return 1
+            return 0
         fi
     else
         print_error "$test_name 실패"
         FAILED_TESTS=$((FAILED_TESTS + 1))
-        return 1
+        return 0
     fi
 }
 
@@ -120,7 +138,6 @@ done
 # 시작
 print_header "SAGE 전체 기능 검증 (소분류 기준)"
 echo "기능 명세서: feature_list.docx"
-echo "검증 문서: docs/FEATURE_VERIFICATION_GUIDE.md"
 echo ""
 echo "옵션:"
 echo "  -v, --verbose          실패 로그 상세 출력"
@@ -199,9 +216,9 @@ run_test "메시지 재구성" \
     "/tmp/sage-test-logs/rfc9421_reconstruct.log"
 TEST_NUM=$((TEST_NUM + 1))
 
-print_test $TEST_NUM 5 "서명 검증 알고리즘 실행"
-run_test "서명 검증" \
-    "go test -v github.com/sage-x-project/sage/pkg/agent/core/rfc9421 -run 'TestVerifier/VerifySignature_with_valid'" \
+print_test $TEST_NUM 5 "Message 형식 검증 거절 (E03-19, C1)"
+run_test "Message 형식 거절" \
+    "go test -v github.com/sage-x-project/sage/pkg/agent/core/rfc9421 -run 'TestMessageFormatIsRefused|TestC1ForgeryIsRefused'" \
     "/tmp/sage-test-logs/rfc9421_verify.log"
 TEST_NUM=$((TEST_NUM + 1))
 
@@ -306,27 +323,27 @@ run_test "RSA 키페어 생성" \
 print_category "2.2 키 저장"
 TEST_NUM=1
 
-print_test $TEST_NUM 4 "파일 기반 저장 (PEM 형식)"
-run_test "PEM 파일 저장 및 권한 확인" \
-    "go test -v github.com/sage-x-project/sage/pkg/agent/crypto/storage -run 'TestFileStorage.*Save'" \
+print_test $TEST_NUM 4 "파일 기반 저장 (JWK 형식)"
+run_test "파일 저장 및 권한 확인" \
+    "go test -v github.com/sage-x-project/sage/pkg/agent/crypto/storage -run 'TestFileKeyStorage'" \
     "/tmp/sage-test-logs/key_file_storage.log"
 TEST_NUM=$((TEST_NUM + 1))
 
 print_test $TEST_NUM 4 "메모리 기반 저장"
 run_test "메모리 저장소" \
-    "go test -v github.com/sage-x-project/sage/pkg/agent/crypto/storage -run 'TestMemoryStorage'" \
+    "go test -v github.com/sage-x-project/sage/pkg/agent/crypto/storage -run 'TestMemoryKeyStorage'" \
     "/tmp/sage-test-logs/key_memory_storage.log"
 TEST_NUM=$((TEST_NUM + 1))
 
 print_test $TEST_NUM 4 "키 회전 지원"
 run_test "키 회전" \
-    "go test -v github.com/sage-x-project/sage/pkg/agent/crypto -run 'TestManager_DeleteKeyPair'" \
+    "go test -v github.com/sage-x-project/sage/pkg/agent/crypto/rotation -run 'TestKeyRotator'" \
     "/tmp/sage-test-logs/key_rotation.log"
 TEST_NUM=$((TEST_NUM + 1))
 
 print_test $TEST_NUM 4 "키 목록 조회"
 run_test "키 목록 조회" \
-    "go test -v github.com/sage-x-project/sage/pkg/agent/crypto -run 'TestManager_ListKeyPairs'" \
+    "go test -v github.com/sage-x-project/sage/pkg/agent/crypto/storage -run 'Test(File|Memory)KeyStorage/ListKeys'" \
     "/tmp/sage-test-logs/key_list.log"
 
 ## 2.3 키 형식 변환
@@ -335,19 +352,19 @@ TEST_NUM=1
 
 print_test $TEST_NUM 4 "PEM 형식 인코딩/디코딩"
 run_test "PEM 변환" \
-    "go test -v github.com/sage-x-project/sage/pkg/agent/crypto -run 'TestManager_ExportKeyPair.*pem'" \
+    "go test -v github.com/sage-x-project/sage/pkg/agent/crypto/formats -run 'TestPEM(Exporter|Importer)'" \
     "/tmp/sage-test-logs/key_pem_convert.log"
 TEST_NUM=$((TEST_NUM + 1))
 
 print_test $TEST_NUM 4 "JWK 형식 변환"
 run_test "JWK 변환" \
-    "go test -v github.com/sage-x-project/sage/pkg/agent/crypto -run 'TestManager_ExportKeyPair.*jwk'" \
+    "go test -v github.com/sage-x-project/sage/pkg/agent/crypto/formats -run 'TestJWK(Exporter|Importer)'" \
     "/tmp/sage-test-logs/key_jwk_convert.log"
 TEST_NUM=$((TEST_NUM + 1))
 
 print_test $TEST_NUM 4 "압축/비압축 공개키 변환"
 run_test "공개키 압축/비압축 변환" \
-    "go test -v github.com/sage-x-project/sage/pkg/agent/crypto/keys -run 'TestSecp256k1.*Compress'" \
+    "go test -v github.com/sage-x-project/sage/pkg/agent/crypto/keys -run 'TestSecp256k1KeyPairBytes'" \
     "/tmp/sage-test-logs/key_compress.log"
 TEST_NUM=$((TEST_NUM + 1))
 
@@ -374,13 +391,13 @@ TEST_NUM=$((TEST_NUM + 1))
 
 print_test $TEST_NUM 4 "대용량 메시지 서명"
 run_test "대용량 메시지 서명 테스트" \
-    "go test -v github.com/sage-x-project/sage/pkg/agent/crypto/keys -run '.*SignLargeMessage'" \
+    "go test -v github.com/sage-x-project/sage/pkg/agent/crypto/keys -run 'Test(Ed25519|Secp256k1)KeyPair/SignLargeMessage'" \
     "/tmp/sage-test-logs/sign_large.log"
 TEST_NUM=$((TEST_NUM + 1))
 
 print_test $TEST_NUM 4 "빈 메시지 서명"
 run_test "빈 메시지 서명 지원" \
-    "go test -v github.com/sage-x-project/sage/pkg/agent/crypto/keys -run '.*SignEmptyMessage'" \
+    "go test -v github.com/sage-x-project/sage/pkg/agent/crypto/keys -run 'Test(Ed25519|Secp256k1)KeyPair/SignEmptyMessage'" \
     "/tmp/sage-test-logs/sign_empty.log"
 
 #==============================================================================
@@ -392,16 +409,10 @@ print_header "[3/9] DID 관리"
 print_category "3.1 DID 생성"
 TEST_NUM=1
 
-print_test $TEST_NUM 2 "did:sage:ethereum 형식 생성"
+print_test $TEST_NUM 1 "did:sage:ethereum 형식 생성"
 run_test "DID 형식 검증" \
-    "go test -v github.com/sage-x-project/sage/pkg/agent/did -run 'TestManager_CreateDID'" \
+    "go test -v github.com/sage-x-project/sage/pkg/agent/did -run 'TestCreateDID|TestValidateDID'" \
     "/tmp/sage-test-logs/did_create.log"
-TEST_NUM=$((TEST_NUM + 1))
-
-print_test $TEST_NUM 2 "DID Document 생성"
-run_test "DID Document 구조" \
-    "go test -v github.com/sage-x-project/sage/pkg/agent/did -run 'TestDocument'" \
-    "/tmp/sage-test-logs/did_document.log"
 
 ## 3.2 DID 등록
 print_category "3.2 DID 등록 (통합 테스트)"
@@ -480,7 +491,7 @@ TEST_NUM=$((TEST_NUM + 1))
 
 print_test $TEST_NUM 4 "만료 처리 (TTL)"
 run_test "Nonce TTL 만료 및 cleanup" \
-    "go test -v github.com/sage-x-project/sage/pkg/agent/core/message/nonce -run 'TestNonceManager.*Expires'" \
+    "go test -v github.com/sage-x-project/sage/pkg/agent/core/message/nonce -run 'TestNonceManager/(IsNonceUsedExpiresOnCheck|CleanupLoopPurgesExpired)'" \
     "/tmp/sage-test-logs/nonce_expire.log"
 
 ## 5.2 메시지 순서
@@ -542,70 +553,91 @@ run_test "Out-of-order 감지" \
 #==============================================================================
 print_header "[6/9] CLI 도구"
 
+# 임시 HOME 과 암호 파일을 쓴다. 실제 ~/.sage 는 건드리지 않고 네트워크에도 연결하지 않는다.
+CLI_HOME="$(mktemp -d)"
+trap 'rm -rf "${CLI_HOME:?}"' EXIT
+CLI_DID="did:sage:ethereum:cli-test"
+SAGE_CRYPTO="HOME='$CLI_HOME' ./build/bin/sage-crypto"
+SAGE_DID="HOME='$CLI_HOME' ./build/bin/sage-did"
+CLI_PASS="--passphrase-file '$CLI_HOME/passphrase'"
+(umask 077 && head -c 24 /dev/urandom | base64 > "$CLI_HOME/passphrase")
+
 ## 6.1 sage-crypto
 print_category "6.1 sage-crypto"
 TEST_NUM=1
 
-print_test $TEST_NUM 5 "키페어 생성 (Ed25519 JWK)"
-run_cli_test "Ed25519 JWK 생성" \
-    "./build/bin/sage-crypto generate --type ed25519 --format jwk" \
-    "private_key" \
-    "/tmp/sage-test-logs/cli_ed25519_jwk.json"
+print_test $TEST_NUM 7 "서명 키 생성 (Ed25519)"
+run_cli_test "Ed25519 서명 키 생성" \
+    "$SAGE_CRYPTO generate $CLI_DID $CLI_PASS" \
+    "^type  *ed25519" \
+    "/tmp/sage-test-logs/cli_generate_ed25519.log"
 TEST_NUM=$((TEST_NUM + 1))
 
-print_test $TEST_NUM 5 "키페어 생성 (Secp256k1 PEM)"
-run_cli_test "Secp256k1 PEM 생성" \
-    "./build/bin/sage-crypto generate --type secp256k1 --format pem" \
-    "BEGIN EC PRIVATE KEY" \
-    "/tmp/sage-test-logs/cli_secp256k1_pem.txt"
+print_test $TEST_NUM 7 "서명 키 생성 (Secp256k1)"
+run_cli_test "Secp256k1 서명 키 생성" \
+    "$SAGE_CRYPTO generate $CLI_DID --name backup --type secp256k1 $CLI_PASS" \
+    "^type  *secp256k1" \
+    "/tmp/sage-test-logs/cli_generate_secp256k1.log"
 TEST_NUM=$((TEST_NUM + 1))
 
-print_test $TEST_NUM 5 "키 저장소 저장"
-TOTAL_TESTS=$((TOTAL_TESTS + 1))
-if ./build/bin/sage-crypto generate --type ed25519 --format storage --storage-dir /tmp/sage-keys --key-id test-key > /tmp/sage-test-logs/cli_storage.log 2>&1; then
-    if [ -f "/tmp/sage-keys/test-key.key" ]; then
-        print_success "키 저장소 저장 성공"
-        PASSED_TESTS=$((PASSED_TESTS + 1))
-        rm -rf /tmp/sage-keys
-    else
-        print_error "키 파일 생성 실패"
-        FAILED_TESTS=$((FAILED_TESTS + 1))
-    fi
-else
-    print_error "키 저장소 저장 실패"
-    FAILED_TESTS=$((FAILED_TESTS + 1))
-fi
+print_test $TEST_NUM 7 "KEM 키 생성 (X25519)"
+run_cli_test "X25519 KEM 키 생성" \
+    "$SAGE_CRYPTO generate $CLI_DID --role kem $CLI_PASS" \
+    "^type  *x25519" \
+    "/tmp/sage-test-logs/cli_generate_kem.log"
 TEST_NUM=$((TEST_NUM + 1))
 
-print_test $TEST_NUM 5 "Help 명령 확인"
+# 개인키가 1 이면 주소는 잘 알려진 0x7E5F4552091A69125d5DfCb7b8C2659029395Bdf 이다.
+print_test $TEST_NUM 7 "계정 키 가져오기와 Ethereum 주소"
+run_cli_test "계정 키 가져오기와 Ethereum 주소" \
+    "printf '%064d' 1 | $SAGE_CRYPTO import $CLI_DID --role account --in - $CLI_PASS" \
+    "^address  *0x7E5F4552091A69125d5DfCb7b8C2659029395Bdf" \
+    "/tmp/sage-test-logs/cli_import_account.log"
+TEST_NUM=$((TEST_NUM + 1))
+
+print_test $TEST_NUM 7 "키 목록 (암호 없이)"
+run_cli_test "키 목록" \
+    "$SAGE_CRYPTO list" \
+    "$CLI_DID  *signing  *backup  *secp256k1" \
+    "/tmp/sage-test-logs/cli_list.log"
+TEST_NUM=$((TEST_NUM + 1))
+
+print_test $TEST_NUM 7 "틀린 암호 거부"
+run_cli_test "틀린 암호 거부" \
+    "echo wrong > '$CLI_HOME/wrong'; ! $SAGE_CRYPTO show $CLI_DID --passphrase-file '$CLI_HOME/wrong'" \
+    "wrong passphrase or changed entry" \
+    "/tmp/sage-test-logs/cli_wrong_passphrase.log"
+TEST_NUM=$((TEST_NUM + 1))
+
+print_test $TEST_NUM 7 "Help 명령 확인"
 run_cli_test "sage-crypto help" \
-    "./build/bin/sage-crypto --help" \
+    "$SAGE_CRYPTO --help" \
     "generate" \
     "/tmp/sage-test-logs/cli_crypto_help.log"
-TEST_NUM=$((TEST_NUM + 1))
-
-print_test $TEST_NUM 5 "Generate 명령 Help"
-run_cli_test "sage-crypto generate help" \
-    "./build/bin/sage-crypto generate --help" \
-    "Supported key types" \
-    "/tmp/sage-test-logs/cli_crypto_gen_help.log"
 
 ## 6.2 sage-did
 print_category "6.2 sage-did"
 TEST_NUM=1
 
-print_test $TEST_NUM 2 "Help 명령 확인"
+print_test $TEST_NUM 3 "Help 명령 확인"
 run_cli_test "sage-did help" \
-    "./build/bin/sage-did --help" \
+    "$SAGE_DID --help" \
     "register" \
     "/tmp/sage-test-logs/cli_did_help.log"
 TEST_NUM=$((TEST_NUM + 1))
 
-print_test $TEST_NUM 2 "Register 명령 Help"
-run_cli_test "sage-did register help" \
-    "./build/bin/sage-did register --help" \
-    "chain" \
-    "/tmp/sage-test-logs/cli_did_register_help.log"
+print_test $TEST_NUM 3 "Commit 명령 Help"
+run_cli_test "sage-did commit help" \
+    "$SAGE_DID commit --help" \
+    "endpoint" \
+    "/tmp/sage-test-logs/cli_did_commit_help.log"
+TEST_NUM=$((TEST_NUM + 1))
+
+print_test $TEST_NUM 3 "네트워크 파일이 없으면 거부"
+run_cli_test "네트워크 파일이 없으면 거부" \
+    "! $SAGE_DID resolve $CLI_DID" \
+    "network.json: no such file or directory" \
+    "/tmp/sage-test-logs/cli_did_no_network.log"
 
 ## 6.3 sage-verify
 print_category "6.3 sage-verify"
@@ -620,54 +652,48 @@ print_header "[7/9] 세션 관리"
 print_category "7.1 세션 생성"
 TEST_NUM=1
 
-print_test $TEST_NUM 4 "세션 ID 생성 (UUID)"
+print_test $TEST_NUM 4 "세션 ID 생성"
 run_test "유니크 세션 ID" \
-    "go test -v github.com/sage-x-project/sage/pkg/agent/session -run 'TestSessionManager_CreateSession'" \
+    "go test -v github.com/sage-x-project/sage/pkg/agent/session -run 'Test_7_1_1_1_DuplicateSessionIDPrevention|Test_7_1_1_2_SessionIDFormatValidation'" \
     "/tmp/sage-test-logs/session_id.log"
 TEST_NUM=$((TEST_NUM + 1))
 
 print_test $TEST_NUM 4 "세션 메타데이터 설정"
 run_test "세션 메타데이터 (Created, LastAccessed)" \
-    "go test -v github.com/sage-x-project/sage/pkg/agent/session -run 'TestSessionManager_CreateSession'" \
+    "go test -v github.com/sage-x-project/sage/pkg/agent/session -run 'Test_7_1_1_3_SessionMetadataSetup'" \
     "/tmp/sage-test-logs/session_meta.log"
 TEST_NUM=$((TEST_NUM + 1))
 
 print_test $TEST_NUM 4 "세션 암호화 키 생성"
 run_test "ChaCha20-Poly1305 키 생성" \
-    "go test -v github.com/sage-x-project/sage/pkg/agent/session -run 'TestSessionManager_CreateSession'" \
+    "go test -v github.com/sage-x-project/sage/pkg/agent/session -run 'TestSecureSession_WithParamsSuite/Deterministic'" \
     "/tmp/sage-test-logs/session_key.log"
 TEST_NUM=$((TEST_NUM + 1))
 
 print_test $TEST_NUM 4 "세션 저장"
 run_test "세션 저장 및 조회" \
-    "go test -v github.com/sage-x-project/sage/pkg/agent/session -run 'TestSessionManager_GetSession'" \
+    "go test -v github.com/sage-x-project/sage/pkg/agent/session -run 'TestSessionStore'" \
     "/tmp/sage-test-logs/session_save.log"
 
 ## 7.2 세션 관리
 print_category "7.2 세션 관리"
 TEST_NUM=1
 
-print_test $TEST_NUM 4 "세션 조회"
+print_test $TEST_NUM 3 "세션 조회"
 run_test "세션 ID로 조회" \
-    "go test -v github.com/sage-x-project/sage/pkg/agent/session -run 'TestSessionManager_GetSession'" \
+    "go test -v github.com/sage-x-project/sage/pkg/agent/session -run 'Test_7_2_1_2_SessionInfoRetrieval'" \
     "/tmp/sage-test-logs/session_get.log"
 TEST_NUM=$((TEST_NUM + 1))
 
-print_test $TEST_NUM 4 "세션 갱신"
-run_test "LastAccessed 업데이트" \
-    "go test -v github.com/sage-x-project/sage/pkg/agent/session -run 'TestSessionManager_GetSession'" \
-    "/tmp/sage-test-logs/session_refresh.log"
-TEST_NUM=$((TEST_NUM + 1))
-
-print_test $TEST_NUM 4 "세션 만료 처리"
+print_test $TEST_NUM 3 "세션 만료 처리"
 run_test "TTL 만료 자동 삭제" \
-    "go test -v github.com/sage-x-project/sage/pkg/agent/session -run 'TestSessionManager_ExpireSession'" \
+    "go test -v github.com/sage-x-project/sage/pkg/agent/session -run 'Test_7_2_1_3_ExpiredSessionDeletion|TestManager_ExpirationCleanup'" \
     "/tmp/sage-test-logs/session_expire.log"
 TEST_NUM=$((TEST_NUM + 1))
 
-print_test $TEST_NUM 4 "세션 삭제"
+print_test $TEST_NUM 3 "세션 삭제"
 run_test "세션 삭제" \
-    "go test -v github.com/sage-x-project/sage/pkg/agent/session -run 'TestSessionManager_DeleteSession'" \
+    "go test -v github.com/sage-x-project/sage/pkg/agent/session -run 'TestManager_CreateGetRemove/Remove'" \
     "/tmp/sage-test-logs/session_delete.log"
 
 ## 7.3 세션 암호화/복호화
@@ -676,19 +702,19 @@ TEST_NUM=1
 
 print_test $TEST_NUM 3 "메시지 암호화 (AEAD)"
 run_test "ChaCha20-Poly1305 암호화" \
-    "go test -v github.com/sage-x-project/sage/pkg/agent/session -run 'TestSessionManager_EncryptMessage'" \
+    "go test -v github.com/sage-x-project/sage/pkg/agent/session -run 'TestSessionEncryption'" \
     "/tmp/sage-test-logs/session_encrypt.log"
 TEST_NUM=$((TEST_NUM + 1))
 
 print_test $TEST_NUM 3 "메시지 복호화"
 run_test "암호문 복호화 및 검증" \
-    "go test -v github.com/sage-x-project/sage/pkg/agent/session -run 'TestSessionManager_DecryptMessage'" \
+    "go test -v github.com/sage-x-project/sage/pkg/agent/session -run 'TestSecureSessionLifecycle/Encrypt_and_decrypt_roundtrip'" \
     "/tmp/sage-test-logs/session_decrypt.log"
 TEST_NUM=$((TEST_NUM + 1))
 
 print_test $TEST_NUM 3 "인증 태그 검증"
 run_test "변조된 메시지 복호화 실패" \
-    "go test -v github.com/sage-x-project/sage/pkg/agent/session -run 'TestSessionManager.*tampered'" \
+    "go test -v github.com/sage-x-project/sage/pkg/agent/session -run 'TestSecureSessionLifecycle/Decrypt_with_tampered_data_fails'" \
     "/tmp/sage-test-logs/session_auth_tag.log"
 
 #==============================================================================
@@ -708,13 +734,13 @@ TEST_NUM=$((TEST_NUM + 1))
 
 print_test $TEST_NUM 3 "공유 비밀 생성"
 run_test "HPKE 공유 비밀 파생" \
-    "go test -v github.com/sage-x-project/sage/pkg/agent/hpke -run 'TestHPKE.*Derive'" \
+    "go test -v github.com/sage-x-project/sage/pkg/agent/hpke -run 'Test_HPKE_DHKEM_ExporterEquality'" \
     "/tmp/sage-test-logs/hpke_shared_secret.log"
 TEST_NUM=$((TEST_NUM + 1))
 
-print_test $TEST_NUM 3 "키 파생 (HKDF)"
-run_test "HKDF 키 파생" \
-    "go test -v github.com/sage-x-project/sage/pkg/agent/hpke -run 'TestHPKE'" \
+print_test $TEST_NUM 3 "키 파생 (HKDF, 0.10)"
+run_test "0.10의 HKDF 키 파생" \
+    "go test -v github.com/sage-x-project/sage/pkg/agent/hpke -run 'TestDerivation010IndependentVectors'" \
     "/tmp/sage-test-logs/hpke_hkdf.log"
 
 ## 8.2 암호화/복호화
@@ -729,19 +755,19 @@ TEST_NUM=$((TEST_NUM + 1))
 
 print_test $TEST_NUM 4 "메시지 암호화"
 run_test "HPKE 암호화" \
-    "go test -v github.com/sage-x-project/sage/pkg/agent/hpke -run 'TestHPKE'" \
+    "go test -v github.com/sage-x-project/sage/pkg/agent/hpke -run 'TestE2E_HPKE_Handshake_MockTransport'" \
     "/tmp/sage-test-logs/hpke_encrypt.log"
 TEST_NUM=$((TEST_NUM + 1))
 
 print_test $TEST_NUM 4 "메시지 복호화"
 run_test "HPKE 복호화" \
-    "go test -v github.com/sage-x-project/sage/pkg/agent/hpke -run 'TestHPKE'" \
+    "go test -v github.com/sage-x-project/sage/pkg/agent/hpke -run 'TestE2E_HPKE_Handshake_MockTransport'" \
     "/tmp/sage-test-logs/hpke_decrypt.log"
 TEST_NUM=$((TEST_NUM + 1))
 
 print_test $TEST_NUM 4 "AEAD 인증 검증"
 run_test "인증 태그 검증" \
-    "go test -v github.com/sage-x-project/sage/pkg/agent/hpke -run 'TestHPKE'" \
+    "go test -v github.com/sage-x-project/sage/pkg/agent/hpke -run 'Test_AEAD_TagIntegrity_TamperFails'" \
     "/tmp/sage-test-logs/hpke_aead.log"
 
 ## 8.3 핸드셰이크 E2E
@@ -749,15 +775,10 @@ print_category "8.3 핸드셰이크 E2E 테스트"
 TEST_NUM=1
 
 # Run the new MockTransport-based E2E test instead of integration test
-print_test $TEST_NUM 4 "MockTransport HPKE E2E 테스트"
-TOTAL_TESTS=$((TOTAL_TESTS + 1))
-if go test -v github.com/sage-x-project/sage/pkg/agent/hpke -run TestE2E_HPKE_Handshake_MockTransport > /tmp/sage-test-logs/handshake_e2e.log 2>&1; then
-    print_success "HPKE E2E 테스트 통과 (4개 시나리오)"
-    PASSED_TESTS=$((PASSED_TESTS + 1))
-else
-    print_error "HPKE E2E 테스트 실패"
-    FAILED_TESTS=$((FAILED_TESTS + 1))
-fi
+print_test $TEST_NUM 1 "MockTransport HPKE E2E 테스트"
+run_test "HPKE E2E" \
+    "go test -v github.com/sage-x-project/sage/pkg/agent/hpke -run 'TestE2E_HPKE_Handshake_MockTransport'" \
+    "/tmp/sage-test-logs/handshake_e2e.log"
 
 #==============================================================================
 # 9. 통합 테스트
@@ -832,11 +853,8 @@ echo -e "${BLUE}━━━━━━━━━━━━━━━━━━━━━�
 echo ""
 
 if [ $FAILED_TESTS -eq 0 ]; then
-    echo -e "${GREEN}모든 기능 검증 완료!${NC}"
+    echo -e "${GREEN}모든 항목 통과${NC}"
     echo ""
-    echo -e "${GREEN}기능 명세서의 모든 소분류 항목이 구현되고 테스트되었습니다.${NC}"
-    echo ""
-    echo "상세 검증 결과: docs/FEATURE_VERIFICATION_GUIDE.md"
     echo "테스트 로그: /tmp/sage-test-logs/"
     exit 0
 else

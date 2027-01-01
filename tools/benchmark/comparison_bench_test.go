@@ -202,10 +202,6 @@ func BenchmarkLatency(b *testing.B) {
 		b.ReportMetric(calculateP95(latencies).Seconds()*1000, "p95_ms")
 		b.ReportMetric(calculateP99(latencies).Seconds()*1000, "p99_ms")
 	})
-
-	// Note: SAGE_FullHandshake benchmark removed
-	// The handshake API now requires gRPC connections and is tested separately
-	// in handshake/handshake_test.go
 }
 
 // BenchmarkMemoryUsage measures memory usage

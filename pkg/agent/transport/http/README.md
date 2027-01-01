@@ -22,18 +22,18 @@ The HTTP transport enables SAGE agents to communicate over standard HTTP protoco
 ```go
 import (
     "context"
-    "github.com/sage-x-project/sage/pkg/agent/handshake"
+    "github.com/sage-x-project/sage/pkg/agent/hpke"
     "github.com/sage-x-project/sage/pkg/agent/transport/http"
 )
 
 // Create HTTP transport
 transport := http.NewHTTPTransport("https://agent.example.com")
 
-// Use with handshake client
-client := handshake.NewClient(transport, keyPair)
+// Use with HPKE client
+client := hpke.NewClient(transport, resolver, keyPair, clientDID, nil, sessionManager)
 
-// Send messages
-resp, err := client.Invitation(ctx, invitationMsg, targetDID)
+// Establish a session
+kid, err := client.Initialize(ctx, contextID, clientDID, targetDID)
 ```
 
 ### Server (Receiving Messages)
@@ -42,14 +42,14 @@ resp, err := client.Invitation(ctx, invitationMsg, targetDID)
 import (
     "context"
     "net/http"
-    "github.com/sage-x-project/sage/pkg/agent/handshake"
+    "github.com/sage-x-project/sage/pkg/agent/hpke"
     httpTransport "github.com/sage-x-project/sage/pkg/agent/transport/http"
 )
 
 // Create message handler
 handler := func(ctx context.Context, msg *transport.SecureMessage) (*transport.Response, error) {
-    // Process message with handshake server
-    return handshakeServer.HandleMessage(ctx, msg)
+    // Process message with HPKE server
+    return hpkeServer.HandleMessage(ctx, msg)
 }
 
 // Create HTTP server
@@ -179,7 +179,7 @@ transport := http.NewHTTPTransportWithClient("https://agent.example.com", httpCl
 The HTTP transport does NOT provide message authentication - this is handled by the SAGE security layer:
 
 - Messages are encrypted by the SAGE session layer
-- Signatures are verified by the SAGE handshake layer
+- Signatures are verified by the SAGE HPKE layer
 - DIDs are authenticated by the SAGE DID resolver
 
 The HTTP transport simply delivers the encrypted payloads.

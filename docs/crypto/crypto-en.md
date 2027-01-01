@@ -7,7 +7,7 @@ A Go package providing cryptographic functionality for the SAGE (Secure Agent Gu
 - **Key Pair Generation**: Support for Ed25519, Secp256k1, X25519, and RS256 algorithms
 - **Key Export/Import**: Support for JWK (JSON Web Key) and PEM formats
 - **Secure Key Storage**: Memory and file-based storage
-- **Encrypted Key Vault**: AES-256-GCM encrypted storage via Vault
+- **Encrypted Key Storage**: the separate module `adapters/keystore/file`
 - **Key Rotation**: Automatic key rotation with history management
 - **Message Signing and Verification**: Digital signature generation and verification
 - **ECDH Key Exchange**: X25519-based key agreement and HPKE support
@@ -44,8 +44,6 @@ crypto/
 ├── storage/              # Key storage
 │   ├── memory.go        # Memory storage
 │   └── file.go          # File storage
-├── vault/                # Encrypted key vault
-│   └── secure_storage.go # AES-256-GCM encrypted storage
 ├── rotation/             # Key rotation
 │   └── rotator.go       # Key rotation management
 └── chain/               # Blockchain integration
@@ -233,108 +231,52 @@ recoveredSecret, _ := keys.HPKEOpenSharedSecretWithPriv(
 // sharedSecret == recoveredSecret
 ```
 
-#### Encrypted Key Storage using Vault
+#### Encrypted Key Storage
+
+The module `github.com/sage-x-project/sage/adapters/keystore/file` keeps keys
+in encrypted files. It works with the key handles of the `core` module, not
+with the `KeyPair` of this package.
 
 ```go
-import "github.com/sage-x-project/sage/crypto/vault"
+import "github.com/sage-x-project/sage/adapters/keystore/file"
 
-// Create vault
-fileVault, _ := vault.NewFileVault("./secure-keys")
+store, err := file.Open("./secure-keys") // mode 0700
 
-// Store encrypted key
-passphrase := "strong-password"
-keyData := []byte("sensitive key material")
-fileVault.StoreEncrypted("my-secure-key", keyData, passphrase)
+// agentDID is a did.DID, passphrase a secret.Bytes.
+id := file.ID{DID: agentDID, Role: file.RoleSigning}
+err = store.Create(id, file.KeyTypeEd25519, passphrase, file.WriteOptions{})
 
-// Load and decrypt key
-decryptedKey, _ := fileVault.LoadDecrypted("my-secure-key", passphrase)
-
-// List stored keys
-keys := fileVault.ListKeys()
+// The handle signs; the private key stays inside.
+signer, err := store.Signer(id, passphrase)
 ```
 
 ### 2. CLI Tool Usage
 
-#### Key Generation
+`sage-crypto` keeps the keys of agents in an encrypted key store, by default in `~/.sage/keys`. A key belongs to a DID and has one role. The tool asks for the passphrase on the terminal, or reads it from `--passphrase-file`.
 
 ```bash
-# Generate Ed25519 key (JWK format output)
-./sage-crypto generate --type ed25519 --format jwk
+# An Ed25519 signing key
+sage-crypto generate did:sage:ethereum:my-agent
+# A second signing key, secp256k1
+sage-crypto generate did:sage:ethereum:my-agent --name backup --type secp256k1
+# An X25519 key to encrypt to the agent
+sage-crypto generate did:sage:ethereum:my-agent --role kem
+# The Ethereum account that pays for registry transactions
+sage-crypto generate did:sage:ethereum:my-agent --role account
 
-# Generate Secp256k1 key and save to file
-./sage-crypto generate --type secp256k1 --format pem --output mykey.pem
+# The keys in the store
+sage-crypto list
+# The public key and the Ethereum address
+sage-crypto show did:sage:ethereum:my-agent --role account
 
-# Generate key and store in storage
-./sage-crypto generate --type ed25519 --format storage --storage-dir ./keys --key-id mykey
+# A key that an earlier version wrote to a file
+sage-crypto import did:sage:ethereum:my-agent --name old --in mykey.jwk --format jwk
+
+# Remove a key for good
+sage-crypto delete did:sage:ethereum:my-agent --name old --yes
 ```
 
-#### Message Signing
-
-```bash
-# Sign with JWK key file
-./sage-crypto sign --key mykey.jwk --message "Hello, World!"
-
-# Sign file with PEM key
-./sage-crypto sign --key mykey.pem --format pem --message-file document.txt
-
-# Sign with key from storage
-./sage-crypto sign --storage-dir ./keys --key-id mykey --message "Test message"
-
-# Read message from stdin and sign (base64 output)
-echo "Message to sign" | ./sage-crypto sign --key mykey.jwk --base64
-```
-
-#### Signature Verification
-
-```bash
-# Verify with public key and base64 signature
-./sage-crypto verify --key public.jwk --message "Hello, World!" --signature-b64 "base64sig..."
-
-# Verify with signature file
-./sage-crypto verify --key mykey.pem --format pem --message-file document.txt --signature-file sig.json
-```
-
-#### Key Rotation
-
-```bash
-# Rotate key (delete old key)
-./sage-crypto rotate --storage-dir ./keys --key-id mykey
-
-# Rotate key (keep old key)
-./sage-crypto rotate --storage-dir ./keys --key-id mykey --keep-old
-```
-
-#### List Keys
-
-```bash
-# List all keys in storage
-./sage-crypto list --storage-dir ./keys
-```
-
-#### Blockchain Address Generation
-
-```bash
-# Generate Solana address with Ed25519 key
-./sage-crypto generate --type ed25519 --format storage --storage-dir ./keys --key-id alice-sol
-./sage-crypto address generate --storage-dir ./keys --key-id alice-sol --chain solana
-
-# Generate Ethereum address with Secp256k1 key
-./sage-crypto generate --type secp256k1 --format storage --storage-dir ./keys --key-id alice-eth
-./sage-crypto address generate --storage-dir ./keys --key-id alice-eth --chain ethereum
-
-# Generate all compatible blockchain addresses
-./sage-crypto address generate --storage-dir ./keys --key-id alice-eth --all
-```
-
-#### Blockchain Address Parsing
-
-```bash
-# Parse and validate Ethereum address
-./sage-crypto address parse 0x742d35Cc6634C0532925a3b844Bc9e7595f2bd80
-
-# Parse and validate Solana address
-./sage-crypto address parse 9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM
-```
+The tool does not print or export private keys, and it does not sign or verify messages. Use the packages of this library for that, and for Solana addresses. The [CLI guide](../cli/cli-guide-en.md) shows the registration of an agent, the replacement of a key and what to use instead of the earlier commands.
 
 ## Blockchain Support
 
@@ -410,94 +352,11 @@ func init() {
 }
 ```
 
-## Real-World Examples
-
-### 1. Complete Workflow Example (with Blockchain)
-
-```bash
-# 1. Create key storage directory
-mkdir -p ./my-keys
-
-# 2. Generate Ed25519 key and store
-./sage-crypto generate --type ed25519 --format storage \
-    --storage-dir ./my-keys --key-id alice-key
-
-# 3. List keys
-./sage-crypto list --storage-dir ./my-keys
-
-# 4. Sign message
-echo "Important message from Alice" | ./sage-crypto sign \
-    --storage-dir ./my-keys --key-id alice-key \
-    --output alice-signature.json
-
-# 5. Verify signature
-./sage-crypto verify --storage-dir ./my-keys --key-id alice-key \
-    --message "Important message from Alice" \
-    --signature-file alice-signature.json
-
-# 6. Generate blockchain addresses
-./sage-crypto address generate --storage-dir ./my-keys --key-id alice-key --all
-
-# 7. Rotate key
-./sage-crypto rotate --storage-dir ./my-keys --key-id alice-key --keep-old
-```
-
-### 2. JWK Format Example
-
-```bash
-# Generate JWK key
-./sage-crypto generate --type ed25519 --format jwk --output alice.jwk
-
-# Sign with JWK key
-./sage-crypto sign --key alice.jwk --message "Test message" --output signature.json
-
-# Verify signature
-./sage-crypto verify --key alice.jwk --message "Test message" --signature-file signature.json
-```
-
-### 3. PEM Format Example
-
-```bash
-# Generate PEM key
-./sage-crypto generate --type secp256k1 --format pem --output bob.pem
-
-# Sign file with PEM key
-echo "Document content" > document.txt
-./sage-crypto sign --key bob.pem --format pem --message-file document.txt --base64
-
-# Verify with base64 signature
-./sage-crypto verify --key bob.pem --format pem --message-file document.txt \
-    --signature-b64 "MEUCIQDx..."
-```
-
-### 4. Blockchain Integration Example
-
-```bash
-# Generate keys for Ethereum and Solana
-./sage-crypto generate --type secp256k1 --format storage --storage-dir ./keys --key-id eth-key
-./sage-crypto generate --type ed25519 --format storage --storage-dir ./keys --key-id sol-key
-
-# Generate blockchain addresses for each key
-./sage-crypto address generate --storage-dir ./keys --key-id eth-key --all
-./sage-crypto address generate --storage-dir ./keys --key-id sol-key --all
-
-# Generate specific chain addresses
-./sage-crypto address generate --storage-dir ./keys --key-id eth-key --chain ethereum
-./sage-crypto address generate --storage-dir ./keys --key-id sol-key --chain solana
-
-# Validate addresses
-./sage-crypto address parse 0x742d35Cc6634C0532925a3b844Bc9e7595f2bd80
-./sage-crypto address parse 9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM
-
-# Export addresses to JSON
-./sage-crypto address generate --storage-dir ./keys --key-id eth-key --all --output addresses.json
-```
-
 ## Security Considerations
 
-1. **Key File Permissions**: Generated key files are automatically set with `0600` permissions, allowing only the owner to read and write.
+1. **Key File Permissions**: `storage.NewFileKeyStorage` writes private keys unencrypted, to files with `0600` permissions. The key store of `sage-crypto` (`adapters/keystore/file`) encrypts them.
 
-2. **Key Rotation**: Regular key rotation is recommended. Use the `--keep-old` option to retain previous keys.
+2. **Key Rotation**: Regular key rotation is recommended. Keep the old key of an agent until no verifier uses it. The [CLI guide](../cli/cli-guide-en.md#replace-a-signing-key) has the steps.
 
 3. **Storage Security**: When using file-based storage, ensure proper directory permissions.
 
@@ -524,17 +383,13 @@ echo "Document content" > document.txt
 
 ## Troubleshooting
 
+These are errors of the library. The [CLI guide](../cli/cli-guide-en.md#troubleshooting) lists those of `sage-crypto`.
+
 ### Key Not Found
 ```
 Error: key not found
 ```
 Check the storage directory and key ID.
-
-### Invalid Signature
-```
-Signature verification FAILED
-```
-Ensure you're using the correct key and message.
 
 ### Permission Error
 ```

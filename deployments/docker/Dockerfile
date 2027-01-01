@@ -3,7 +3,7 @@
 
 # Stage 1: Builder
 # Base images are pinned by digest (multi-arch index); Dependabot keeps the tag and digest in step.
-FROM golang:1.26.11-alpine@sha256:ae52b5bc6ed045a9ed26ab03dc19327a802a9cc9aa8b27ed57f5c6b60579b0bb AS builder
+FROM golang:1.26.12-alpine@sha256:4d2cf55d41880773be5cf6ad35fbdd53d3555d44e476a7892594482eac973bbe AS builder
 
 # Install build dependencies
 RUN apk add --no-cache \
@@ -15,8 +15,12 @@ RUN apk add --no-cache \
 # Set working directory
 WORKDIR /app
 
-# Copy go mod files
+# Copy go mod files, also those of the modules that go.mod replaces with a folder
 COPY go.mod go.sum ./
+COPY core/go.mod core/go.sum ./core/
+COPY adapters/keystore/file/go.mod adapters/keystore/file/go.sum ./adapters/keystore/file/
+COPY adapters/registry/ethereum/go.mod adapters/registry/ethereum/go.sum ./adapters/registry/ethereum/
+COPY adapters/websocket/go.mod adapters/websocket/go.sum ./adapters/websocket/
 
 # Download dependencies
 RUN go mod download
@@ -25,7 +29,7 @@ RUN go mod download
 COPY . .
 
 # Build all binaries
-RUN make build
+RUN make build third-party-licenses
 
 # Build library (optional, for multi-language support)
 
@@ -46,6 +50,8 @@ WORKDIR /home/sage
 
 # Copy binaries from builder
 COPY --from=builder /app/build/bin/* /usr/local/bin/
+COPY LICENSE LICENSES/GPL-3.0.txt NOTICE /usr/share/licenses/sage/
+COPY --from=builder /app/build/THIRD_PARTY_LICENSES.txt /usr/share/licenses/sage/
 
 # Copy configuration templates if they exist
 RUN --mount=type=bind,from=builder,source=/app,target=/tmp/app \

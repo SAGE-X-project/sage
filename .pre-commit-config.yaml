@@ -26,7 +26,7 @@ repos:
         entry: bash tools/scripts/check-go-version.sh
         language: system
         pass_filenames: false
-        files: ^(go\.mod|Dockerfile|deployments/docker/Dockerfile|\.github/workflows/.*\.yml)$
+        files: ^((.*/)?go\.mod|(deployments/docker/)?Dockerfile|\.github/workflows/.*\.yml|README\.md|docs/GO_VERSION_REQUIREMENT\.md|tools/scripts/check-go-version\.sh)$
       - id: docs-index
         name: docs/INDEX.md is current
         entry: python3 tools/scripts/gen-docs-index.py --check

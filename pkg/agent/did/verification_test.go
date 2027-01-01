@@ -22,6 +22,9 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"net/http"
+	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -204,6 +207,28 @@ func TestMetadataVerifier(t *testing.T) {
 		assert.NotNil(t, result)
 		assert.True(t, result.Valid)
 	})
+}
+
+// The endpoint comes from the registry, so an agent chooses it. Asking for the
+// check must fail instead of dialing that address.
+func TestValidateAgentRefusesToDialTheEndpoint(t *testing.T) {
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		requests.Add(1)
+	}))
+	defer server.Close()
+
+	ctx := context.Background()
+	did := AgentDID("did:sage:ethereum:agent006")
+	resolver := new(MockResolver)
+	resolver.On("Resolve", ctx, did).Return(&AgentMetadata{DID: did, IsActive: true, Endpoint: server.URL}, nil)
+
+	agent, err := NewMetadataVerifier(resolver).ValidateAgent(ctx, did, &ValidationOptions{ValidateEndpoint: true})
+
+	require.ErrorIs(t, err, ErrEndpointValidation)
+	assert.Nil(t, agent)
+	assert.Zero(t, requests.Load(), "the endpoint was contacted")
+	resolver.AssertNotCalled(t, "Resolve", ctx, did)
 }
 
 func TestValidationOptions(t *testing.T) {

@@ -20,12 +20,9 @@ package did
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"net"
-	"net/http"
-	"net/url"
 	"reflect"
-	"strings"
 	"time"
 )
 
@@ -41,6 +38,10 @@ func NewMetadataVerifier(resolver Resolver) *MetadataVerifier {
 	}
 }
 
+// ErrEndpointValidation is returned by ValidateAgent when
+// ValidationOptions.ValidateEndpoint is set.
+var ErrEndpointValidation = errors.New("did: endpoint validation is not supported")
+
 // ValidationOptions contains options for DID validation
 type ValidationOptions struct {
 	// RequireActiveAgent ensures the agent is active
@@ -49,7 +50,10 @@ type ValidationOptions struct {
 	// RequiredCapabilities are capabilities the agent must have
 	RequiredCapabilities []string
 
-	// ValidateEndpoint ensures the endpoint is reachable (future enhancement)
+	// ValidateEndpoint asked for a request to the agent's endpoint. It is not
+	// supported any more: ValidateAgent returns ErrEndpointValidation when it is
+	// set. The endpoint comes from the registry, so the agent chooses the
+	// address, and the check would have contacted private addresses too.
 	ValidateEndpoint bool
 }
 
@@ -65,6 +69,9 @@ func DefaultValidationOptions() *ValidationOptions {
 func (v *MetadataVerifier) ValidateAgent(ctx context.Context, did AgentDID, opts *ValidationOptions) (*AgentMetadata, error) {
 	if opts == nil {
 		opts = DefaultValidationOptions()
+	}
+	if opts.ValidateEndpoint {
+		return nil, ErrEndpointValidation
 	}
 
 	// Resolve agent metadata
@@ -82,13 +89,6 @@ func (v *MetadataVerifier) ValidateAgent(ctx context.Context, did AgentDID, opts
 	if len(opts.RequiredCapabilities) > 0 {
 		if !hasRequiredCapabilities(agent.Capabilities, opts.RequiredCapabilities) {
 			return nil, fmt.Errorf("agent missing required capabilities")
-		}
-	}
-
-	// Validate endpoint if requested
-	if opts.ValidateEndpoint {
-		if err := v.validateEndpoint(ctx, agent.Endpoint); err != nil {
-			return nil, fmt.Errorf("endpoint validation failed: %w", err)
 		}
 	}
 
@@ -237,70 +237,4 @@ func findMissingCapabilities(agentCaps map[string]interface{}, required []string
 func compareValues(v1, v2 interface{}) bool {
 	// Use reflect.DeepEqual for proper comparison
 	return reflect.DeepEqual(v1, v2)
-}
-
-// validateEndpoint validates that an agent's endpoint is properly formatted and reachable
-func (v *MetadataVerifier) validateEndpoint(ctx context.Context, endpoint string) error {
-	if endpoint == "" {
-		return fmt.Errorf("endpoint cannot be empty")
-	}
-
-	// Parse URL
-	parsedURL, err := url.Parse(endpoint)
-	if err != nil {
-		return fmt.Errorf("invalid endpoint URL: %w", err)
-	}
-
-	// Validate scheme (must be http or https)
-	if parsedURL.Scheme != "http" && parsedURL.Scheme != "https" {
-		return fmt.Errorf("endpoint must use http or https scheme, got: %s", parsedURL.Scheme)
-	}
-
-	// Validate host is not empty
-	if parsedURL.Host == "" {
-		return fmt.Errorf("endpoint host cannot be empty")
-	}
-
-	// Check DNS resolution (optional but recommended)
-	host := parsedURL.Hostname()
-	if host != "" {
-		// Try to resolve the hostname - failure is logged but not fatal
-		// as this might be acceptable for local development or temporary issues
-		_, _ = net.LookupHost(host)
-	}
-
-	// Make a simple health check (with timeout)
-	client := &http.Client{
-		Timeout: 5 * time.Second,
-	}
-
-	healthURL := strings.TrimSuffix(endpoint, "/") + "/health"
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, healthURL, nil)
-	if err != nil {
-		return fmt.Errorf("failed to create health check request: %w", err)
-	}
-
-	resp, err := client.Do(req)
-	if err != nil {
-		// Endpoint not reachable, but this might be temporary
-		// Consider this a warning rather than a hard failure
-		return fmt.Errorf("endpoint health check failed (may be temporary): %w", err)
-	}
-	defer func() {
-		if err := resp.Body.Close(); err != nil {
-			// Log error but dont fail the request since body was already read
-			fmt.Printf("Warning: failed to close response body: %v\n", err)
-		}
-	}()
-
-	// Accept any 2xx or 404 status (404 means server is up but no /health endpoint)
-	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
-		return nil // Healthy
-	}
-	if resp.StatusCode == 404 {
-		// Server is up but doesn't have /health endpoint - acceptable
-		return nil
-	}
-
-	return fmt.Errorf("endpoint health check returned unexpected status: %d", resp.StatusCode)
 }

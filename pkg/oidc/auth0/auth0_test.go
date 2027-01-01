@@ -189,3 +189,24 @@ func signJWT(t *testing.T, priv *rsa.PrivateKey, kid, iss, aud, sub string, life
 	require.NoError(t, err)
 	return s
 }
+
+// A malformed key of a JWKS is not returned, neither from the cache nor from a
+// fresh set, so no verifier gets it (M9).
+func TestJWKSLookupRefusesMalformedKey(t *testing.T) {
+	kp, err := keys.GenerateEd25519KeyPair()
+	require.NoError(t, err)
+	data, err := formats.NewJWKExporter().ExportPublic(kp, sagecrypto.KeyFormatJWK)
+	require.NoError(t, err)
+	var good formats.JWK
+	require.NoError(t, json.Unmarshal(data, &good))
+	good.Kid = "good"
+	short := good
+	short.Kid, short.X = "short", base64.RawURLEncoding.EncodeToString([]byte{1, 2, 3})
+	set := []formats.JWK{short, good}
+	v := &Verifier{cache: set}
+
+	assert.Equal(t, kp.PublicKey(), findKeyByKID(set, "good"))
+	assert.Equal(t, kp.PublicKey(), v.lookupKeyFromCache("good"))
+	assert.Nil(t, findKeyByKID(set, "short"))
+	assert.Nil(t, v.lookupKeyFromCache("short"))
+}

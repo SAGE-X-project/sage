@@ -36,8 +36,8 @@ import (
 //	        return &transport.Response{Success: true, MessageID: msg.ID}, nil
 //	    },
 //	}
-//	client := handshake.NewClient(mock, keyPair)
-//	resp, err := client.Invitation(ctx, invMsg, did)
+//	client := hpke.NewClient(mock, resolver, keyPair, clientDID, nil, sessionManager)
+//	kid, err := client.Initialize(ctx, contextID, clientDID, targetDID)
 type MockTransport struct {
 	// SendFunc is the function to call when Send is invoked.
 	// If nil, a default successful response is returned.

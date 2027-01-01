@@ -476,3 +476,68 @@ func TestHTTPFields(t *testing.T) {
 		assert.Contains(t, result, `"content-length": 9`)
 	})
 }
+
+// RFC 9421, section 2: a component identifier occurs only once. Spellings that
+// give the same value here count as the same identifier.
+func TestBuildSignatureBase_RefusesRepeatedComponents(t *testing.T) {
+	req, err := http.NewRequest(http.MethodGet, "https://example.com/p?a=1&b=2", nil)
+	require.NoError(t, err)
+	req.Header.Set("X-One", "1")
+	resp := &http.Response{StatusCode: http.StatusOK, Header: http.Header{"X-One": {"2"}}, Request: req}
+
+	for _, covered := range [][]string{
+		{`"@query"`, `"@query"`},
+		{`"@query"`, `"@query";x=1`},
+		{`"x-one"`, `"@method"`, `"X-One"`},
+		{`"x-one"`, `x-one`},
+		{`"@query-param";name="a"`, `"@query-param";name="a"`},
+		{`"@query-param";name="a"`, `"@query-param";x;name="a"`},
+	} {
+		_, err := NewCanonicalizer().BuildSignatureBase(req, "sig1", &SignatureInputParams{CoveredComponents: covered})
+		require.ErrorContains(t, err, "covered more than once", "%q", covered)
+	}
+	for _, covered := range [][]string{
+		{`"x-one";req`, `"x-one";req`},
+		{`"x-one";req`, `"x-one";req;req`},
+		{`"x-one"`, `"x-one";x`},
+	} {
+		_, err := NewCanonicalizer().BuildResponseSignatureBase(resp, req, "sig1", &SignatureInputParams{CoveredComponents: covered})
+		require.ErrorContains(t, err, "covered more than once", "%q", covered)
+	}
+
+	base, err := NewCanonicalizer().BuildSignatureBase(req, "sig1", &SignatureInputParams{
+		CoveredComponents: []string{`"@query"`, `"@query-param";name="a"`, `"@query-param";name="b"`, `"x-one"`},
+	})
+	require.NoError(t, err)
+	assert.Contains(t, base, "\"@query-param\";name=\"a\": 1\n\"@query-param\";name=\"b\": 2\n")
+	base, err = NewCanonicalizer().BuildResponseSignatureBase(resp, req, "sig1", &SignatureInputParams{
+		CoveredComponents: []string{`"x-one"`, `"x-one";req`},
+	})
+	require.NoError(t, err)
+	assert.Contains(t, base, "\"x-one\": 2\n\"x-one\";req: 1\n")
+}
+
+// A peer chooses the components of its response, so a component that needs a
+// request, or the URL of one, must give an error and not a panic without it.
+func TestQueryParam_RequestOfResponse(t *testing.T) {
+	c := NewCanonicalizer()
+	params := func(covered ...string) *SignatureInputParams {
+		return &SignatureInputParams{CoveredComponents: covered}
+	}
+	req, err := http.NewRequest(http.MethodGet, "https://example.com/p?a=1", nil)
+	require.NoError(t, err)
+	noURL := &http.Request{Method: http.MethodPost, Host: "example.com"}
+
+	base, err := c.BuildResponseSignatureBase(&http.Response{StatusCode: http.StatusOK, Request: req}, nil, "sig1", params(`"@query-param";name="a";req`))
+	require.NoError(t, err)
+	assert.Contains(t, base, "\"@query-param\";name=\"a\";req: 1\n")
+
+	for _, request := range []*http.Request{nil, noURL} {
+		_, err = c.BuildResponseSignatureBase(&http.Response{StatusCode: http.StatusOK}, request, "sig1", params(`"@query-param";name="a"`))
+		require.ErrorContains(t, err, "only available from the request")
+	}
+	_, err = c.BuildSignatureBase(noURL, "sig1", params(`"@query-param";name="a"`))
+	require.ErrorContains(t, err, "component not found: query parameter a")
+	_, err = c.BuildSignatureBase(req, "sig1", params(`"@query-param"`))
+	require.ErrorContains(t, err, "missing name parameter")
+}

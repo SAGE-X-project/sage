@@ -1,441 +1,89 @@
 ## 6. CLI 도구
 
-**상태**:  완료 (13/13 항목)
-**최종 검증**: 2025-10-25
+> **2026-12-25에 다시 썼다.** 두 도구를 SAGE 0.9.0-draft.1.1에 맞춰 새로 만들면서 명령이 바뀌었다. 2025-10-25에 옛 명령으로 확인한 기록은 git 이력에 있다. 명령의 사용법은 [CLI 안내서](../../cli/cli-guide-ko.md)에 있다.
 
-### 검증 요약
+### 6.1 시험항목과 지금의 명령
 
-모든 CLI 도구 테스트가 성공적으로 통과되었습니다:
+명세서의 시험항목 13개를 지금의 명령에 대응시키면 다음과 같다. 넷은 대응하는 명령이나 옵션이 없다.
 
-#### 6.1 sage-crypto (6/6 완료)
--  6.1.1.1 generate 명령으로 키쌍 생성 성공
--  6.1.1.2 --type secp256k1 옵션 동작
--  6.1.1.3 --type ed25519 옵션 동작
--  6.1.2.1 sign 명령으로 메시지 서명
--  6.1.2.2 verify 명령으로 서명 검증
--  6.1.3.1 address 명령으로 Ethereum 주소 생성
+| 항목 | 명세서의 내용 | 지금의 명령 |
+|---|---|---|
+| 6.1.1.1 | 키쌍을 생성한다 | `sage-crypto generate DID` |
+| 6.1.1.2 | `--type secp256k1` 옵션이 동작한다 | `sage-crypto generate DID --type secp256k1` |
+| 6.1.1.3 | `--type ed25519` 옵션이 동작한다 | `sage-crypto generate DID --type ed25519` |
+| 6.1.2.1 | 메시지에 서명한다 | 없다. 서명은 라이브러리로 한다 |
+| 6.1.2.2 | 서명을 검증한다 | 없다. 검증은 라이브러리로 한다 |
+| 6.1.3.1 | Ethereum 주소를 만든다 | `sage-crypto show DID --role account` |
+| 6.2.1.1 | DID를 등록한다 | `sage-did commit`, `sage-did register`, `sage-did activate`를 차례로 실행한다 |
+| 6.2.1.2 | `--chain ethereum` 옵션이 동작한다 | 옵션이 없다. 체인은 DID에 들어 있다 |
+| 6.2.2.1 | DID를 조회한다 | `sage-did resolve DID` |
+| 6.2.2.2 | DID 목록을 조회한다 | 없다 |
+| 6.2.3.1 | 메타데이터를 수정한다 | `sage-did update DID --endpoint URL` |
+| 6.2.3.2 | DID를 비활성화한다 | `sage-did deactivate DID` |
+| 6.2.3.3 | DID를 검증한다 | `sage-did resolve DID`를 쓴다. 검증자가 받아들이지 않으면 실패한다 |
 
-#### 6.2 sage-did (7/7 완료)
--  6.2.1.1 register 명령으로 DID 등록 성공
--  6.2.1.2 --chain ethereum 옵션 동작
--  6.2.2.1 resolve 명령으로 DID 조회
--  6.2.2.2 list 명령으로 DID 목록 조회
--  6.2.3.1 update 명령으로 메타데이터 수정
--  6.2.3.2 revoke 명령으로 DID 비활성화
--  6.2.3.3 verify 명령으로 DID 검증
-
-**테스트 실행 명령어**:
-```bash
-go test -v github.com/sage-x-project/sage/tests/integration -run "Test_6"
-```
-
-**테스트 결과**: 모든 13개 테스트 PASSED (0.260s)
-
----
-
-### 6.1 sage-crypto
-
-#### 6.1.1 키 생성 CLI
-
-**시험항목**: CLI로 Ed25519 키 생성
-
-**CLI 검증**:
+### 6.2 자동 테스트
 
 ```bash
-./build/bin/sage-crypto generate --type ed25519 --format jwk --output /tmp/test-ed25519.jwk
-test -f /tmp/test-ed25519.jwk && echo " 키 생성 성공"
-cat /tmp/test-ed25519.jwk | jq -r '.private_key.kty, .private_key.crv'
+go test ./cmd/sage-crypto ./cmd/sage-did ./internal/cli
+(cd adapters/registry/ethereum/chaintest && go test -run TestTools .)
 ```
 
-**예상 결과**:
+- 첫 명령은 두 도구의 명령, 키 파일, 암호 입력을 체인 없이 검사한다.
+- 둘째 명령은 시뮬레이션 체인에서 두 도구로 에이전트를 등록하고, 바꾸고, 비활성화한다.
 
-```
- 키 생성 성공
-OKP
-Ed25519
-```
+`go test ./tests/integration -run Test_6`은 항목 번호가 같지만 `pkg`의 함수만 부르고 두 도구는 실행하지 않는다.
 
-**검증 방법**:
+### 6.3 sage-crypto 직접 실행하기
 
-- 파일 생성 확인
-- JWK 형식 유효성 확인
-- kty = "OKP", crv = "Ed25519" 확인
-
-**통과 기준**:
-
--  키 파일 생성
--  JWK 형식 정확
--  Ed25519 키
-
----
-
----
-
-#### 6.1.2 서명 CLI
-
-**시험항목**: CLI로 메시지 서명
-
-**CLI 검증**:
+임시 디렉터리에 키 저장소를 만들므로 `~/.sage`를 건드리지 않는다.
 
 ```bash
-# 메시지 작성
-echo "test message" > /tmp/msg.txt
+make build
+export PATH="$PWD/build/bin:$PATH"
+T="$(mktemp -d)"
+echo test-passphrase > "$T/pass"
+DID=did:sage:ethereum:test
 
-# 서명 생성
-./build/bin/sage-crypto sign --key /tmp/test-ed25519.jwk --message-file /tmp/msg.txt --output /tmp/sig.bin
-
-# 확인
-test -f /tmp/sig.bin && echo " 서명 생성 성공"
-ls -lh /tmp/sig.bin
+sage-crypto generate "$DID" --keys "$T/keys" --passphrase-file "$T/pass"
+sage-crypto generate "$DID" --name eth --type secp256k1 --keys "$T/keys" --passphrase-file "$T/pass"
+sage-crypto generate "$DID" --role kem --keys "$T/keys" --passphrase-file "$T/pass"
+sage-crypto generate "$DID" --role account --keys "$T/keys" --passphrase-file "$T/pass"
+sage-crypto list --keys "$T/keys"
+sage-crypto show "$DID" --role account --keys "$T/keys" --passphrase-file "$T/pass"
+sage-crypto delete "$DID" --name eth --yes --keys "$T/keys"
 ```
 
-**예상 결과**:
+`list`는 키 네 개를 이렇게 보여 준다.
 
 ```
-Signature saved to: /tmp/sig.bin
- 서명 생성 성공
--rw-r--r-- 1 user group 190 Oct 22 10:00 /tmp/sig.bin
+DID                     ROLE     NAME  TYPE
+did:sage:ethereum:test  kem            x25519
+did:sage:ethereum:test  signing        ed25519
+did:sage:ethereum:test  signing  eth   secp256k1
+did:sage:ethereum:test  account        secp256k1
 ```
 
-**검증 방법**:
+통과 기준은 다음과 같다.
 
-- 서명 파일 생성 확인
-- 서명 파일 크기 확인 (JSON 형식으로 저장됨)
+- 명령이 모두 종료 코드 0으로 끝난다.
+- `show`가 출력한 주소는 `0x`로 시작하고 16진수 40자리가 이어지며, EIP-55 체크섬이 맞다.
+- 어느 명령도 개인키를 출력하지 않는다.
 
-**통과 기준**:
+### 6.4 sage-did 직접 실행하기
 
--  서명 파일 생성
--  서명 데이터 정상 저장
--  CLI 동작 정상
-
----
-
----
-
-#### 6.1.3 검증 CLI
-
-**시험항목**: CLI로 서명 검증
-
-**CLI 검증**:
+레지스트리 컨트랙트, 이더가 든 account 키, 네트워크 파일이 필요하다. `register`는 `commit`을 실행하고 1분이 지나야 하고, `activate`는 활성화 대기 시간이 지나야 한다. 준비하는 방법은 [CLI 안내서](../../cli/cli-guide-ko.md#네트워크-파일)에 있다.
 
 ```bash
-./build/bin/sage-crypto verify --key /tmp/test-ed25519.jwk --message-file /tmp/msg.txt --signature-file /tmp/sig.bin
+sage-did commit did:sage:ethereum:my-agent --name "My agent" --endpoint https://agent.example
+sage-did register did:sage:ethereum:my-agent
+sage-did activate did:sage:ethereum:my-agent
+sage-did resolve did:sage:ethereum:my-agent
+sage-did update did:sage:ethereum:my-agent --endpoint https://moved.example
+sage-did deactivate did:sage:ethereum:my-agent
 ```
 
-**예상 결과**:
+통과 기준은 다음과 같다.
 
-```
-Signature verification PASSED
-Key Type: Ed25519
-Key ID: 67afcf6c322beb76
-```
-
-**검증 방법**:
-
-- 서명 검증 성공 확인
-- 메시지 변조 시 검증 실패 확인
-
-**통과 기준**:
-
--  올바른 서명 검증 성공
--  변조된 서명 검증 실패
--  CLI 동작 정상
-
----
-
----
-
-#### 6.1.4 주소 생성 CLI (Ethereum)
-
-**시험항목**: Secp256k1 키로 Ethereum 주소 생성
-
-**CLI 검증**:
-
-```bash
-# Secp256k1 키 생성
-./build/bin/sage-crypto generate --type secp256k1 --format jwk --output /tmp/test-secp256k1.jwk
-
-# Ethereum 주소 생성
-./build/bin/sage-crypto address generate --key /tmp/test-secp256k1.jwk --chain ethereum
-```
-
-**예상 결과**:
-
-```
-Ethereum Address: 0x742d35Cc6634C0532925a3b844Bc9e7595f2bd80
-```
-
-**검증 방법**:
-
-- 주소 형식: 0x + 40 hex digits
-- 체크섬 대소문자 확인 (EIP-55)
-- 공개키에서 파생 확인
-
-**통과 기준**:
-
--  Ethereum 주소 생성
--  형식: 0x + 40 hex
--  EIP-55 체크섬 정확
--  CLI 동작 정상
-
----
-
-### 6.2 sage-did
-
-#### 6.2.1 DID 생성 CLI
-
-**시험항목**: CLI로 DID 키 생성
-
-**CLI 검증**:
-
-```bash
-# TODO : need to fix
-./build/bin/sage-did key create --type ed25519 --output /tmp/did-key.jwk
-cat /tmp/did-key.jwk | jq -r '.private_key.kty, .private_key.crv'
-```
-
-**예상 결과**:
-
-```
-DID Key created: /tmp/did-key.jwk
-OKP
-Ed25519
-```
-
-**검증 방법**:
-
-- 키 파일 생성 확인
-- JWK 형식 확인
-- Ed25519 타입 확인
-
-**통과 기준**:
-
--  DID 키 생성
--  JWK 형식
--  CLI 동작 정상
-
----
-
----
-
-#### 6.2.2 DID 조회 CLI
-
-**시험항목**: CLI로 DID 해석
-
-**CLI 검증**:
-
-```bash
-# TODO : need to fix
-./build/bin/sage-did resolve did:sage:ethereum:test-123
-```
-
-**예상 결과**:
-
-```
-DID: did:sage:ethereum:test-123
-Public Key: 0x1234...
-Endpoint: https://agent.example.com
-Owner: 0xabcd...
-Active: true
-```
-
-**검증 방법**:
-
-- DID 정보 조회 성공
-- 모든 필드 출력 확인
-
-**통과 기준**:
-
--  DID 조회 성공
--  정보 출력 정확
--  CLI 동작 정상
-
----
-
----
-
-#### 6.2.3 DID 등록 CLI
-
-**시험항목**: 블록체인에 DID 등록
-
-**CLI 검증**:
-
-```bash
-# 로컬 블록체인 노드 실행 필요
-# TODO : need to fix
-./build/bin/sage-did register --key /tmp/did-key.jwk --chain ethereum --network local
-```
-
-**예상 결과**:
-
-```
-Registering DID...
-Transaction Hash: 0x1234567890abcdef...
-Block Number: 15
-DID registered successfully: did:sage:ethereum:xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
-```
-
-**검증 방법**:
-
-- 트랜잭션 해시 반환 확인
-- 블록 번호 확인
-- DID 반환 확인
-
-**통과 기준**:
-
--  DID 등록 성공
--  트랜잭션 해시 반환
--  --chain ethereum 동작
--  CLI 동작 정상
-
----
-
----
-
-#### 6.2.4 DID 목록 조회 CLI
-
-**시험항목**: 소유자 주소로 DID 목록 조회
-
-**CLI 검증**:
-
-```bash
-# TODO : need to fix
-./build/bin/sage-did list --owner 0x742d35Cc6634C0532925a3b844Bc9e7595f2bd80
-```
-
-**예상 결과**:
-
-```
-DIDs owned by 0x742d35Cc6634C0532925a3b844Bc9e7595f2bd80:
-1. did:sage:ethereum:12345678-1234-1234-1234-123456789abc (Active)
-2. did:sage:ethereum:abcdefab-abcd-abcd-abcd-abcdefabcdef (Active)
-Total: 2 DIDs
-```
-
-**검증 방법**:
-
-- 소유자 주소로 조회
-- DID 목록 출력 확인
-- Active 상태 확인
-
-**통과 기준**:
-
--  목록 조회 성공
--  DID 출력 정확
--  상태 표시
--  CLI 동작 정상
-
----
-
----
-
-#### 6.2.5 DID 업데이트 CLI
-
-**시험항목**: DID 메타데이터 수정
-
-**CLI 검증**:
-
-```bash
-# TODO : need to fix
-./build/bin/sage-did update did:sage:ethereum:test-123 --endpoint https://new-endpoint.com
-```
-
-**예상 결과**:
-
-```
-Updating DID...
-Transaction Hash: 0xabcdef...
-Endpoint updated successfully
-New endpoint: https://new-endpoint.com
-```
-
-**검증 방법**:
-
-- 업데이트 트랜잭션 확인
-- 새 엔드포인트 반영 확인
-
-**통과 기준**:
-
--  업데이트 성공
--  트랜잭션 해시 반환
--  엔드포인트 변경 확인
--  CLI 동작 정상
-
----
-
----
-
-#### 6.2.6 DID 비활성화 CLI
-
-**시험항목**: DID 비활성화
-
-**CLI 검증**:
-
-```bash
-# TODO : need to fix
-./build/bin/sage-did deactivate did:sage:ethereum:test-123
-```
-
-**예상 결과**:
-
-```
-Deactivating DID...
-Transaction Hash: 0xfedcba...
-DID deactivated successfully
-Status: Inactive
-```
-
-**검증 방법**:
-
-- 비활성화 트랜잭션 확인
-- 상태 변경 확인
-
-**통과 기준**:
-
--  비활성화 성공
--  트랜잭션 해시 반환
--  상태 = Inactive
--  CLI 동작 정상
-
----
-
----
-
-#### 6.2.7 DID 검증 CLI
-
-**시험항목**: DID 검증
-
-**CLI 검증**:
-
-```bash
-# TODO : need to fix
-./build/bin/sage-did verify did:sage:ethereum:test-123
-```
-
-**예상 결과**:
-
-```
-Verifying DID...
- DID exists on blockchain
- DID is active
- Public key valid
- Signature valid
-DID verification: PASSED
-```
-
-**검증 방법**:
-
-- DID 존재 확인
-- Active 상태 확인
-- 공개키 유효성 확인
-
-**통과 기준**:
-
--  DID 검증 성공
--  모든 체크 통과
--  CLI 동작 정상
-
----
-
----
-
+- 활성화한 블록이 확정된 뒤에는 `resolve`가 `"accepted": true`를 출력하고 종료 코드 0으로 끝난다.
+- 비활성화한 블록이 확정된 뒤에는 `resolve`가 `"accepted": false`를 출력하고 종료 코드 1로 끝난다.

@@ -2,9 +2,10 @@ name: Test
 
 on:
   push:
-    branches: [main, dev]
+    branches: [main, dev, 'spec/**']
   pull_request:
-    branches: [main, dev]
+    branches: [main, dev, 'spec/**']
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -14,16 +15,105 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  GO_VERSION: '1.26.11'
+  GO_VERSION: '1.26.12'
   GOTOOLCHAIN: auto
   GOFLAGS: -mod=readonly
 
 jobs:
+  # Spec-version suites (D27, docs/dev/ci-version-suites.md): a pull request
+  # into a version branch always runs the draft.1 suite and runs the 0.10 and
+  # 0.11 jobs only when the selector finds them affected. Pushes, pull
+  # requests into main and manual runs run every suite. If the selection
+  # fails, every gated job runs and fails at its first step, so a required
+  # check is never skipped silently.
+  select:
+    name: Select version suites
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      draft1: ${{ steps.select.outputs.draft1 }}
+      v010: ${{ steps.select.outputs.v010 }}
+      v011: ${{ steps.select.outputs.v011 }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+      - name: Test the suite selector
+        run: python3 .github/scripts/test_ci_versions.py
+      - name: Test the module release script
+        run: python3 .github/scripts/test_release_module.py
+      - name: Check that every package has a spec version
+        run: python3 .github/scripts/ci_versions.py check
+      - name: Select suites
+        id: select
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$EVENT" = "pull_request" ]; then
+            git diff --no-renames --name-only -z "$BASE_SHA...$HEAD_SHA" > "$RUNNER_TEMP/changed.txt"
+          else
+            : > "$RUNNER_TEMP/changed.txt"
+          fi
+          python3 .github/scripts/ci_versions.py select --event "$EVENT" --base "$BASE_REF" --changed "$RUNNER_TEMP/changed.txt" --output "$GITHUB_OUTPUT"
+
+  # draft.1 suite: the draft.1 packages of the root module (the deployed
+  # draft.1 implementation until W-079) and the packages no version owns.
+  # The core module (draft.1.1) is tested by core.yml.
+  draft1-go:
+    name: draft.1 Go Tests (Go ${{ matrix.go }})
+    needs: select
+    if: always() && (needs.select.result != 'success' || needs.select.outputs.draft1 == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # The two supported Go releases; the first is the toolchain of go.mod.
+        go: ['1.26.12', '1.27.5']
+    steps:
+      - name: Require the suite selection
+        env:
+          SELECT_RESULT: ${{ needs.select.result }}
+        run: test "$SELECT_RESULT" = "success"
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: ${{ matrix.go }}
+          cache: true
+      - name: Install dependencies
+        run: go mod download && go mod verify
+      - name: Run the draft.1 packages with the race detector
+        run: |
+          mapfile -t packages < <(python3 .github/scripts/ci_versions.py packages --version draft.1)
+          test "${#packages[@]}" -gt 0
+          go test -race -count=1 -timeout=40m "${packages[@]}"
+
+  # 0.10 and 0.11 suites: the jobs below through Go Tests. Go Tests runs
+  # every package except registry011 (which the shards run) and holds the
+  # 0.10 coverage gates and evidence, so the chain runs when either version
+  # is affected.
   native_resource_primitives:
     name: Native Resource Primitives
+    needs: select
+    if: always() && (needs.select.result != 'success' || needs.select.outputs.v010 == 'true' || needs.select.outputs.v011 == 'true')
     runs-on: macos-15
     timeout-minutes: 10
     steps:
+      - name: Require the suite selection
+        env:
+          SELECT_RESULT: ${{ needs.select.result }}
+        run: test "$SELECT_RESULT" = "success"
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up Go
@@ -557,18 +647,24 @@ jobs:
   # The required Go Tests job explicitly gates on this job's success.
   registry_fixture_check:
     name: Registry Fixture Check
+    needs: select
+    if: always() && (needs.select.result != 'success' || needs.select.outputs.v010 == 'true' || needs.select.outputs.v011 == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 12
     env:
       GOFLAGS: -mod=readonly
       GOTOOLCHAIN: auto
     steps:
+      - name: Require the suite selection
+        env:
+          SELECT_RESULT: ${{ needs.select.result }}
+        run: test "$SELECT_RESULT" = "success"
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up Go
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          go-version: '1.26.11'
+          go-version: '1.26.12'
           cache: true
       - name: Check declaration-only coverage inventory
         run: |
@@ -617,7 +713,8 @@ jobs:
           retention-days: 14
 
   registry_source_shard:
-    needs: registry_fixture_check
+    needs: [select, registry_fixture_check]
+    if: needs.select.outputs.v010 == 'true' || needs.select.outputs.v011 == 'true'
     name: Registry Source Shard (${{ matrix.shard }})
     runs-on: ubuntu-latest
     strategy:
@@ -770,11 +867,15 @@ jobs:
 
   registry_source_checks:
     name: Registry Source Checks
-    needs: registry_source_shard
-    if: always()
+    needs: [select, registry_source_shard]
+    if: always() && (needs.select.result != 'success' || needs.select.outputs.v010 == 'true' || needs.select.outputs.v011 == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      - name: Require the suite selection
+        env:
+          SELECT_RESULT: ${{ needs.select.result }}
+        run: test "$SELECT_RESULT" = "success"
       - name: Require every Registry Source partition
         env:
           REGISTRY_SHARD_RESULT: ${{ needs.registry_source_shard.result }}
@@ -784,7 +885,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          go-version: '1.26.11'
+          go-version: '1.26.12'
           cache: true
       - name: Download original Registry Source partitions
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
@@ -810,12 +911,16 @@ jobs:
   # the branch ruleset that requires it does not go stale on a toolchain bump.
   test-go:
     name: Go Tests
-    needs: registry_source_checks
-    if: always()
+    needs: [select, registry_source_checks]
+    if: always() && (needs.select.result != 'success' || needs.select.outputs.v010 == 'true' || needs.select.outputs.v011 == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 75
 
     steps:
+      - name: Require the suite selection
+        env:
+          SELECT_RESULT: ${{ needs.select.result }}
+        run: test "$SELECT_RESULT" = "success"
       - name: Require successful Registry Source evidence
         env:
           REGISTRY_SOURCE_RESULT: ${{ needs.registry_source_checks.result }}
@@ -1168,13 +1273,13 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # Go contract bindings must match the ABIs published by sage-contracts at
+  # Go contract bindings must match the ABI published by sage-contracts at
   # the commit pinned in .contracts-version (contract tests, Slither and
   # solhint run in that repository).
   bindings:
     name: Contract Bindings (sage-contracts)
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
 
     steps:
       - name: Checkout code
@@ -1323,10 +1428,11 @@ jobs:
           ./build/bin/sage-verify help || true
 
   # Protocol test vectors published in the sage-spec repository: this
-  # implementation must reproduce (deterministic) or verify (verify-only)
-  # every vector. A failure here means the wire format drifted from the
-  # specification; regenerate with `make vectors` and open a sage-spec PR
-  # only when the change is intended.
+  # implementation must reproduce (deterministic), verify (verify-only) or
+  # refuse (reject) every vector. A failure here means the wire format drifted
+  # from the specification. Only when the change is intended, regenerate the
+  # files (in core/: go test ./vectors/suites -run TestSuiteFiles -update), copy
+  # them to v1/vectors of sage-spec and open a pull request there.
   spec-vectors:
     name: Spec Vectors (sage-spec)
     runs-on: ubuntu-latest
@@ -1340,7 +1446,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: SAGE-X-project/sage-spec
-          ref: main
+          # Pinned: the vectors this commit is checked against (v1/vectors of
+          # 0.9.0-draft.1.1, sage-spec#89). Move the pin in the same pull
+          # request that adopts new vectors.
+          ref: fabf86d8ad419a2ff94dc8f9317588400d6a012a
           path: .sage-spec
 
       - name: Set up Go
@@ -1349,5 +1458,18 @@ jobs:
           go-version: ${{ env.GO_VERSION }}
           cache: true
 
-      - name: Check vectors
-        run: go run ./cmd/sage-vectors check -dir .sage-spec/vectors
+      - name: Check the core against the published vectors
+        run: go run ./cmd/sage-vectors check -dir .sage-spec/v1/vectors
+
+      - name: Compare the published vectors with those that the core generates
+        run: diff -r -x README.md -x check core/vectors/suites/testdata .sage-spec/v1/vectors
+
+      # The code outside of core/ implements the older vectors/ of sage-spec.
+      - name: Check the earlier code against its vectors
+        env:
+          SAGE_SPEC_VECTORS: ${{ github.workspace }}/.sage-spec/vectors
+        # grep fails when the test did not run.
+        run: |
+          set -o pipefail
+          go test -count=1 -v -run '^TestPublished$' ./pkg/vectors | tee "$RUNNER_TEMP/published.log"
+          grep '^--- PASS: TestPublished ' "$RUNNER_TEMP/published.log"

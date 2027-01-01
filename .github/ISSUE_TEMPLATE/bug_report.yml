@@ -87,7 +87,7 @@ body:
     attributes:
       label: SAGE Version
       description: Output of `sage-crypto --version` or git commit hash
-      placeholder: v1.0.1 or commit hash
+      placeholder: sage-crypto version 1.5.2 (commit ...) or commit hash
     validations:
       required: true
 

@@ -40,8 +40,8 @@ import (
 //	// Create HTTP transport
 //	transport := http.NewHTTPTransport("https://agent.example.com/messages")
 //
-//	// Use with handshake client
-//	client := handshake.NewClient(transport, keyPair)
+//	// Use with HPKE client
+//	client := hpke.NewClient(transport, resolver, keyPair, clientDID, nil, sessionManager)
 type HTTPTransport struct {
 	baseURL    string       // Base URL of the remote agent (e.g., https://agent.example.com)
 	httpClient *http.Client // HTTP client for making requests

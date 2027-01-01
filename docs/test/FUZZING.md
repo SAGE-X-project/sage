@@ -26,13 +26,13 @@ Fuzzing automatically generates random inputs to test code paths and find bugs t
 
 ```bash
 # Run all fuzz tests
-./scripts/run-fuzz.sh
+./tools/scripts/run-fuzz.sh
 
 # Run for specific duration
-./scripts/run-fuzz.sh --time 5m
+./tools/scripts/run-fuzz.sh --time 5m
 
 # Run only Go fuzzing
-./scripts/run-fuzz.sh --type go --time 1m
+./tools/scripts/run-fuzz.sh --type go --time 1m
 
 # Run specific fuzzer
 go test -fuzz=FuzzKeyPairGeneration -fuzztime=30s ./crypto
@@ -40,6 +40,38 @@ go test -fuzz=FuzzKeyPairGeneration -fuzztime=30s ./crypto
 # Run with multiple parallel workers
 go test -fuzz=FuzzSignAndVerify -fuzztime=1m -parallel=4 ./crypto
 ```
+
+### Core Module and Adapters
+
+`scripts/fuzz.sh` finds and runs every target of the `core` module and of the
+modules under `adapters/`. `make fuzz` and the targets below belong to the root
+module.
+
+```bash
+# List every target
+./scripts/fuzz.sh list
+
+# Fuzz every target for about 20 seconds each
+./scripts/fuzz.sh run 20
+
+# Fuzz one target for 10 minutes
+./scripts/fuzz.sh run 600 core/jcs:FuzzParse
+```
+
+`.github/workflows/fuzz.yml` runs the same script: 20 seconds per target on a
+pull request that changes this code, 1 minute when such a change reaches `dev`
+or a version branch (`spec/**`), and 10 minutes per target at night. GitHub
+starts the nightly run only from the default branch, so there is none before the
+workflow and the `core` module are on `main`. The inputs that the last two kinds
+of run generate are kept and are the start of the next run and of the pull
+request runs.
+
+When a target fails, the script prints the file with the failing input, and the
+workflow uploads it as `fuzz-failures-<group>`. Unpack the artifact at the
+repository root and run `go test` in the package to reproduce the failure. Git
+ignores `testdata/fuzz`, so add the input to the target with `f.Add` together
+with the fix. The log and the artifact of a run are public, and so are the
+targets: anyone can find what the workflow finds. Fix a crash at once.
 
 ### Available Go Fuzz Tests
 
@@ -210,8 +242,7 @@ testdata/
 **Benefits:**
 - Tests run with corpus inputs first
 - Corpus grows with interesting inputs
-- Commit corpus to Git for regression testing
-- Share corpus across team
+- An input that found a bug stays as a seed (`f.Add`); Git ignores `testdata/fuzz`
 
 **Managing Corpus:**
 
@@ -244,7 +275,7 @@ forge --version
 
 ```bash
 # Run all fuzz tests
-./scripts/run-fuzz.sh --type solidity
+./tools/scripts/run-fuzz.sh --type solidity
 
 # Run with Foundry directly
 cd contracts/ethereum
@@ -407,35 +438,8 @@ forge coverage
 
 ### Continuous Fuzzing
 
-Run fuzzing in CI/CD:
-
-```yaml
-# .github/workflows/fuzz.yml
-name: Fuzz Tests
-
-on:
-  schedule:
-    - cron: '0 0 * * *'  # Daily
-
-jobs:
-  fuzz:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version: '1.24'
-
-      - name: Run fuzz tests
-        run: ./scripts/run-fuzz.sh --time 10m
-
-      - name: Upload crash files
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: fuzz-crashes
-          path: testdata/fuzz/
-```
+`.github/workflows/fuzz.yml` fuzzes the `core` module and the adapters; see
+[Core Module and Adapters](#core-module-and-adapters).
 
 ## Troubleshooting
 
@@ -488,4 +492,4 @@ When adding new fuzz tests:
 3. Test invariants, not implementation details
 4. Document what properties are being tested
 5. Run locally before committing
-6. Include corpus in commits for regression testing
+6. Add the inputs that found a bug with `f.Add`

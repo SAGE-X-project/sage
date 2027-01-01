@@ -18,44 +18,18 @@ go test -v github.com/sage-x-project/sage/pkg/agent/did -run 'TestCreateDID'
 
 **CLI 검증**:
 
+CLI는 DID를 만들지 않고 인자로 받아 형식을 검사한다. 첫 명령은 키를 만들고, 둘째 명령은 형식이 틀렸으므로 실패한다.
+
 ```bash
-# 사전 요구사항: Hardhat 로컬 노드 및 V4 컨트랙트 배포 필요
-# cd contracts/ethereum && npx hardhat node
-# (별도 터미널) npx hardhat run scripts/deploy_v4.js --network localhost
-
-# sage-did CLI로 Agent 등록 (DID 자동 생성)
-# 참고: DID는 UUID v4 기반으로 매번 새로 생성됨
-./build/bin/sage-did register \
-  --chain ethereum \
-  --name "Test Agent" \
-  --endpoint "http://localhost:8080" \
-  --key keys/agent.pem \
-  --rpc http://localhost:8545 \
-  --contract 0x5FbDB2315678afecb367f032d93F642f64180aa3
-
-# 출력 예시:
-#  Agent registered successfully
-# DID: did:sage:ethereum:<생성된-uuid-v4>
-# Transaction: 0x...
-# Block: XX
-
-# DID 형식 검증 (위에서 생성된 DID 사용)
-# 예시: DID_VALUE="did:sage:ethereum:700619bf-8c76-4af5-be84-3328074152dc"
-./build/bin/sage-did resolve $DID_VALUE \
-  --rpc http://localhost:8545 \
-  --contract 0x5FbDB2315678afecb367f032d93F642f64180aa3
-
-# 출력 확인사항:
-# - DID 형식: did:sage:ethereum:<uuid-v4>
-# - UUID 버전: 4
-# - Method: sage
-# - Network: ethereum
+T="$(mktemp -d)"
+echo test-passphrase > "$T/pass"
+./build/bin/sage-crypto generate "did:sage:ethereum:$(uuidgen | tr 'A-Z' 'a-z')" \
+  --keys "$T/keys" --passphrase-file "$T/pass"
+./build/bin/sage-crypto generate my-agent \
+  --keys "$T/keys" --passphrase-file "$T/pass"
 ```
 
-**참고사항**:
-- **컨트랙트 주소**: Hardhat 로컬 노드에서 항상 동일 (`0x5FbDB2315678afecb367f032d93F642f64180aa3`)
-- **DID UUID**: 매번 새로운 UUID v4가 생성되므로 register 출력에서 확인 후 사용
-- **노드 재시작**: Hardhat 노드를 재시작하면 컨트랙트 재배포 필요
+에이전트를 등록하는 명령은 [CLI 안내서](../../cli/cli-guide-ko.md#에이전트-등록하기)에 있다.
 
 **예상 결과**:
 

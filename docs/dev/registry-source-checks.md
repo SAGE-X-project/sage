@@ -85,9 +85,8 @@ with the client-profile restrictions above. Duplicate and Unicode validation
 are explicit because the [Go JSON decoder](https://pkg.go.dev/encoding/json@go1.26.11)
 otherwise permits duplicate names and replacement of invalid Unicode.
 
-CI and container builders select Go 1.26.11, including the crypto/x509 fix for
-[GO-2026-6809](https://pkg.go.dev/vuln/GO-2026-6809) and the net/http fix for
-[GO-2026-6865](https://pkg.go.dev/vuln/GO-2026-6865). The language version and
+CI and container builders select Go 1.26.12, including the crypto/x509 fix for
+[GO-2026-6809](https://pkg.go.dev/vuln/GO-2026-6809). The language version and
 module dependency checksums are unchanged. This security patch is separate from
 the new Source checks; it does not change a SAGE version or acceptance policy.
 
@@ -1483,6 +1482,12 @@ result except success before running its own checks. The full race and
 coverage run, coverage requirements and DID, handshake, identity and HTTP
 checks keep their existing commands and artifacts. Each job has its original
 finite time limit; the complete workflow must succeed at the current revision.
+
+These jobs form the 0.11 suite of the version suites described in
+[ci-version-suites.md](ci-version-suites.md). They run on every push, on
+every pull request into main and on manual runs; a pull request into a
+version branch runs them only when the selector finds 0.10 or 0.11 affected,
+because Go Tests also holds the 0.10 coverage gates and evidence.
 
 The separate initial-only connected candidate binds its future execution and
 remaining envelopes before I/T0. It keeps the original first-E1 F observer and

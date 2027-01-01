@@ -156,7 +156,7 @@ var DefaultSelector = NewTransportSelector()
 //	if err != nil {
 //	    log.Fatal(err)
 //	}
-//	client := handshake.NewClient(transport, keyPair)
+//	client := hpke.NewClient(transport, resolver, keyPair, clientDID, nil, sessionManager)
 func SelectByURL(endpoint string) (MessageTransport, error) {
 	return DefaultSelector.SelectByURL(endpoint)
 }

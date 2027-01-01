@@ -1,6 +1,6 @@
 # SAGE Transport Layer
 
-The `transport` package provides a transport-agnostic abstraction layer for SAGE's secure messaging infrastructure. This allows SAGE security protocols (handshake, HPKE, session management) to remain independent of specific transport implementations.
+The `transport` package provides a transport-agnostic abstraction layer for SAGE's secure messaging infrastructure. This allows SAGE security protocols (HPKE, session management) to remain independent of specific transport implementations.
 
 ## Overview
 
@@ -17,7 +17,7 @@ SAGE's security layer needs to send and receive encrypted messages between agent
 
 ```
 ┌─────────────────────────────────────────────────────────┐
-│  SAGE Security Layer (handshake, hpke, session)         │
+│  SAGE Security Layer (hpke, session)                    │
 │  - Encryption/Decryption                                 │
 │  - Signature verification                                │
 │  - Session management                                    │
@@ -127,7 +127,7 @@ if err != nil {
 }
 
 // Use with any SAGE component
-client := handshake.NewClient(transport, keyPair)
+client := hpke.NewClient(transport, resolver, keyPair, clientDID, nil, sessionManager)
 ```
 
 Supported URL schemes:
@@ -146,16 +146,16 @@ For unit tests, use `MockTransport` to avoid network infrastructure:
 
 ```go
 import (
-    "github.com/sage-x-project/sage/pkg/agent/handshake"
+    "github.com/sage-x-project/sage/pkg/agent/hpke"
     "github.com/sage-x-project/sage/pkg/agent/transport"
 )
 
-func TestHandshake(t *testing.T) {
+func TestHPKEInitialize(t *testing.T) {
     // Create mock transport
     mockTransport := &transport.MockTransport{}
 
     // Create server
-    server := handshake.NewServer(serverKeyPair, events, resolver, nil, 0, nil)
+    server := hpke.NewServer(serverKeyPair, serverSessions, serverDID, resolver, &hpke.ServerOpts{KEM: serverKEMKeyPair})
 
     // Route messages to server
     mockTransport.SendFunc = func(ctx context.Context, msg *transport.SecureMessage) (*transport.Response, error) {
@@ -163,11 +163,12 @@ func TestHandshake(t *testing.T) {
     }
 
     // Create client with mock transport
-    client := handshake.NewClient(mockTransport, clientKeyPair)
+    client := hpke.NewClient(mockTransport, resolver, clientKeyPair, clientDID, nil, clientSessions)
 
     // Test without network
-    resp, err := client.Invitation(ctx, invMsg, did)
+    kid, err := client.Initialize(ctx, contextID, clientDID, serverDID)
     require.NoError(t, err)
+    require.NotEmpty(t, kid)
 }
 ```
 
@@ -183,7 +184,7 @@ For HTTP/REST communication:
 
 ```go
 import (
-    "github.com/sage-x-project/sage/pkg/agent/handshake"
+    "github.com/sage-x-project/sage/pkg/agent/hpke"
     "github.com/sage-x-project/sage/pkg/agent/transport/http"
 )
 
@@ -191,16 +192,16 @@ func main() {
     // Create HTTP transport
     transport := http.NewHTTPTransport("https://agent.example.com")
 
-    // Use with handshake client
-    client := handshake.NewClient(transport, keyPair)
+    // Use with HPKE client
+    client := hpke.NewClient(transport, resolver, keyPair, clientDID, nil, sessionManager)
 
-    // Send invitation
-    resp, err := client.Invitation(ctx, invMsg, targetDID)
+    // Establish a session
+    kid, err := client.Initialize(ctx, contextID, clientDID, targetDID)
     if err != nil {
         log.Fatal(err)
     }
 
-    log.Printf("Response: %+v", resp)
+    log.Printf("Session key ID: %s", kid)
 }
 ```
 
@@ -215,8 +216,8 @@ import (
 func main() {
     // Create message handler
     handler := func(ctx context.Context, msg *transport.SecureMessage) (*transport.Response, error) {
-        // Process with handshake server
-        return handshakeServer.HandleMessage(ctx, msg)
+        // Process with HPKE server
+        return hpkeServer.HandleMessage(ctx, msg)
     }
 
     // Create HTTP server
@@ -320,7 +321,7 @@ func TestMyTransport(t *testing.T) {
 func main() {
     myTransport := mytransport.NewMyCustomTransport("http://server:8080")
 
-    client := handshake.NewClient(myTransport, keyPair)
+    client := hpke.NewClient(myTransport, resolver, keyPair, clientDID, nil, sessionManager)
     // ... use normally
 }
 ```
@@ -353,7 +354,7 @@ pkg/agent/transport/
 
 ### 1. Separation of Concerns
 
-**Security Layer** (handshake, hpke, session):
+**Security Layer** (hpke, session):
 - Encryption/decryption
 - Signature generation/verification
 - Session management
@@ -435,8 +436,8 @@ httpTransport, _ := transport.SelectByURL("https://agent1.example.com")
 wsTransport, _ := transport.SelectByURL("wss://agent2.example.com/ws")
 
 // Use different transports for different purposes
-client1 := handshake.NewClient(httpTransport, kp1)
-client2 := handshake.NewClient(wsTransport, kp2)
+client1 := hpke.NewClient(httpTransport, resolver, kp1, did1, nil, sessionManager)
+client2 := hpke.NewClient(wsTransport, resolver, kp2, did2, nil, sessionManager)
 ```
 
 ### Q: How do I choose between HTTP and WebSocket transport?
@@ -461,7 +462,6 @@ A: Consider your use case:
 ## See Also
 
 - [HPKE Documentation](../hpke/README.md)
-- [Handshake Protocol](../handshake/README.md)
 - [Session Management](../session/README.md)
 - [Transport Refactoring Architecture](../../../docs/architecture/TRANSPORT_REFACTORING.md)
 

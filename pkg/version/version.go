@@ -71,7 +71,7 @@ func String() string {
 	if info.GitCommit != "" {
 		return fmt.Sprintf("%s (commit: %s, branch: %s, built: %s, go: %s, platform: %s)",
 			info.Version,
-			info.GitCommit[:7],
+			info.GitCommit[:min(len(info.GitCommit), 7)],
 			info.GitBranch,
 			info.BuildDate,
 			info.GoVersion,

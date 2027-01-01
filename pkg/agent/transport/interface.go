@@ -36,9 +36,9 @@ import "context"
 //	// Create a transport (gRPC, HTTP, etc.)
 //	transport := grpc.NewA2ATransport(conn)
 //
-//	// Use in handshake client
-//	client := handshake.NewClient(transport, keyPair)
-//	resp, err := client.Invitation(ctx, invMsg, did)
+//	// Use in HPKE client
+//	client := hpke.NewClient(transport, resolver, keyPair, clientDID, nil, sessionManager)
+//	kid, err := client.Initialize(ctx, contextID, clientDID, targetDID)
 type MessageTransport interface {
 	// Send transmits a secure message and returns the response.
 	//

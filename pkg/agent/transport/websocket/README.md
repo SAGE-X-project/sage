@@ -23,7 +23,7 @@ The WebSocket transport enables persistent, bidirectional communication between 
 ```go
 import (
     "context"
-    "github.com/sage-x-project/sage/pkg/agent/handshake"
+    "github.com/sage-x-project/sage/pkg/agent/hpke"
     "github.com/sage-x-project/sage/pkg/agent/transport/websocket"
 )
 
@@ -31,11 +31,11 @@ import (
 transport := websocket.NewWSTransport("wss://agent.example.com/ws")
 defer transport.Close()
 
-// Use with handshake client
-client := handshake.NewClient(transport, keyPair)
+// Use with HPKE client
+client := hpke.NewClient(transport, resolver, keyPair, clientDID, nil, sessionManager)
 
-// Send messages over persistent connection
-resp, err := client.Invitation(ctx, invitationMsg, targetDID)
+// Establish a session over the persistent connection
+kid, err := client.Initialize(ctx, contextID, clientDID, targetDID)
 ```
 
 ### Server (Receiving Messages)
@@ -44,14 +44,14 @@ resp, err := client.Invitation(ctx, invitationMsg, targetDID)
 import (
     "context"
     "net/http"
-    "github.com/sage-x-project/sage/pkg/agent/handshake"
+    "github.com/sage-x-project/sage/pkg/agent/hpke"
     wsTransport "github.com/sage-x-project/sage/pkg/agent/transport/websocket"
 )
 
 // Create message handler
 handler := func(ctx context.Context, msg *transport.SecureMessage) (*transport.Response, error) {
-    // Process message with handshake server
-    return handshakeServer.HandleMessage(ctx, msg)
+    // Process message with HPKE server
+    return hpkeServer.HandleMessage(ctx, msg)
 }
 
 // Create WebSocket server
@@ -230,7 +230,7 @@ server.upgrader.CheckOrigin = func(r *http.Request) bool {
 Like other transports, WebSocket does NOT provide message security:
 
 - Messages are encrypted by SAGE session layer
-- Signatures are verified by SAGE handshake layer
+- Signatures are verified by the SAGE HPKE layer
 - DIDs are authenticated by SAGE DID resolver
 
 WebSocket only provides transport-level security (WSS/TLS).

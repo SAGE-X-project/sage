@@ -488,7 +488,7 @@ Forward Secrecy(전방향 비밀성)란 **현재 세션의 개인키가 노출�
 
 ### 구현 방법
 
-**코드 위치**: `internal/session_creator.go:93-100`
+**Note**: this code belonged to the four-phase handshake and has been deleted together with it.
 
 ```go
 func (a *Creator) OnComplete(ctx context.Context, ctxID string, comp CompleteMessage, p session.Params) error {

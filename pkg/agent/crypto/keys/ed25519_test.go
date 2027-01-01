@@ -32,15 +32,14 @@ import (
 
 	"github.com/sage-x-project/sage/internal/testutil"
 	"github.com/sage-x-project/sage/pkg/agent/crypto"
-	"github.com/sage-x-project/sage/pkg/agent/crypto/vault"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func TestEd25519KeyPair(t *testing.T) {
 	t.Run("GenerateKeyPair", func(t *testing.T) {
-		// Specification Requirement: Complete key lifecycle - generation, secure storage, loading, and verification
-		testutil.LogTestSection(t, "2.1.2", "Ed25519 Complete Key Lifecycle (Generation + Secure Storage + Verification)")
+		// Specification Requirement: key generation and verification
+		testutil.LogTestSection(t, "2.1.2", "Ed25519 Key Generation and Verification")
 
 		// ====================
 		// PART 1: 키 생성 (Key Generation)
@@ -92,105 +91,6 @@ func TestEd25519KeyPair(t *testing.T) {
 		testutil.LogSuccess(t, "Signature verification successful - Key is cryptographically valid")
 
 		// ====================
-		// PART 2: 안전한 저장 (Secure Storage)
-		// ====================
-		testutil.LogDetail(t, "")
-		testutil.LogDetail(t, "PART 2: 안전한 저장 (Secure Storage using SAGE FileVault)")
-
-		testutil.LogDetail(t, "Step 2-1: Create temporary directory for FileVault")
-		tempDir, err := os.MkdirTemp("", "ed25519_encrypted_test")
-		require.NoError(t, err)
-		defer func() { _ = os.RemoveAll(tempDir) }()
-		testutil.LogSuccess(t, "Temporary vault directory created")
-		testutil.LogDetail(t, "  Vault directory: %s", tempDir)
-
-		testutil.LogDetail(t, "Step 2-2: Initialize SAGE FileVault for encrypted storage")
-		v, err := vault.NewFileVault(tempDir)
-		require.NoError(t, err)
-		testutil.LogSuccess(t, "FileVault initialized (AES-256-GCM + PBKDF2)")
-
-		testutil.LogDetail(t, "Step 2-3: Store key with encryption (password-based)")
-		storedKeyID := "test_ed25519_encrypted"
-		correctPassphrase := "strong_ed25519_passphrase_123!@#"
-		wrongPassphrase := "wrong_passphrase"
-
-		testutil.LogDetail(t, "  Encrypting with AES-256-GCM (PBKDF2 100,000 iterations)")
-		err = v.StoreEncrypted(storedKeyID, []byte(privKeyBytes), correctPassphrase)
-		require.NoError(t, err)
-		testutil.LogSuccess(t, "Key encrypted and stored securely")
-		testutil.LogDetail(t, "  Stored key ID: %s", storedKeyID)
-
-		testutil.LogDetail(t, "Step 2-4: Verify encrypted file was created")
-		assert.True(t, v.Exists(storedKeyID))
-		testutil.LogSuccess(t, "Encrypted key file exists in FileVault")
-
-		testutil.LogDetail(t, "Step 2-5: Verify file permissions (security requirement)")
-		keyFilePath := filepath.Join(tempDir, storedKeyID+".json")
-		fileInfo, err := os.Stat(keyFilePath)
-		require.NoError(t, err)
-		assert.Equal(t, os.FileMode(0600), fileInfo.Mode().Perm())
-		testutil.LogSuccess(t, "File permissions verified: 0600 (owner read/write only)")
-		testutil.LogDetail(t, "  File path: %s", keyFilePath)
-
-		// ====================
-		// PART 3: 키 로드 및 재사용 (Key Loading and Reuse)
-		// ====================
-		testutil.LogDetail(t, "")
-		testutil.LogDetail(t, "PART 3: 키 로드 및 재사용 (Key Loading and Reuse)")
-
-		testutil.LogDetail(t, "Step 3-1: Load and decrypt with correct passphrase")
-		decryptedKeyBytes, err := v.LoadDecrypted(storedKeyID, correctPassphrase)
-		require.NoError(t, err)
-		require.NotEmpty(t, decryptedKeyBytes)
-		testutil.LogSuccess(t, "Key decrypted successfully with correct passphrase")
-
-		testutil.LogDetail(t, "Step 3-2: Verify decrypted key matches original")
-		assert.Equal(t, []byte(privKeyBytes), decryptedKeyBytes)
-		testutil.LogSuccess(t, "Decrypted key matches original (integrity verified)")
-		testutil.LogDetail(t, "  Decrypted key size: %d bytes", len(decryptedKeyBytes))
-
-		testutil.LogDetail(t, "Step 3-3: Test wrong passphrase rejection (security requirement)")
-		_, err = v.LoadDecrypted(storedKeyID, wrongPassphrase)
-		assert.Error(t, err)
-		assert.Equal(t, vault.ErrInvalidPassphrase, err)
-		testutil.LogSuccess(t, "Wrong passphrase correctly rejected - Security validated")
-
-		testutil.LogDetail(t, "Step 3-4: Reconstruct Ed25519 key pair from decrypted data")
-		reconstructedPrivKey := ed25519.PrivateKey(decryptedKeyBytes)
-		reconstructedPubKey := reconstructedPrivKey.Public().(ed25519.PublicKey)
-		testutil.LogSuccess(t, "Ed25519 key pair reconstructed from stored data")
-
-		testutil.LogDetail(t, "Step 3-5: Verify reconstructed keys match original")
-		assert.Equal(t, privKeyBytes, reconstructedPrivKey)
-		assert.Equal(t, pubKeyBytes, reconstructedPubKey)
-		testutil.LogSuccess(t, "Reconstructed keys match original keys perfectly")
-
-		// ====================
-		// PART 4: 재사용 검증 (Reuse Verification)
-		// ====================
-		testutil.LogDetail(t, "")
-		testutil.LogDetail(t, "PART 4: 재사용 검증 (Reuse Verification - Sign and Verify)")
-
-		testutil.LogDetail(t, "Step 4-1: Sign message with reconstructed key")
-		testMessage2 := []byte("test message for reconstructed Ed25519 key")
-		signature2 := ed25519.Sign(reconstructedPrivKey, testMessage2)
-		require.NotEmpty(t, signature2)
-		assert.Equal(t, 64, len(signature2))
-		testutil.LogSuccess(t, "Signature generated with reconstructed key")
-		testutil.LogDetail(t, "  Test message: %s", string(testMessage2))
-		testutil.LogDetail(t, "  Signature length: %d bytes", len(signature2))
-
-		testutil.LogDetail(t, "Step 4-2: Verify signature with original public key")
-		valid := ed25519.Verify(pubKeyBytes, testMessage2, signature2)
-		assert.True(t, valid)
-		testutil.LogSuccess(t, "Signature verified with original public key")
-
-		testutil.LogDetail(t, "Step 4-3: Verify signature with reconstructed public key")
-		valid2 := ed25519.Verify(reconstructedPubKey, testMessage2, signature2)
-		assert.True(t, valid2)
-		testutil.LogSuccess(t, "Signature verified with reconstructed public key - Key fully functional after storage/loading")
-
-		// ====================
 		// Pass Criteria Checklist
 		// ====================
 		testutil.LogPassCriteria(t, []string{
@@ -200,29 +100,11 @@ func TestEd25519KeyPair(t *testing.T) {
 			"  - Key type = Ed25519 검증",
 			"  - Public key = 32 bytes, Private key = 64 bytes",
 			"  - 서명 생성 및 검증 성공",
-			"",
-			" PART 2: 안전한 저장 (Secure Storage)",
-			"  - SAGE FileVault 사용 (AES-256-GCM)",
-			"  - PBKDF2 key derivation (100,000 iterations)",
-			"  - 파일 권한 0600 (owner read/write only)",
-			"  - 암호화 저장 성공",
-			"",
-			" PART 3: 키 로드 및 재사용 (Key Loading)",
-			"  - 올바른 passphrase로 복호화 성공",
-			"  - 잘못된 passphrase 거부 (보안)",
-			"  - 복호화된 키와 원본 일치 확인",
-			"  - Ed25519 키 재구성 성공",
-			"",
-			" PART 4: 재사용 검증 (Reuse Verification)",
-			"  - 재구성된 키로 서명 생성",
-			"  - 원본 공개키로 서명 검증",
-			"  - 재구성된 공개키로 서명 검증",
-			"  - 전체 라이프사이클 정상 동작 확인",
 		})
 
 		// Save test data
 		testData := map[string]interface{}{
-			"test_case": "2.1.2_Ed25519_Complete_Key_Lifecycle",
+			"test_case": "2.1.2_Ed25519_Key_Generation",
 			"generation": map[string]interface{}{
 				"key_type":         string(keyPair.Type()),
 				"key_id":           keyID,
@@ -230,28 +112,14 @@ func TestEd25519KeyPair(t *testing.T) {
 				"public_key_size":  len(pubKeyBytes),
 				"private_key_size": len(privKeyBytes),
 			},
-			"storage": map[string]interface{}{
-				"vault_type":       "FileVault",
-				"encryption":       "AES-256-GCM",
-				"key_derivation":   "PBKDF2 (100,000 iterations)",
-				"file_permissions": "0600",
-				"stored_key_id":    storedKeyID,
-			},
 			"verification": map[string]interface{}{
-				"original_signature_size":       len(signature),
-				"original_signature_valid":      true,
-				"reconstructed_signature_size":  len(signature2),
-				"reconstructed_signature_valid": true,
-				"test_message":                  string(testMessage),
-				"test_message_2":                string(testMessage2),
+				"original_signature_size":  len(signature),
+				"original_signature_valid": true,
+				"test_message":             string(testMessage),
 			},
 			"security": map[string]interface{}{
-				"cryptographically_secure":   true,
-				"secure_storage":             true,
-				"wrong_passphrase_rejected":  true,
-				"file_permissions_0600":      true,
-				"key_reusable_after_storage": true,
-				"no_key_leakage":             true,
+				"cryptographically_secure": true,
+				"no_key_leakage":           true,
 			},
 			"expected_sizes": map[string]int{
 				"public_key":  32,
@@ -530,170 +398,6 @@ func TestEd25519KeyPairPEM(t *testing.T) {
 		},
 	}
 	testutil.SaveTestData(t, "keys/ed25519_pem_storage.json", testData)
-}
-
-// Test 2.2.2: 암호화 저장
-func TestEd25519KeyPairEncrypted(t *testing.T) {
-	// Specification Requirement: Password-encrypted key storage
-	testutil.LogTestSection(t, "2.2.2", "Encrypted Key Storage with Password")
-
-	// Generate Ed25519 key pair
-	keyPair, err := GenerateEd25519KeyPair()
-	require.NoError(t, err)
-	testutil.LogSuccess(t, "Key pair generated")
-	testutil.LogDetail(t, "Key ID: %s", keyPair.ID())
-
-	// Get private and public keys
-	privKey := keyPair.PrivateKey().(ed25519.PrivateKey)
-	pubKey := keyPair.PublicKey().(ed25519.PublicKey)
-	keyData := []byte(privKey)
-	testutil.LogDetail(t, "Private key size: %d bytes", len(keyData))
-
-	// Create temporary directory for file vault
-	tempDir, err := os.MkdirTemp("", "encrypted_key_test")
-	require.NoError(t, err)
-	defer func() { _ = os.RemoveAll(tempDir) }()
-
-	// Create vault for encrypted storage
-	v, err := vault.NewFileVault(tempDir)
-	require.NoError(t, err)
-	testutil.LogSuccess(t, "Vault created")
-	testutil.LogDetail(t, "Vault directory: %s", tempDir)
-
-	// Store key with encryption
-	keyID := "test_ed25519_encrypted"
-	correctPassphrase := "strong_passphrase_123!@#"
-	wrongPassphrase := "wrong_passphrase"
-
-	testutil.LogDetail(t, "Encrypting key with passphrase...")
-	err = v.StoreEncrypted(keyID, keyData, correctPassphrase)
-	require.NoError(t, err)
-	testutil.LogSuccess(t, "Key encrypted and stored")
-	testutil.LogDetail(t, "Key ID: %s", keyID)
-
-	// Verify file was created
-	assert.True(t, v.Exists(keyID))
-	testutil.LogSuccess(t, "Encrypted key file exists")
-
-	// Verify file permissions (should be 0600)
-	keyFilePath := filepath.Join(tempDir, keyID+".json")
-	fileInfo, err := os.Stat(keyFilePath)
-	require.NoError(t, err)
-	assert.Equal(t, os.FileMode(0600), fileInfo.Mode().Perm())
-	testutil.LogSuccess(t, "File permissions verified (0600)")
-	testutil.LogDetail(t, "File path: %s", keyFilePath)
-
-	// Load and decrypt with correct passphrase
-	testutil.LogDetail(t, "Decrypting with correct passphrase...")
-	decryptedKey, err := v.LoadDecrypted(keyID, correctPassphrase)
-	require.NoError(t, err)
-	require.NotEmpty(t, decryptedKey)
-	testutil.LogSuccess(t, "Key decrypted successfully")
-
-	// Verify decrypted key matches original
-	assert.Equal(t, keyData, decryptedKey)
-	testutil.LogSuccess(t, "Decrypted key matches original")
-	testutil.LogDetail(t, "Decrypted key size: %d bytes", len(decryptedKey))
-
-	// Try to load with wrong passphrase (should fail)
-	testutil.LogDetail(t, "Testing with wrong passphrase...")
-	_, err = v.LoadDecrypted(keyID, wrongPassphrase)
-	assert.Error(t, err)
-	assert.Equal(t, vault.ErrInvalidPassphrase, err)
-	testutil.LogSuccess(t, "Wrong passphrase correctly rejected")
-	testutil.LogDetail(t, "Error: %v", err)
-
-	// Reconstruct key pair from decrypted data
-	testutil.LogDetail(t, "Reconstructing key pair from decrypted data...")
-	reconstructedPrivKey := ed25519.PrivateKey(decryptedKey)
-	reconstructedPubKey := reconstructedPrivKey.Public().(ed25519.PublicKey)
-	testutil.LogSuccess(t, "Key pair reconstructed from decrypted data")
-
-	// Verify reconstructed keys match original
-	assert.Equal(t, privKey, reconstructedPrivKey)
-	assert.Equal(t, pubKey, reconstructedPubKey)
-	testutil.LogSuccess(t, "Reconstructed keys match original keys")
-
-	// Test signing with reconstructed key
-	message := []byte("test message for encrypted key")
-	signature := ed25519.Sign(reconstructedPrivKey, message)
-	require.NotEmpty(t, signature)
-	testutil.LogSuccess(t, "Signature generated with reconstructed key")
-	testutil.LogDetail(t, "Message: %s", string(message))
-	testutil.LogDetail(t, "Signature length: %d bytes", len(signature))
-
-	// Verify signature with original public key
-	valid := ed25519.Verify(pubKey, message, signature)
-	assert.True(t, valid)
-	testutil.LogSuccess(t, "Signature verified with original key")
-
-	// Test empty passphrase handling
-	testutil.LogDetail(t, "Testing empty passphrase...")
-	emptyKeyID := "test_empty_pass"
-	err = v.StoreEncrypted(emptyKeyID, keyData, "")
-	require.NoError(t, err)
-	loadedEmpty, err := v.LoadDecrypted(emptyKeyID, "")
-	require.NoError(t, err)
-	assert.Equal(t, keyData, loadedEmpty)
-	testutil.LogSuccess(t, "Empty passphrase handled correctly")
-
-	// Test key overwrite with different passphrase
-	testutil.LogDetail(t, "Testing key overwrite...")
-	newPassphrase := "new_passphrase_456"
-	err = v.StoreEncrypted(keyID, keyData, newPassphrase)
-	require.NoError(t, err)
-
-	// Old passphrase should fail
-	_, err = v.LoadDecrypted(keyID, correctPassphrase)
-	assert.Error(t, err)
-	testutil.LogSuccess(t, "Old passphrase fails after overwrite")
-
-	// New passphrase should work
-	reloadedKey, err := v.LoadDecrypted(keyID, newPassphrase)
-	require.NoError(t, err)
-	assert.Equal(t, keyData, reloadedKey)
-	testutil.LogSuccess(t, "New passphrase works after overwrite")
-
-	// Test key deletion
-	testutil.LogDetail(t, "Testing key deletion...")
-	err = v.Delete(keyID)
-	require.NoError(t, err)
-	assert.False(t, v.Exists(keyID))
-	testutil.LogSuccess(t, "Key deleted successfully")
-
-	// Pass criteria checklist
-	testutil.LogPassCriteria(t, []string{
-		"패스워드로 키 암호화",
-		"올바른 패스워드로 복호화 성공",
-		"잘못된 패스워드로 복호화 실패",
-		"복호화된 키로 서명/검증",
-		"파일 권한 보안 (0600)",
-		"빈 패스워드 처리",
-		"키 덮어쓰기 지원",
-		"키 삭제 기능",
-	})
-
-	// Save test data
-	testData := map[string]interface{}{
-		"test_case":        "2.2.2_Encrypted_Key_Storage",
-		"key_id":           keyID,
-		"key_type":         string(keyPair.Type()),
-		"key_size":         len(keyData),
-		"vault_dir":        tempDir,
-		"file_permissions": "0600",
-		"public_key_hex":   hex.EncodeToString(pubKey),
-		"encryption_test": map[string]interface{}{
-			"correct_passphrase": "success",
-			"wrong_passphrase":   "rejected",
-			"empty_passphrase":   "success",
-		},
-		"signature_test": map[string]interface{}{
-			"message":       string(message),
-			"signature_hex": hex.EncodeToString(signature),
-			"verified":      true,
-		},
-	}
-	testutil.SaveTestData(t, "keys/ed25519_encrypted_storage.json", testData)
 }
 
 // Test 10.2.3: DER 형식 저장

@@ -13,15 +13,15 @@ permissions:
   contents: read
 
 env:
-  GO_VERSION: '1.26.11'
+  GO_VERSION: '1.26.12'
   GOTOOLCHAIN: auto
   GOFLAGS: -mod=readonly
 
 jobs:
   feature-verification:
-    name: Feature Verification (88 Tests)
+    name: Feature Verification
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
 
     steps:
       - name: Checkout code

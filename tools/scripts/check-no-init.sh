@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Fail if any non-test file under pkg/ declares func init(). Library packages
 # must not register themselves as an import side effect; wiring belongs to the
-# composition root (internal/app) or the caller. Generated contract bindings
+# caller. Generated contract bindings
 # are exempt.
 set -euo pipefail
 cd "$(dirname "$0")/../.."

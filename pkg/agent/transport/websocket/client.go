@@ -38,8 +38,8 @@ import (
 //	// Create WebSocket transport
 //	transport := websocket.NewWSTransport("wss://agent.example.com/ws")
 //
-//	// Use with handshake client
-//	client := handshake.NewClient(transport, keyPair)
+//	// Use with HPKE client
+//	client := hpke.NewClient(transport, resolver, keyPair, clientDID, nil, sessionManager)
 type WSTransport struct {
 	url          string
 	conn         *websocket.Conn

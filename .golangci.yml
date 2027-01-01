@@ -13,7 +13,7 @@ linters:
     # Layer boundaries (docs/refactoring/REFACTORING_DESIGN.md, Phase 0).
     # Allowed import direction: cmd -> internal -> pkg; nothing imports
     # examples/, tests/ or tools/. Inside pkg the clusters are
-    # L0 crypto -> L1 did / session / transport -> L2 hpke / core -> L3 handshake.
+    # L0 crypto -> L1 did / session / transport -> L2 hpke / core.
     # Baseline exceptions are listed per rule with the backlog item that removes them.
     depguard:
       rules:
@@ -71,8 +71,6 @@ linters:
               desc: crypto (L0) must not depend on hpke (L2)
             - pkg: github.com/sage-x-project/sage/pkg/agent/core
               desc: crypto (L0) must not depend on core (L2)
-            - pkg: github.com/sage-x-project/sage/pkg/agent/handshake
-              desc: crypto (L0) must not depend on handshake (L3)
         l1-identity-and-channel:
           files:
             - "**/pkg/agent/did/**/*.go"
@@ -84,16 +82,6 @@ linters:
               desc: L1 (did/session/transport) must not depend on hpke (L2)
             - pkg: github.com/sage-x-project/sage/pkg/agent/core
               desc: L1 (did/session/transport) must not depend on core (L2)
-            - pkg: github.com/sage-x-project/sage/pkg/agent/handshake
-              desc: L1 (did/session/transport) must not depend on handshake (L3)
-        l2-protocol:
-          files:
-            - "**/pkg/agent/hpke/*.go"
-            - "**/pkg/agent/core/**/*.go"
-            - "!**/*_test.go"
-          deny:
-            - pkg: github.com/sage-x-project/sage/pkg/agent/handshake
-              desc: L2 (hpke/core) must not depend on handshake (L3)
   exclusions:
     generated: lax
     rules:
