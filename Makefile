@@ -47,22 +47,13 @@ PLATFORMS=linux darwin windows
 ARCHITECTURES=amd64 arm64
 DIST_DIR=$(BUILD_DIR)/dist
 
-# Example binaries
-EXAMPLE_BASIC_DEMO=basic-demo
-EXAMPLE_BASIC_TOOL=basic-tool
-EXAMPLE_CLIENT=sage-client
-EXAMPLE_SIMPLE=simple-standalone
-EXAMPLE_SECURE_CHAT=secure-chat
-EXAMPLE_VULNERABLE_CHAT=vulnerable-chat
-EXAMPLE_ATTACKER=attacker
-
 # Default target
 .PHONY: all
 all: build
 
 # Build all binaries
 .PHONY: build
-build: build-binaries build-examples
+build: build-binaries
 
 # Build core binaries
 .PHONY: build-binaries
@@ -151,117 +142,6 @@ $(BIN_DIR)/$(VERIFY_BINARY): FORCE
 	@mkdir -p $(BIN_DIR)
 	$(GO) build $(GOFLAGS) -ldflags "$(LDFLAGS) $(MAIN_BUILD_LDFLAGS)" -o $(BIN_DIR)/$(VERIFY_BINARY) ./$(CMD_DIR)/$(VERIFY_BINARY)
 	@echo "Build complete: $(BIN_DIR)/$(VERIFY_BINARY)"
-
-# Build all examples
-.PHONY: build-examples
-build-examples: build-example-basic-demo build-example-basic-tool build-example-client \
-	build-example-simple build-example-secure-chat build-example-vulnerable-chat build-example-attacker
-
-# Build basic-demo example
-.PHONY: build-example-basic-demo
-build-example-basic-demo: $(BIN_DIR)/$(EXAMPLE_BASIC_DEMO)
-
-$(BIN_DIR)/$(EXAMPLE_BASIC_DEMO):
-	@echo "Building example: $(EXAMPLE_BASIC_DEMO)..."
-	@mkdir -p $(BIN_DIR)
-	$(GO) build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BIN_DIR)/$(EXAMPLE_BASIC_DEMO) ./$(EXAMPLES_DIR)/mcp-integration/$(EXAMPLE_BASIC_DEMO)
-	@echo "Build complete: $(BIN_DIR)/$(EXAMPLE_BASIC_DEMO)"
-
-# Build basic-tool example
-.PHONY: build-example-basic-tool
-build-example-basic-tool: $(BIN_DIR)/$(EXAMPLE_BASIC_TOOL)
-
-$(BIN_DIR)/$(EXAMPLE_BASIC_TOOL):
-	@echo "Building example: $(EXAMPLE_BASIC_TOOL)..."
-	@mkdir -p $(BIN_DIR)
-	$(GO) build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BIN_DIR)/$(EXAMPLE_BASIC_TOOL) ./$(EXAMPLES_DIR)/mcp-integration/$(EXAMPLE_BASIC_TOOL)
-	@echo "Build complete: $(BIN_DIR)/$(EXAMPLE_BASIC_TOOL)"
-
-# Build sage-client example
-.PHONY: build-example-client
-build-example-client: $(BIN_DIR)/$(EXAMPLE_CLIENT)
-
-$(BIN_DIR)/$(EXAMPLE_CLIENT):
-	@echo "Building example: $(EXAMPLE_CLIENT)..."
-	@mkdir -p $(BIN_DIR)
-	$(GO) build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BIN_DIR)/$(EXAMPLE_CLIENT) ./$(EXAMPLES_DIR)/mcp-integration/client
-	@echo "Build complete: $(BIN_DIR)/$(EXAMPLE_CLIENT)"
-
-# Build simple-standalone example
-.PHONY: build-example-simple
-build-example-simple: $(BIN_DIR)/$(EXAMPLE_SIMPLE)
-
-$(BIN_DIR)/$(EXAMPLE_SIMPLE):
-	@echo "Building example: $(EXAMPLE_SIMPLE)..."
-	@mkdir -p $(BIN_DIR)
-	$(GO) build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BIN_DIR)/$(EXAMPLE_SIMPLE) ./$(EXAMPLES_DIR)/mcp-integration/$(EXAMPLE_SIMPLE)
-	@echo "Build complete: $(BIN_DIR)/$(EXAMPLE_SIMPLE)"
-
-# Build secure-chat example
-.PHONY: build-example-secure-chat
-build-example-secure-chat: $(BIN_DIR)/$(EXAMPLE_SECURE_CHAT)
-
-$(BIN_DIR)/$(EXAMPLE_SECURE_CHAT):
-	@echo "Building example: $(EXAMPLE_SECURE_CHAT)..."
-	@mkdir -p $(BIN_DIR)
-	$(GO) build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BIN_DIR)/$(EXAMPLE_SECURE_CHAT) ./$(EXAMPLES_DIR)/mcp-integration/vulnerable-vs-secure/$(EXAMPLE_SECURE_CHAT)
-	@echo "Build complete: $(BIN_DIR)/$(EXAMPLE_SECURE_CHAT)"
-
-# Build vulnerable-chat example
-.PHONY: build-example-vulnerable-chat
-build-example-vulnerable-chat: $(BIN_DIR)/$(EXAMPLE_VULNERABLE_CHAT)
-
-$(BIN_DIR)/$(EXAMPLE_VULNERABLE_CHAT):
-	@echo "Building example: $(EXAMPLE_VULNERABLE_CHAT)..."
-	@mkdir -p $(BIN_DIR)
-	$(GO) build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BIN_DIR)/$(EXAMPLE_VULNERABLE_CHAT) ./$(EXAMPLES_DIR)/mcp-integration/vulnerable-vs-secure/$(EXAMPLE_VULNERABLE_CHAT)
-	@echo "Build complete: $(BIN_DIR)/$(EXAMPLE_VULNERABLE_CHAT)"
-
-# Build attacker example
-.PHONY: build-example-attacker
-build-example-attacker: $(BIN_DIR)/$(EXAMPLE_ATTACKER)
-
-$(BIN_DIR)/$(EXAMPLE_ATTACKER):
-	@echo "Building example: $(EXAMPLE_ATTACKER)..."
-	@mkdir -p $(BIN_DIR)
-	$(GO) build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BIN_DIR)/$(EXAMPLE_ATTACKER) ./$(EXAMPLES_DIR)/mcp-integration/vulnerable-vs-secure/$(EXAMPLE_ATTACKER)
-	@echo "Build complete: $(BIN_DIR)/$(EXAMPLE_ATTACKER)"
-
-# Run examples
-.PHONY: run-example-basic-demo
-run-example-basic-demo: build-example-basic-demo
-	@echo "Running $(EXAMPLE_BASIC_DEMO)..."
-	$(BIN_DIR)/$(EXAMPLE_BASIC_DEMO)
-
-.PHONY: run-example-basic-tool
-run-example-basic-tool: build-example-basic-tool
-	@echo "Running $(EXAMPLE_BASIC_TOOL)..."
-	$(BIN_DIR)/$(EXAMPLE_BASIC_TOOL)
-
-.PHONY: run-example-client
-run-example-client: build-example-client
-	@echo "Running $(EXAMPLE_CLIENT)..."
-	$(BIN_DIR)/$(EXAMPLE_CLIENT)
-
-.PHONY: run-example-simple
-run-example-simple: build-example-simple
-	@echo "Running $(EXAMPLE_SIMPLE)..."
-	$(BIN_DIR)/$(EXAMPLE_SIMPLE)
-
-.PHONY: run-example-secure-chat
-run-example-secure-chat: build-example-secure-chat
-	@echo "Running $(EXAMPLE_SECURE_CHAT)..."
-	$(BIN_DIR)/$(EXAMPLE_SECURE_CHAT)
-
-.PHONY: run-example-vulnerable-chat
-run-example-vulnerable-chat: build-example-vulnerable-chat
-	@echo "Running $(EXAMPLE_VULNERABLE_CHAT)..."
-	$(BIN_DIR)/$(EXAMPLE_VULNERABLE_CHAT)
-
-.PHONY: run-example-attacker
-run-example-attacker: build-example-attacker
-	@echo "Running $(EXAMPLE_ATTACKER)..."
-	$(BIN_DIR)/$(EXAMPLE_ATTACKER)
 
 # Run tests
 .PHONY: test
@@ -559,12 +439,12 @@ help:
 	@echo "========================================"
 	@echo ""
 	@echo "Quick Start:"
-	@echo "  make                    - Build all binaries and examples (default)"
+	@echo "  make                    - Build all binaries (default)"
 	@echo "  make build-all-platforms - Build for Linux, macOS, Windows (x86/ARM)"
 	@echo "  make release            - Full release build with packages"
 	@echo ""
 	@echo "Build targets:"
-	@echo "  make build              - Build all binaries and examples"
+	@echo "  make build              - Build all binaries"
 	@echo "  make build-binaries     - Build all CLI binaries"
 	@echo "  make build-crypto       - Build sage-crypto binary only"
 	@echo "  make build-did          - Build sage-did binary only"
@@ -578,25 +458,6 @@ help:
 	@echo "  make package            - Create release packages (tar.gz)"
 	@echo "  make checksums          - Generate SHA256 checksums"
 	@echo "  make release            - Full release build (all platforms + packages)"
-	@echo ""
-	@echo "Example build targets:"
-	@echo "  make build-examples              - Build all examples"
-	@echo "  make build-example-basic-demo    - Build basic-demo example"
-	@echo "  make build-example-basic-tool    - Build basic-tool example"
-	@echo "  make build-example-client        - Build sage-client example"
-	@echo "  make build-example-simple        - Build simple-standalone example"
-	@echo "  make build-example-secure-chat   - Build secure-chat example"
-	@echo "  make build-example-vulnerable-chat - Build vulnerable-chat example"
-	@echo "  make build-example-attacker      - Build attacker example"
-	@echo ""
-	@echo "Run example targets:"
-	@echo "  make run-example-basic-demo      - Run basic-demo example"
-	@echo "  make run-example-basic-tool      - Run basic-tool example"
-	@echo "  make run-example-client          - Run sage-client example"
-	@echo "  make run-example-simple          - Run simple-standalone example"
-	@echo "  make run-example-secure-chat     - Run secure-chat example"
-	@echo "  make run-example-vulnerable-chat - Run vulnerable-chat example"
-	@echo "  make run-example-attacker        - Run attacker example"
 	@echo ""
 	@echo "Test targets:"
 	@echo "  make test          - Run all tests"

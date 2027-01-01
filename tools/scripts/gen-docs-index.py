@@ -42,7 +42,7 @@ SECTIONS = [
      lambda p: p.startswith("docs/cli/")),
     ("Smart contracts", "Contract-facing guides; the contracts themselves live in github.com/SAGE-X-project/sage-contracts.",
      lambda p: p.startswith("docs/contracts/")),
-    ("Examples", "Runnable demonstrations. Their READMEs state what each demo checks and what it does not.",
+    ("Examples", "Programs for the packages of 0.10.",
      lambda p: p.startswith("examples/")),
     ("Testing", "Test guides and specification verification records.",
      lambda p: p.startswith("docs/test/")),

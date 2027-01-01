@@ -93,15 +93,6 @@ make build-verify      # sage-verify CLI
 
 **Output:**
 - Binaries: `build/bin/`
-- Examples: `build/bin/`
-
-### Build Specific Example
-
-```bash
-make build-example-basic-demo
-make build-example-basic-tool
-make build-example-client
-```
 
 ---
 

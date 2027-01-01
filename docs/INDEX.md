@@ -129,23 +129,11 @@ Contract-facing guides; the contracts themselves live in github.com/SAGE-X-proje
 
 ## Examples
 
-Runnable demonstrations. Their READMEs state what each demo checks and what it does not.
+Programs for the packages of 0.10.
 
 | Document | Title | Freshness |
 |---|---|---|
-| [`examples/README.md`](../examples/README.md) | SAGE Examples (Examples directory index) | MIXED |
-| [`examples/a2a-integration/01-register-agent/README.md`](../examples/a2a-integration/01-register-agent/README.md) | Example 01: Multi-Key Agent Registration (Multi-key agent registration example) | MIXED |
-| [`examples/a2a-integration/02-generate-card/README.md`](../examples/a2a-integration/02-generate-card/README.md) | Example 02: A2A Agent Card Generation (A2A agent card generation example) | MIXED |
-| [`examples/a2a-integration/03-exchange-cards/README.md`](../examples/a2a-integration/03-exchange-cards/README.md) | Example 03: A2A Card Exchange and Verification (A2A card exchange and cross-verification example) | MIXED |
-| [`examples/a2a-integration/04-secure-message/README.md`](../examples/a2a-integration/04-secure-message/README.md) | Example 04: Secure Message Exchange (Encrypted/signed A2A message example) | STALE |
-| [`examples/a2a-integration/README.md`](../examples/a2a-integration/README.md) | A2A Integration Examples (A2A multi-key example set overview) | STALE |
-| [`examples/agent-initialization/README.md`](../examples/agent-initialization/README.md) | SAGE Agent Initialization Examples (Agent initialization with key management) | MIXED |
-| [`examples/mcp-integration/QUICKSTART.md`](../examples/mcp-integration/QUICKSTART.md) | Quick Start Guide - MCP + SAGE Integration (MCP demo fast path) | MIXED |
-| [`examples/mcp-integration/README.md`](../examples/mcp-integration/README.md) | MCP + SAGE Integration Examples (MCP tool security examples overview) | MIXED |
-| [`examples/mcp-integration/basic-demo/README.md`](../examples/mcp-integration/basic-demo/README.md) | Basic SAGE + MCP Demo (Calculator MCP tool with RFC 9421-verified agents) | MIXED |
-| [`examples/mcp-integration/simple-standalone/README.md`](../examples/mcp-integration/simple-standalone/README.md) | Simple Standalone SAGE Integration Example (Insecure vs SAGE-gated weather endpoints) | MIXED |
-| [`examples/mcp-integration/vulnerable-vs-secure/README.md`](../examples/mcp-integration/vulnerable-vs-secure/README.md) | Vulnerable vs Secure AI Chat Example (Attack demo vs header-gated server) | MIXED |
-| [`examples/simple-agent-init/README.md`](../examples/simple-agent-init/README.md) | Simple Agent Initialization (Minimal agent initialization example) | CURRENT |
+| [`examples/README.md`](../examples/README.md) | Examples (Examples directory index) | MIXED |
 
 ## Testing
 
