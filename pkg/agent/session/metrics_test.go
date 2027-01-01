@@ -6,12 +6,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/sage-x-project/sage/pkg/telemetry/metrics"
 )
-
-// The Prometheus adapter must satisfy the consumer-side interface.
-var _ Metrics = metrics.PrometheusSessionMetrics{}
 
 type recordingMetrics struct {
 	mu      sync.Mutex

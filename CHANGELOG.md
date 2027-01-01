@@ -76,6 +76,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 - The examples of the library of v1.5.x: `a2a-integration`, `mcp-integration`, `metrics-demo`, `agent-initialization` and `simple-agent-init`. The README has examples for 0.9.0, and the [guide to the tools](docs/cli/cli-guide-en.md) registers an agent and makes its card.
+- `pkg/telemetry/metrics`. Replacement: none for Prometheus. A `Tracer` of `core/obs` gets the events of the core, and an application can count them.
 - The integration tests in `tests/` and the Makefile targets and scripts for them, among them `test-integration`, `test-e2e`, `blockchain-start` and `verify-features`. `adapters/registry/ethereum/chaintest` tests the adapter and the tools against a chain in the test process.
 - `pkg/agent/did/solana` and `pkg/agent/crypto/chain/solana`. Replacement: none. The specification 0.9.0-draft.1.1 does not define how to look up an agent on Solana.
 - `sdk/` (clients in Python, TypeScript, Rust and Java) and `api/` (an OpenAPI description with examples). They called an HTTP server that does not exist in this repository. The history of git keeps them, and `v1.5.2` is the last release with them. A client in another language starts from [rs-sage-core](https://github.com/SAGE-X-project/rs-sage-core), which has a C interface and a WebAssembly build.

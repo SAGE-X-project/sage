@@ -220,7 +220,7 @@ Replaced by Decision 11.
 
 - `pkg/storage`: stays.
 
-- `pkg/telemetry/metrics`: stays.
+- `pkg/telemetry/metrics`: deleted. It counted what the old library did. The core reports its events through the `Tracer` of `core/obs`, which an application can count with any library.
 
 - `pkg/agent/did/solana` and `pkg/agent/crypto/chain/solana`: deleted. `ethereum` is the only chain that 0.9.0-draft.1.1 can resolve; the specification does not define how to look up an agent on Solana.
 
