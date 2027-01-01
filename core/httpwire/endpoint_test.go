@@ -24,8 +24,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httputil"
 	"slices"
 	"strings"
 	"sync"
@@ -436,6 +438,12 @@ func TestEndpointResponses(t *testing.T) {
 				t.Errorf("%d, %v", n, err)
 			}
 		}, want: result{status: 500}},
+		"a proxy over the limit": {h: func(w http.ResponseWriter, r *http.Request) { // it panics when a write fails
+			large := roundTripper(func(r *http.Request) (*http.Response, error) {
+				return &http.Response{StatusCode: 200, Header: http.Header{"X-Secret": {text}}, Body: io.NopCloser(strings.NewReader(strings.Repeat("a", 1001))), Request: r}, nil
+			})
+			(&httputil.ReverseProxy{Rewrite: func(*httputil.ProxyRequest) {}, Transport: large, ErrorLog: log.New(io.Discard, "", 0)}).ServeHTTP(w, r)
+		}, want: result{status: 500}},
 		"HEAD over the limit": {method: "HEAD", h: func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(make([]byte, 1001)) },
 			want: result{status: 200}},
 		"headers of its own": {h: func(w http.ResponseWriter, _ *http.Request) {
@@ -463,7 +471,7 @@ func TestEndpointResponses(t *testing.T) {
 			if got := (result{resp.StatusCode, string(body), resp.Header.Get("Content-Type")}); err != nil || got != c.want {
 				t.Errorf("%+v, %v, want %+v", got, err, c.want)
 			}
-			if n := reported.Swap(0); (n == 1) != (name == "over the limit") || n > 1 {
+			if n := reported.Swap(0); (n == 1) != (c.want.status == 500) || n > 1 {
 				t.Errorf("%d events", n)
 			}
 			if len(resp.Trailer) != 0 {
@@ -475,6 +483,31 @@ func TestEndpointResponses(t *testing.T) {
 			}
 			reported.Store(0)
 		})
+	}
+}
+
+type roundTripper func(*http.Request) (*http.Response, error)
+
+func (f roundTripper) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// TestKeepHeaders: what speaks about the connection is not passed on, signed or
+// not, because a proxy in the Handler removes each header that Connection names.
+func TestKeepHeaders(t *testing.T) {
+	names := []string{"Connection", "Keep-Alive", "Proxy-Connection", "Te", "Transfer-Encoding", "Upgrade"}
+	h := http.Header{"X-Signed": {"a", " b "}, "X-Listed": {"c", "d"}, "X-Other": {"e"}}
+	for _, name := range names {
+		h[name] = []string{"X-Signed"}
+	}
+	want := http.Header{"X-Signed": {"a, b"}, "X-Listed": {"c", "d"}}
+	if got := keepHeaders(h, append(names, "X-Signed"), []string{"X-Listed"}); fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("covered: %v", got)
+	}
+	if got := keepHeaders(h, []string{"X-Signed"}, append(names, "X-Listed")); fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("unsigned: %v", got)
+	}
+	h["connection"] = []string{"X-Signed"}
+	if got := keepHeaders(h, append(names, "X-Signed"), []string{"X-Listed"}); fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("in lower case: %v", got)
 	}
 }
 
@@ -507,6 +540,10 @@ func TestEndpointUnanswered(t *testing.T) {
 		"the handler panics": {func(w http.ResponseWriter, _ *http.Request) {
 			_, _ = w.Write([]byte("half"))
 			panic(http.ErrAbortHandler)
+		}, nil, 0},
+		"the handler panics for another reason, over the limit": {func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write(make([]byte, 16<<20+1))
+			panic(errors.New("another reason"))
 		}, nil, 0},
 	} {
 		t.Run(name, func(t *testing.T) {
