@@ -1,0 +1,21 @@
+{
+  "key_id": "5928350189dc32ec",
+  "key_type": "Ed25519",
+  "private_key": {
+    "kty": "OKP",
+    "crv": "Ed25519",
+    "x": "yZdWFFoMghdMWQ2APvInQtMH49fPWFFMJsx2ncSqCEQ",
+    "d": "gyFQ0cLQKFU3xFbGIaNT2oDj4ciFqEZVMpJ1Y5uvOH0",
+    "kid": "5928350189dc32ec",
+    "use": "sig",
+    "alg": "EdDSA"
+  },
+  "public_key": {
+    "kty": "OKP",
+    "crv": "Ed25519",
+    "x": "yZdWFFoMghdMWQ2APvInQtMH49fPWFFMJsx2ncSqCEQ",
+    "kid": "5928350189dc32ec",
+    "use": "sig",
+    "alg": "EdDSA"
+  }
+}

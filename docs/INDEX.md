@@ -84,6 +84,7 @@ Package-level READMEs under pkg/ and internal/.
 | [`docs/crypto/crypto-ko.md`](crypto/crypto-ko.md) | SAGE Crypto Package (암호화 패키지 및 sage-crypto CLI) | MIXED |
 | [`docs/did/did-en.md`](did/did-en.md) | SAGE DID Package (DID package and sage-did CLI) | MIXED |
 | [`docs/did/did-ko.md`](did/did-ko.md) | SAGE DID Package (DID 패키지 및 sage-did CLI) | MIXED |
+| [`internal/cli/testdata/old-key-files/README.md`](../internal/cli/testdata/old-key-files/README.md) | Key files of earlier versions |  |
 | [`internal/qualification/nativelimits/README.md`](../internal/qualification/nativelimits/README.md) | Native resource primitive observations |  |
 | [`internal/registryworker/README.md`](../internal/registryworker/README.md) | Owning Registry worker candidate |  |
 | [`pkg/agent/crypto/README.md`](../pkg/agent/crypto/README.md) | SAGE Cryptographic Operations (Crypto key management package) | MIXED |
