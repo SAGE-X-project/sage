@@ -8,9 +8,9 @@ the work. The Rust core keeps a matching plan in
 
 Legacy APIs remain available and keep their historical behavior. They are not
 0.10.0 conformance subjects: Inspector observations of 0.10.0 cases must call
-the 0.10.0 entry points. Removal follows [VERSION_POLICY](refactoring/v2/VERSION_POLICY.md)
-rule 3 (two minor releases after `Deprecated:`) and the decision that
-deprecated code leaves no earlier than `v1.8.0`.
+the 0.10.0 entry points. They are removed in `v1.6.0`
+([DECISIONS](refactoring/DECISIONS.md), Decision 12), except the parts that
+the 0.10.0 packages use.
 
 ## Why preparation comes before marking
 
@@ -66,7 +66,8 @@ deprecated code leaves no earlier than `v1.8.0`.
 | A2A card proof (`did/a2a_proof.go`) | sage-inspector (prod) | No 0.10.0 card verifier; depends on `ParseDID` and `jcs.Marshal` |
 
 Class C items must not be marked until a replacement exists or the owners decide
-to retire the feature. Until then their documentation states that they are not
+to retire the feature. Decision 12 of 2027-01-01 retires them: `core` and the
+modules under `adapters/` replace them for 0.9.0-draft.1.1. Until then their documentation states that they are not
 0.10.0 conformance paths.
 
 ## Phases
@@ -90,7 +91,7 @@ to retire the feature. Until then their documentation states that they are not
 4. **P3. Consumers.** Ask sage-adk to switch `guardbinding` to
    `guard010.Canonicalize`; update sage-inspector harness adapters to route
    0.10.0 cases to 0.10.0 entry points (legacy routes stay labeled legacy).
-5. **Removal.** Two minor releases after P2 and not before `v1.8.0`.
+5. **Removal.** In `v1.6.0` (Decision 12 of 2027-01-01).
 
 ## Verification for each phase
 

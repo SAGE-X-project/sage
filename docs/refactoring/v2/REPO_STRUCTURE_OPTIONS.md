@@ -7,6 +7,11 @@ history rather than deleting any of it. Measurements come from
 `review/02-code-graph.md` and `review/11-repository-split-and-research-plan.md`
 at `sage` `878932d`.
 
+Update 2027-01-01 (`../DECISIONS.md`, Decision 12): the code of v1.5.x is
+deleted in v1.6.0. This changes three points below. Its examples do not move to
+`sage-examples`. Deprecated code does not wait for v1.8.0. The packages that
+the options keep in `sage` or move elsewhere are deleted if Decision 12 says so.
+
 ## 1. Where the code is today
 
 | Repository | Content | State |

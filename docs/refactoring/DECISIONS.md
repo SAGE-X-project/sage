@@ -93,7 +93,7 @@ Replaced by Decision 11.
 | SDKs | decide | experimental banner + CI build jobs in v1.6.0; interop deferred until a server exists |
 | Config presets (Phase 2.1) | add Sepolia | add Sepolia AgentCard addresses from README; Kaia preset only if an AgentCard deployment address is confirmed |
 
-Release shape: v1.6.0 = Phase 0 defect fixes + deprecations + SDK banners + lib removal; v1.7.0 = Phases 1-3 + handshake removal; v1.8.0 = Phase 5 remainder + Phase 6.
+(Replaced by Decision 12.) Release shape: v1.6.0 = Phase 0 defect fixes + deprecations + SDK banners + lib removal; v1.7.0 = Phases 1-3 + handshake removal; v1.8.0 = Phase 5 remainder + Phase 6.
 
 ## Facts vs. opinions
 
@@ -130,7 +130,7 @@ Release shape: v1.6.0 = Phase 0 defect fixes + deprecations + SDK banners + lib 
 **Decisions taken by the maintainer.**
 
 1. End-to-end encryption becomes a shipped path, not a relabelled claim: the gateway gains an HPKE session mode, the Go and Rust cores are exercised against each other live (F-03b), and a separate demonstration repository (F-09) shows an attacker proxy eavesdropping, replacing and replaying messages, and which layer stops each attack.
-2. Deprecated code leaves at v1.8.0, two minor releases after the v1.6.0 deprecation, as `v2/VERSION_POLICY.md` §4 rule 3 states. BACKLOG D-06 and the code comments that said "one release" or "v1.7" are corrected.
+2. (Replaced by Decision 12.) Deprecated code leaves at v1.8.0, two minor releases after the v1.6.0 deprecation, as `v2/VERSION_POLICY.md` §4 rule 3 states. BACKLOG D-06 and the code comments that said "one release" or "v1.7" are corrected.
 3. The wire-format fixes listed as BACKLOG G-01 to G-05 are made before sage-spec is tagged 1.0.0. The current behaviour is not frozen as 1.0.0.
 4. The repository split proposed in `v2/review/11` is deferred until the maintainer has reviewed it; no further extraction until then (F-10).
 
@@ -144,10 +144,10 @@ Release shape: v1.6.0 = Phase 0 defect fixes + deprecations + SDK banners + lib 
 
 **Decisions taken by the maintainer.**
 
-1. Being unused is not a reason to delete. Specification sections, vectors, packages and exported symbols stay unless they are superseded by something that does the same job, or they are harmful. Where a reviewer proposed a deletion on the grounds of no current caller, the item is kept and its intended role is written down instead: spec 04 §4, `pkg/oidc`, `pkg/health`, `pkg/storage`, `crypto/vault` and the exported symbols listed in `v2/review/02` §4 all remain.
-2. This does not reopen Decision 7 item 2. The 4-phase handshake, `core/message` and `core/message/nonce` are removed at v1.8.0 because the HPKE handshake and the single replay guard replace them, not because they are unused.
+1. (Replaced in part by Decision 12.) Being unused is not a reason to delete. Specification sections, vectors, packages and exported symbols stay unless they are superseded by something that does the same job, or they are harmful. Where a reviewer proposed a deletion on the grounds of no current caller, the item is kept and its intended role is written down instead: spec 04 §4, `pkg/oidc`, `pkg/health`, `pkg/storage`, `crypto/vault` and the exported symbols listed in `v2/review/02` §4 all remain.
+2. (Replaced by Decision 12.) This does not reopen Decision 7 item 2. The 4-phase handshake, `core/message` and `core/message/nonce` are removed at v1.8.0 because the HPKE handshake and the single replay guard replace them, not because they are unused.
 3. G-04 is resolved by keeping both key derivations and stating which applies where: the session record layer derives its keys through `DeriveSessionSeed` and the HKDF schedule of spec 05 §1-§2, while the counter expansion of spec 04 §4 remains for the channel binding value and for peers that use the HPKE channel without the record layer. The code is corrected to call `DeriveSessionSeed` on the handshake path, the traffic-keys vector stays, and a vector for the HPKE seed path is added.
-4. The repository structure is option B of `v2/REPO_STRUCTURE_OPTIONS.md`: the Go repository keeps the reference library, and `sage-cli`, `sage-examples`, `sage-bench` and `sage-demo` become their own repositories, with the language SDKs later. Nothing is extracted until the G rows and the live end-to-end path are done, and no code is deleted by the move: what leaves `sage` is relocated with its history.
+4. (Replaced in part by Decisions 11 and 12.) The repository structure is option B of `v2/REPO_STRUCTURE_OPTIONS.md`: the Go repository keeps the reference library, and `sage-cli`, `sage-examples`, `sage-bench` and `sage-demo` become their own repositories, with the language SDKs later. Nothing is extracted until the G rows and the live end-to-end path are done, and no code is deleted by the move: what leaves `sage` is relocated with its history.
 
 **Consequence.** The G rows keep the wire-format corrections but drop the "remove the unused section" option. F-10 records the chosen structure and stays open until its preconditions are met.
 
@@ -169,7 +169,7 @@ Release shape: v1.6.0 = Phase 0 defect fixes + deprecations + SDK banners + lib 
 
 1. **Specification stages** (F-01b): charter, design, verification, analysis, finalisation, as `sage-spec/PROCESS.md` defines them, with the wire-format corrections of the G rows as design-stage inputs. The charter adds the agent lifecycle on chain to the scope: registration, activation, key proofs, rotation, revocation and authorisation are requirements of this specification, and the registry is described as a chain-neutral model with per-chain profiles.
 2. **Code analysis and refactoring** (D-10 and the remaining D rows): bring both cores to the frozen text, and apply the implementation findings that do not change the wire (the session entry points that bypass the lifetime limits, the unprotected foreign-function entry points, key file permissions, the divergent canonicalisation verdicts, the registry key checks).
-3. **Repository split** (F-10, structure B): extract the operator tool, the examples, the benchmarks and the demonstration once the code is stable, relocating history rather than deleting code.
+3. (Replaced in part by Decision 12.) **Repository split** (F-10, structure B): extract the operator tool, the examples, the benchmarks and the demonstration once the code is stable, relocating history rather than deleting code.
 4. **Gateway session mode and live interoperability** (F-03b): the shipped end-to-end path, built against the frozen text and the split repositories.
 5. **Attack demonstration** (F-09): the eavesdrop, replace and replay scenario over the shipped path.
 
@@ -189,3 +189,41 @@ Release shape: v1.6.0 = Phase 0 defect fixes + deprecations + SDK banners + lib 
 - In Decision 8 item 4, the words "with the language SDKs later": the clients of this repository do not move to repositories of their own. The rest of item 4 is not part of this decision.
 
 **What takes their place.** A client in another language starts from `rs-sage-core`, which has a C interface and a WebAssembly build (BACKLOG F-04). The deleted code stays in the history of git; the last release with it is v1.5.2.
+
+---
+
+## Decision 12 (2027-01-01). The code of v1.5.x is removed in v1.6.0
+
+**Decision of the owner.** The library of v1.5.x and what was built on it leave the repository in v1.6.0, the next release of the root module.
+
+**Reason.** It does not follow 0.9.0-draft.1.1. The module `core` and the modules under `adapters/` do and take its place, and `sage-crypto` and `sage-did` are built on them.
+
+**What this replaces.**
+
+- Decision 7 item 2, and for this code rule 3 of `v2/VERSION_POLICY.md`: it does not stay for two minor releases after it was marked as deprecated, until v1.8.0.
+- The line "Release shape" under "Resulting plan adjustments".
+- Decision 8 item 1, for what `core` or an adapter replaces. For the rest the rule stays: being unused is no reason to delete. The list below decides about each of them alone.
+- Decision 8 item 2: `core/message` leaves with the other packages.
+- Decision 8 item 4 and Decision 10 item 3, where they move the examples and the tests to repositories of their own with their history: the examples and the integration tests of the old library are deleted, and the history of git keeps them. Whether the commands get a repository of their own is not decided here.
+
+**What does not change.** The packages for 0.10 and 0.11, with the parts of the old packages that they use.
+
+**What nothing replaces.**
+
+- `cmd/sage-verify`, `pkg/health` and `internal/config`: stay.
+
+- The RPC provider in `pkg/blockchain/ethereum`: stays.
+
+- `tools/benchmark`, `tools/analyze` and `tools/loadtest`: stay.
+
+- `pkg/oidc`: stays.
+
+- `pkg/storage`: stays.
+
+- `pkg/telemetry/metrics`: stays.
+
+- `pkg/agent/did/solana` and `pkg/agent/crypto/chain/solana`: stay.
+
+- `deployments/`: stays.
+
+**Consequence.** Programs that import a removed package do not build with v1.6.0. They stay on v1.5.2 or move to the replacement that `CHANGELOG.md` names. Repositories of the organisation that still need a part of the old library move first, so it leaves in several pull requests.
