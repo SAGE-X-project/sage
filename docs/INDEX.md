@@ -95,7 +95,6 @@ Package-level READMEs under pkg/ and internal/.
 | [`pkg/agent/registry011/internal/compilermemory/README.md`](../pkg/agent/registry011/internal/compilermemory/README.md) | Compiler storage under the original lifetime |  |
 | [`pkg/agent/session/README.md`](../pkg/agent/session/README.md) | SAGE Session Management (Session management package) | MIXED |
 | [`pkg/agent/transport/README.md`](../pkg/agent/transport/README.md) | Transport interface (Transport abstraction layer) | MIXED |
-| [`pkg/telemetry/metrics/README.md`](../pkg/telemetry/metrics/README.md) | Metrics Package |  |
 
 ## Command-line tools
 
@@ -150,13 +149,10 @@ Test guides and specification verification records.
 
 ## Operations
 
-Deployment configuration and containers.
+The scripts of the repository.
 
 | Document | Title | Freshness |
 |---|---|---|
-| [`deployments/README.md`](../deployments/README.md) | SAGE Deployment Configurations (Deployment configuration, Docker, migrations) | STALE |
-| [`deployments/docker/README.md`](../deployments/docker/README.md) | SAGE Docker Deployment (Docker deployment of SAGE) | MIXED |
-| [`docs/DATABASE.md`](DATABASE.md) | SAGE Database Documentation (PostgreSQL storage (pkg/storage) schema and operations) | MIXED |
 | [`tools/scripts/README_VERSION.md`](../tools/scripts/README_VERSION.md) | Version Update Script (update-version.sh release helper) | MIXED |
 
 ## Refactoring programme

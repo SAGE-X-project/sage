@@ -22,7 +22,7 @@ GRAPH = ROOT / "docs" / "refactoring" / "DOCS_GRAPH.md"
 # are skipped; generated code-graph output is skipped.
 ROOTS = ["README.md", "INSTALL.md", "CONTRIBUTING.md", "SECURITY.md", "CHANGELOG.md",
          "docs", "examples", "pkg",
-         "internal", "deployments", "tools"]
+         "internal", "tools"]
 SKIP_PARTS = {"node_modules", "artifacts", "cache", "typechain-types", "dist", "target", "reports", "flattened"}
 SKIP_FILES = {"docs/INDEX.md", "docs/refactoring/graph/delta.md"}
 
@@ -46,8 +46,8 @@ SECTIONS = [
      lambda p: p.startswith("examples/")),
     ("Testing", "Test guides and specification verification records.",
      lambda p: p.startswith("docs/test/")),
-    ("Operations", "Deployment configuration and containers.",
-     lambda p: p.startswith("deployments/") or p.startswith("tools/") or p in {"docs/DEPLOYMENT.md", "docs/OPERATIONS.md", "docs/DATABASE.md"}),
+    ("Operations", "The scripts of the repository.",
+     lambda p: p.startswith("tools/")),
     ("Refactoring programme", "Analyses, decisions, backlog and the generated code graph.",
      lambda p: p.startswith("docs/refactoring/")),
     ("Detailed guides (Korean)", "Long-form series; several parts describe superseded APIs (see freshness).",
