@@ -1473,13 +1473,3 @@ jobs:
 
       - name: Compare the published vectors with those that the core generates
         run: diff -r -x README.md -x check core/vectors/suites/testdata .sage-spec/v1/vectors
-
-      # The code outside of core/ implements the older vectors/ of sage-spec.
-      - name: Check the earlier code against its vectors
-        env:
-          SAGE_SPEC_VECTORS: ${{ github.workspace }}/.sage-spec/vectors
-        # grep fails when the test did not run.
-        run: |
-          set -o pipefail
-          go test -count=1 -v -run '^TestPublished$' ./pkg/vectors | tee "$RUNNER_TEMP/published.log"
-          grep '^--- PASS: TestPublished ' "$RUNNER_TEMP/published.log"

@@ -7,8 +7,6 @@
 #   tools/scripts/gen-bindings.sh [OUT_DIR]
 #
 # OUT_DIR defaults to adapters/registry/ethereum/internal/agentcardregistry.
-# The bindings in pkg/blockchain/ethereum/contracts are not generated any more;
-# see the doc.go there.
 # The ABI is read from $CONTRACTS_DIR/v1/abi (default: .sage-contracts, a
 # checkout of SAGE-X-project/sage-contracts at the commit in
 # .contracts-version; `make contracts-checkout` creates it).

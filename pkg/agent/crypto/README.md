@@ -684,7 +684,7 @@ Use **JWK** for web APIs and **PEM** for traditional systems.
 - [DID Management](../did/README.md) - Decentralized identity
 - [Session Management](../session/README.md) - Secure sessions
 - [HPKE Documentation](../hpke/) - Key agreement
-- [RFC 9421 Implementation](../core/rfc9421/) - HTTP signatures
+- [RFC 9421 Implementation](../../../core/httpsig/) - HTTP signatures
 - [Transport Layer](../transport/README.md) - Protocol abstraction
 
 ## References

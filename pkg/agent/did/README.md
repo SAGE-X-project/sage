@@ -2,7 +2,7 @@
 
 > **Note (2027-01-01).** The Solana packages were removed in v1.6.0. What this document says about Solana is about `v1.5.2`.
 
-> **Status note (2026-09-12).** This README predates the AgentCardRegistry migration: it recommends SageRegistryV4, lists `ethereum/clientv4.go` and documents Manager/Verifier methods and configuration fields that do not exist. Use the code and these sources instead: `pkg/agent/did/ethereum/agentcard_client.go` (commit-reveal registration, key management), `pkg/agent/did/manager.go` (`Configure` requires `ethereum.Register()` to have run, which `internal/app.RegisterDefaults` does), `types_v4.go`, `docs/AGENTCARD_MIGRATION_GUIDE.md`. The DID format section and the A2A card functions remain accurate.
+> **Status note (2026-09-12).** This README predates the AgentCardRegistry migration: it recommends SageRegistryV4, lists `ethereum/clientv4.go` and documents Manager/Verifier methods and configuration fields that do not exist. Use the code of `v1.5.2` and these sources in it instead: `pkg/agent/did/ethereum/agentcard_client.go` (commit-reveal registration, key management), `pkg/agent/did/manager.go` (`Configure` requires `ethereum.Register()` to have run, which `internal/app.RegisterDefaults` does), `types_v4.go`, `docs/AGENTCARD_MIGRATION_GUIDE.md`. The DID format section and the A2A card functions remain accurate.
 
 The `did` package provides comprehensive decentralized identity management for AI agents using blockchain-based registries. It implements the W3C DID standard with multi-chain support for Ethereum and Solana, enabling verifiable agent authentication and discovery.
 
