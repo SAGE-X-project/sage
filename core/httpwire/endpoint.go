@@ -78,9 +78,10 @@ type EndpointOptions struct {
 // Every request that does not verify gets the same 401 answer; the reason goes
 // to the tracer. When a response cannot be signed, the connection ends without
 // an answer. An Endpoint does not recover a panic of the Handler, except
-// http.ErrAbortHandler after a write over the limit. As for a Server, the timeouts are those of the http.Server, which answers some requests
-// itself. What stands before the Endpoint, such as a http.ServeMux that redirects
-// to a clean path or answers 405, answers without a signature.
+// http.ErrAbortHandler after a write over the limit. As for a Server, the
+// timeouts are those of the http.Server, which answers some requests itself. What
+// stands before the Endpoint, such as a http.ServeMux that redirects to a clean
+// path or answers 405, answers without a signature.
 type Endpoint struct {
 	agent     *agent
 	origin    string
@@ -303,21 +304,29 @@ func coveredHeaders(sig httpsig.Parsed) []string {
 	return out
 }
 
-var connectionHeaders = []string{"Connection", "Keep-Alive", "Proxy-Connection", "Te", "Transfer-Encoding", "Upgrade"}
+// connectionHeader tells if key, in canonical form, is a header of the
+// connection (RFC 9110 §7.6.1).
+func connectionHeader(key string) bool {
+	switch key {
+	case "Connection", "Keep-Alive", "Proxy-Connection", "Te", "Transfer-Encoding", "Upgrade":
+		return true
+	}
+	return false
+}
 
 // keepHeaders returns the headers of h that covered or unsigned names. A
 // covered one has the one value that was signed (03 §2, RFC 9421 §2.1): someone
 // on the way can divide it into lines at a comma, and Header.Get would then
 // return a part of it.
 //
-// The headers of the connection (RFC 9110 §7.6.1) are left out in any case. A
-// proxy behind the Endpoint would remove each header that Connection names, also
-// one that the host added to say who the caller is.
+// The headers of the connection are left out in any case. A proxy behind the
+// Endpoint would remove each header that Connection names, also one that the
+// host added to say who the caller is.
 func keepHeaders(h http.Header, covered, unsigned []string) http.Header {
 	out := http.Header{}
 	for name, values := range h {
 		switch key := http.CanonicalHeaderKey(name); {
-		case slices.Contains(connectionHeaders, key):
+		case connectionHeader(key):
 		case slices.Contains(covered, key):
 			signed := make([]string, len(values))
 			for i, v := range values {
