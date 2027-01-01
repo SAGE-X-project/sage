@@ -16,25 +16,25 @@
 // You should have received a copy of the GNU Lesser General Public License
 // along with SAGE. If not, see <https://www.gnu.org/licenses/>.
 
-package did
+package hpke
 
 import (
-	"fmt"
+	"crypto/sha256"
+	"io"
+
+	"golang.org/x/crypto/hkdf"
 )
 
-// ValidateDID validates a DID format
-//
-// Deprecated: use ParseDID010 or ParseDIDURL010, which accept canonical SAGE
-// 0.10.0 DIDs.
-func ValidateDID(did string) error {
-	if len(did) < 10 {
-		return fmt.Errorf("DID too short")
-	}
-
-	if did[:4] != "did:" {
-		return fmt.Errorf("DID must start with 'did:'")
-	}
-
-	_, _, err := ParseDID(AgentDID(did))
-	return err
+// CombineSecrets derives the 32-byte session seed of v1.5.x from the HPKE
+// exporter secret and the end-to-end X25519 shared secret. A test compares it
+// with the derivation of 0.10.0.
+func CombineSecrets(exporterHPKE, ssE2E, exportCtx []byte) ([]byte, error) {
+	ikm := make([]byte, 0, len(exporterHPKE)+len(ssE2E))
+	ikm = append(ikm, exporterHPKE...)
+	ikm = append(ikm, ssE2E...)
+	prk := hkdf.Extract(sha256.New, ikm, exportCtx)
+	r := hkdf.Expand(sha256.New, prk, []byte("SAGE-HPKE+E2E-Combiner"))
+	out := make([]byte, 32)
+	_, err := io.ReadFull(r, out)
+	return out, err
 }

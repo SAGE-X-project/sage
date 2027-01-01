@@ -11,11 +11,6 @@ api/examples/authentication.md:generic-api-key:75
 docs/API.md:generic-api-key:636
 contracts/examples/ethereum-registration.js:generic-api-key:10
 
-# PEM format markers in test files
-pkg/agent/crypto/formats/pem_test.go:private-key:45
-pkg/agent/crypto/formats/pem_test.go:private-key:75
-pkg/agent/crypto/formats/pem_test.go:private-key:103
-
 # Keys made only for the test of the import (see the README in the folder)
 internal/cli/testdata/old-key-files/ed25519.pem:private-key:3
 internal/cli/testdata/old-key-files/secp256k1.pem:private-key:3
@@ -25,6 +20,3 @@ docs/overview/DETAILED_GUIDE_PART2_KO.md:private-key:1848
 docs/overview/DETAILED_GUIDE_PART5_KO.md:generic-api-key:1562
 docs/overview/DETAILED_GUIDE_PART6B_KO.md:generic-api-key:136
 docs/overview/DETAILED_GUIDE_PART6B_KO.md:generic-api-key:168
-
-# Test files
-pkg/agent/did/ethereum/client_unit_test.go:generic-api-key:531

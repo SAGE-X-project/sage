@@ -65,7 +65,6 @@ github.com/inconshreveable/mousetrap: Apache-2.0
 github.com/klauspost/cpuid/v2: MIT
 github.com/minio/sha256-simd: Apache-2.0
 github.com/mitchellh/mapstructure: MIT
-github.com/mr-tron/base58: MIT
 github.com/sage-x-project/did-go: Apache-2.0
 github.com/spf13/cobra: Apache-2.0
 github.com/spf13/pflag: BSD-3-Clause

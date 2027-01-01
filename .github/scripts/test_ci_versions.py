@@ -37,7 +37,7 @@ class ClassifyTest(unittest.TestCase):
         self.assertEqual(got[f"{M}/pkg/agent/registry011/internal/compilermemory"], "0.11")
         self.assertEqual(got[f"{M}/internal/qualification/nativelimits"], "0.11")
         self.assertEqual(got[f"{M}/examples/registry-media010"], "0.10")
-        self.assertEqual(got[f"{M}/pkg/agent/hpke"], "draft.1")
+        self.assertEqual(got[f"{M}/pkg/agent/hpke"], "0.10")
         self.assertEqual(got[f"{M}/cmd/sage-did"], "draft.1")
 
     def test_patterns_are_anchored(self):
@@ -81,7 +81,7 @@ class SelectTest(unittest.TestCase):
 
     def test_shared_rfc8785_reaches_011(self):
         self.assertEqual(self.suites(["pkg/agent/internal/rfc8785/rfc8785_test.go"]),
-                         {"draft1": True, "v010": False, "v011": True})
+                         {"draft1": True, "v010": True, "v011": True})
 
     def test_registry011_change_runs_011(self):
         got = self.suites(["pkg/agent/registry011/replay.go"])

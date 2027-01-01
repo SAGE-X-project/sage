@@ -87,14 +87,11 @@ Package-level READMEs under pkg/ and internal/.
 | [`internal/cli/testdata/old-key-files/README.md`](../internal/cli/testdata/old-key-files/README.md) | Key files of earlier versions |  |
 | [`internal/qualification/nativelimits/README.md`](../internal/qualification/nativelimits/README.md) | Native resource primitive observations |  |
 | [`internal/registryworker/README.md`](../internal/registryworker/README.md) | Owning Registry worker candidate |  |
-| [`pkg/agent/crypto/README.md`](../pkg/agent/crypto/README.md) | SAGE Cryptographic Operations (Crypto key management package) | MIXED |
-| [`pkg/agent/did/README.md`](../pkg/agent/did/README.md) | SAGE Decentralized Identity (DID) Management (DID management package) | STALE |
 | [`pkg/agent/execution010/README.md`](../pkg/agent/execution010/README.md) | Durable execution storage for 0.10.0 |  |
 | [`pkg/agent/guard010/README.md`](../pkg/agent/guard010/README.md) | Execution Guard primitives |  |
 | [`pkg/agent/registry010/README.md`](../pkg/agent/registry010/README.md) | Operation-scoped registry observations |  |
 | [`pkg/agent/registry011/internal/compilermemory/README.md`](../pkg/agent/registry011/internal/compilermemory/README.md) | Compiler storage under the original lifetime |  |
-| [`pkg/agent/session/README.md`](../pkg/agent/session/README.md) | SAGE Session Management (Session management package) | MIXED |
-| [`pkg/agent/transport/README.md`](../pkg/agent/transport/README.md) | Transport interface (Transport abstraction layer) | MIXED |
+| [`pkg/agent/session/README.md`](../pkg/agent/session/README.md) | SAGE 0.10.0 record session (Session management package) | MIXED |
 
 ## Command-line tools
 

@@ -478,7 +478,7 @@ Follow [Solidity Style Guide](https://docs.soliditylang.org/en/latest/style-guid
 make test
 
 # Specific package
-go test ./pkg/agent/crypto/...
+(cd core && go test ./crypto)
 
 # With coverage
 go test -coverprofile=coverage.out ./...

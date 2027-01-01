@@ -1,7 +1,7 @@
 # CI version suites
 
-The root module holds code of several spec versions: the draft.1 code that
-the `core` module replaces, and the 0.10 and 0.11 packages. CI tests each
+The root module holds code of several spec versions: the command-line tools
+for draft.1.1, and the 0.10 and 0.11 packages. CI tests each
 version as a suite so that work on one version is checked by that version's
 tests and does not wait for unrelated ones (decision D27).
 
@@ -9,7 +9,9 @@ tests and does not wait for unrelated ones (decision D27).
 
 `.github/ci/versions.json` lists package patterns per version. A package
 belongs to the first version whose pattern matches; draft.1 takes every
-package that no other version names, including version-neutral packages.
+package that no other version names: the command-line tools and the packages
+they share. `hpke` and `session` stand under 0.10 and also have the parts for
+0.11.
 `python3 .github/scripts/ci_versions.py check` fails when a package has no
 version, so a new package must be classified in the same pull request.
 

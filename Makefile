@@ -133,23 +133,18 @@ test:
 	@echo "Running tests..."
 	$(GO) test -v -timeout=40m ./...
 
-# Run crypto package tests only
-.PHONY: test-crypto
-test-crypto:
-	@echo "Running crypto package tests..."
-	$(GO) test -v ./pkg/agent/crypto/...
-
 # Run benchmarks
 .PHONY: bench
 bench:
 	@echo "Running benchmarks..."
 	$(GO) test -bench=. -benchmem ./...
 
-# Run fuzz tests
+# Fuzz every target of the core and the adapters for about FUZZ_SECONDS each
+FUZZ_SECONDS ?= 30
+
 .PHONY: fuzz
 fuzz:
-	@echo "Running fuzz tests..."
-	@bash ./tools/scripts/run-fuzz.sh
+	@./scripts/fuzz.sh run $(FUZZ_SECONDS)
 
 # Docker targets
 .PHONY: docker-build
@@ -395,13 +390,12 @@ help:
 	@echo ""
 	@echo "Test targets:"
 	@echo "  make test          - Run all tests"
-	@echo "  make test-crypto   - Run crypto package tests only"
 	@echo ""
 	@echo "Benchmark targets:"
 	@echo "  make bench            - Run all benchmarks"
 	@echo ""
 	@echo "Advanced test targets:"
-	@echo "  make fuzz         - Run fuzz tests"
+	@echo "  make fuzz         - Fuzz the core and the adapters (FUZZ_SECONDS=30 for each target)"
 	@echo ""
 	@echo "Docker targets:"
 	@echo "  make docker-build - Build Docker image"
