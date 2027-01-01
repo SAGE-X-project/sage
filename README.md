@@ -14,7 +14,7 @@ SAGE is not a server or an agent framework. It does not decide what a sender may
 - [Quick start](#quick-start)
 - [Tools](#tools)
 - [Networks](#networks)
-- [Earlier code](#earlier-code)
+- [Code for later drafts](#code-for-later-drafts)
 - [Build and test](#build-and-test)
 - [Documentation](#documentation)
 - [Contributing and support](#contributing-and-support)
@@ -28,7 +28,7 @@ This code implements version **0.9.0-draft.1.1** of the [SAGE specification](htt
 - There is no deployment of its registry contract yet.
 - We do not claim an independent security audit.
 
-The releases of this repository up to `v1.5.2` are earlier code with another wire format. In spite of the higher number they are older, and the two do not work together.
+The releases of this repository up to `v1.5.2` are earlier code with another wire format. In spite of the higher number they are older, and the two do not work together. The library of those releases is no longer on `main`, and `v1.6.0` will not have it. Programs that import the old packages stay on `v1.5.2`. The [changelog](CHANGELOG.md#removed) names what takes the place of each package.
 
 ## What SAGE does not protect against
 
@@ -51,7 +51,7 @@ The chapters of the specification list what else is open, under "Known residual 
 | `github.com/sage-x-project/sage/adapters/keystore/file` | keeps private keys in encrypted files | `core`, `golang.org/x/crypto` |
 | `github.com/sage-x-project/sage/adapters/registry/ethereum` | reads the registry, registers agents and changes their entries | `core`, `github.com/ethereum/go-ethereum` |
 | `github.com/sage-x-project/sage/adapters/websocket` | carries messages over WebSocket | `core`, `github.com/gorilla/websocket` |
-| `github.com/sage-x-project/sage` | the command-line tools and the [earlier code](#earlier-code) | `core`, the adapters and those in [go.mod](go.mod) |
+| `github.com/sage-x-project/sage` | the command-line tools and the [code for later drafts](#code-for-later-drafts) | `core`, the adapters and those in [go.mod](go.mod) |
 
 CI fails when `core` or an adapter imports anything else ([core](core/scripts/check-budget.sh), [adapters](adapters/scripts/check-budget.sh)). The core opens no file, reads no environment variable and prints nothing. Only its package `fetch` opens connections; for these, Go itself reads the DNS settings and the certificate authorities of the system.
 
@@ -66,7 +66,7 @@ go get github.com/sage-x-project/sage/adapters/registry/ethereum@main
 go get github.com/sage-x-project/sage/adapters/websocket@main
 ```
 
-For the root module, `@latest` is the earlier code.
+For the root module, `@latest` is `v1.5.2`, the earlier code, until `v1.6.0` is released.
 
 The examples leave out the imports: `file`, `ethereum` and `websocket` are the adapters, the other SAGE packages are in `core/`. CI compiles and runs them ([internal/readme](internal/readme/example_test.go)).
 
@@ -288,7 +288,7 @@ make build-crypto build-did
 ./build/bin/sage-did --help
 ```
 
-`sage-vectors` checks this implementation against the test vectors of the specification. The releases up to `v1.5.2` and older builds of `main` have earlier tools with the same names: their `sage-crypto generate` writes the private key to the screen or into a plain file. Until the first release of 0.9.0, `--version` prints `1.5.2` for both, so look for the command `import` in `sage-crypto --help`, which only the new tool has. The guide goes through every task: [English](docs/cli/cli-guide-en.md), [Korean](docs/cli/cli-guide-ko.md).
+`sage-vectors` checks this implementation against the test vectors of the specification. The releases up to `v1.5.2` and older builds of `main` have earlier tools with the same names and other commands. Until the first release of 0.9.0, `--version` prints `1.5.2` for both. Before you make a key, look for the command `import` in `sage-crypto --help`, which only the new tool has. The guide goes through every task: [English](docs/cli/cli-guide-en.md), [Korean](docs/cli/cli-guide-ko.md).
 
 ## Networks
 
@@ -298,13 +298,13 @@ make build-crypto build-did
 
 The new code does not accept records in the earlier deployments, because they do not meet the rules of 0.9.0-draft.1.1 for key proofs. Register those agents again.
 
-## Earlier code
+## Code for later drafts
 
-Do not use these parts for new work:
+These parts belong to later drafts of the specification. They do not implement 0.9.0-draft.1.1, and they can change or disappear at any time:
 
-- **`pkg/`** is the library of the releases up to `v1.5.2`, together with packages for later drafts of the specification (`...010`, `...011`). Much of it is marked as deprecated. It does not implement 0.9.0-draft.1.1. The library of `v1.5.2` in it will be deleted.
+- **`pkg/`** has the packages for 0.10 (`...010`) and 0.11 (`...011`) and a few packages that they share. The only other package in it is `pkg/version`, the version of the tools.
 - **`examples/`** has programs for the packages of 0.10.
-- **`cmd/sage-registry-worker`** is a part of the packages for later drafts and does nothing on its own.
+- **`cmd/sage-registry-worker`** is a part of the packages for 0.11 and does nothing on its own.
 
 There are no clients in other languages here. To write one, start from [rs-sage-core](https://github.com/SAGE-X-project/rs-sage-core), which has a C interface and a WebAssembly build.
 
@@ -316,7 +316,7 @@ adapters/scripts/each-module.sh go test ./...
 go test ./cmd/sage-crypto ./cmd/sage-did ./internal/readme
 ```
 
-The first command tests the core, the second every adapter, also against contracts on a chain in the test process, and the third the tools and the examples of this file. They need no node and no network, except to download modules. `go test ./...` in the root directory also tests the earlier code and takes much longer.
+The first command tests the core, the second every adapter, also against contracts on a chain in the test process, and the third the tools and the examples of this file. They need no node and no network, except to download modules. `go test ./...` in the root directory also tests the packages for later drafts and takes much longer.
 
 After a change to a Go block of this file, change the same region in `internal/readme/example_test.go`. A test compares the two.
 

@@ -4,11 +4,11 @@
 
 | Version | Supported |
 |---|---|
-| 1.5.x (latest release: `v1.5.2`) | Until its code is removed from `main`. Fixes go to that branch only, and there will be no `v1.5.3`. `v1.5.2` does not have the fixes that the [changelog](CHANGELOG.md) lists under "Unreleased" |
+| 1.5.x (latest release: `v1.5.2`) | Until `v1.6.0` is released, which does not have its code. Until then we answer reports, but `v1.5.2` stays the last release of 1.5.x and does not have the fixes that the [changelog](CHANGELOG.md) lists after it. [Removed](CHANGELOG.md#removed) names what takes the place of each package |
 | < 1.5 | No |
 | 0.9.0-draft.1.1, the modules `core/` and `adapters/` and their tools `sage-crypto` and `sage-did` | Not released yet. Please report problems. Fixes go to `main` only |
 
-0.9.0 is the version of the [specification](https://github.com/SAGE-X-project/sage-spec/tree/main/v1) that the new code implements. In spite of the lower number this code is newer than 1.5.x. It is a draft and has no release or version tag.
+0.9.0 is the version of the [specification](https://github.com/SAGE-X-project/sage-spec/tree/main/v1) that the new code implements. In spite of the lower number this code is newer than 1.5.x. It is a draft and has no release or version tag. The packages under `pkg/` and the programs under `examples/` belong to later drafts of the specification. They have no release either, but please report problems in them too.
 
 ## Reporting a vulnerability
 
@@ -22,7 +22,8 @@ Include the affected component (Go package, CLI, contract, workflow), the versio
 ## Scope
 
 - The Go modules of 0.9.0: the protocol (`core/`) and the adapters for keys, the registry and WebSocket (`adapters/`)
-- The CLIs (`cmd/`, `internal/`) and the library of 1.5.x (`pkg/`)
+- The command-line tools (`cmd/`, `internal/`) and the packages for later drafts (`pkg/`)
+- The library of 1.5.x, until `v1.6.0` is released
 - The smart contracts, which are now in [sage-contracts](https://github.com/SAGE-X-project/sage-contracts). Please report problems in them with the form above too
 - CI workflows and release artifacts
 

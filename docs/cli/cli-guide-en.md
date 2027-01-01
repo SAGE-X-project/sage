@@ -37,7 +37,7 @@ sage-did --version
 
 The tools are now in `build/bin`. `make install` puts them into the `bin` directory of Go instead.
 
-The releases up to `v1.5.2` and older builds of `main` have earlier tools with the same names, which write private keys to the screen or into plain files. Until the first release of 0.9.0, `--version` prints `1.5.2` for both; only the new `sage-crypto` has the command `import`.
+The releases up to `v1.5.2` and older builds of `main` have earlier tools with the same names and [other commands](#old-command-new-command). Until the first release of 0.9.0, `--version` prints `1.5.2` for both. Before you make a key, check that `sage-crypto --help` lists the command `import`: only the new tool has it.
 
 ## Files
 

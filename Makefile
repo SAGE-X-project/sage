@@ -91,7 +91,7 @@ build-platform:
 	@echo "Build complete: $(DIST_DIR)/$(GOOS)-$(GOARCH)/"
 
 # Make cannot know whether a tool in $(BIN_DIR) is up to date, so it asks Go every
-# time. An old one could still write private keys to the screen.
+# time. An old one could be the tool of an earlier release.
 .PHONY: FORCE
 FORCE:
 
