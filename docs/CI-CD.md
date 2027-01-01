@@ -9,7 +9,7 @@ needs, and [Releasing the modules](dev/releasing-modules.md) how a release is ma
 
 | Workflow | Runs on | What it does |
 |---|---|---|
-| `test.yml` | push, pull request | The tools and the packages for later drafts: tests, lint, layer boundaries, the index of the documents. Builds on Linux, macOS and Windows. Compares the contract bindings with sage-contracts and the test vectors with sage-spec |
+| `test.yml` | push, pull request, every day | The tools and the packages for later drafts: tests, lint, layer boundaries, the index of the documents. Builds on Linux, macOS and Windows. Compares the contract bindings with sage-contracts and the test vectors with sage-spec. The [Registry Source tests](dev/registry-source-checks.md) run with the race detector on a push and every day, not on a pull request |
 | `core.yml` | push, pull request | The core: tests with the race detector on two Go versions, lint, allowed imports |
 | `adapters.yml` | push, pull request | The same for every module under `adapters/`, on one Go version |
 | `integration-test.yml` | push, pull request | The Ethereum adapter and the tools against a chain in the test process |
