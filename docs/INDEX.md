@@ -21,7 +21,7 @@ Entry points for new users and contributors.
 | [`README.md`](../README.md) | SAGE - Secure Agent Guarantee Engine (SAGE project overview) | MIXED |
 | [`SECURITY.md`](../SECURITY.md) | Security Policy |  |
 | [`docs/BUILD.md`](BUILD.md) | SAGE Build Guide (Binary/library and cross-platform builds) | MIXED |
-| [`docs/CI-CD.md`](CI-CD.md) | SAGE CI/CD Pipeline (GitHub Actions CI/CD pipeline) | MIXED |
+| [`docs/CI-CD.md`](CI-CD.md) | SAGE CI (GitHub Actions CI/CD pipeline) | MIXED |
 | [`docs/CODE_REVIEW_CHECKLIST.md`](CODE_REVIEW_CHECKLIST.md) | SAGE Code Review Checklist (Code review checklist) | CURRENT |
 | [`docs/CODING_GUIDELINES.md`](CODING_GUIDELINES.md) | SAGE Coding Guidelines (Go coding guidelines (type safety, errors)) | CURRENT |
 | [`docs/GO_VERSION_REQUIREMENT.md`](GO_VERSION_REQUIREMENT.md) | Go Version Requirements (Go toolchain version requirement) | MIXED |

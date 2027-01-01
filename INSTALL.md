@@ -21,10 +21,6 @@ This document provides detailed instructions for building, installing, and modif
   - Download: https://git-scm.com/downloads
   - Verify installation: `git --version`
 
-- **Node.js**: Version 18+ (for smart contract development)
-  - Download: https://nodejs.org/
-  - Verify installation: `node --version`
-
 - **Make** (optional but recommended)
   - Linux/macOS: Usually pre-installed
   - Windows: Install via MinGW or use WSL
@@ -93,34 +89,18 @@ go build -ldflags="-X github.com/sage-x-project/sage/pkg/version.Version=$VERSIO
 ### 4. Run Tests
 
 ```bash
-# Run all tests
+# The core and the adapters, the modules that an application imports
+(cd core && go test ./...)
+adapters/scripts/each-module.sh go test ./...
+
+# The command-line tools
+go test ./cmd/sage-crypto ./cmd/sage-did
+
+# Everything in the root module, which takes much longer
 go test ./...
-
-# Run tests with coverage
-go test -cover ./...
-
-# Run tests with verbose output
-go test -v ./...
-
-# Generate coverage report
-go test -coverprofile=coverage.out ./...
-go tool cover -html=coverage.out -o coverage.html
 ```
 
-### 5. Build Smart Contracts (Optional)
-
-```bash
-cd contracts/ethereum
-
-# Install Node.js dependencies
-npm install
-
-# Compile contracts
-npm run compile
-
-# Run contract tests
-npm test
-```
+The smart contracts are in [sage-contracts](https://github.com/SAGE-X-project/sage-contracts), with their own instructions.
 
 ## Installation
 
@@ -176,7 +156,7 @@ sage-did --help
 
 ## LGPL-3.0 Compliance
 
-SAGE is consumed as a Go module (and as the `sage-crypto` and `sage-did` binaries); there is no separate C library. Under LGPL-3.0 a user who modifies SAGE relinks by rebuilding their Go program against the modified module (`replace` directive or a fork), which the sections below describe in terms of source provision and installation information.
+SAGE is consumed as Go modules (`core` and those under `adapters/`) and as the `sage-crypto` and `sage-did` binaries; there is no separate C library. Under LGPL-3.0 a user who modifies SAGE relinks by rebuilding their Go program against the modified module (`replace` directive or a fork), which the sections below describe in terms of source provision and installation information.
 
 ### Source Code Provision
 
@@ -268,7 +248,7 @@ your-application/
 
 ```bash
 # Clone specific version
-git clone --branch v0.1.0 https://github.com/sage-x-project/sage.git
+git clone --branch v1.5.2 https://github.com/sage-x-project/sage.git
 
 # Clone latest
 git clone https://github.com/sage-x-project/sage.git
