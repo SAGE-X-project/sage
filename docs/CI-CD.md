@@ -137,7 +137,7 @@ docker scout quickview
 **Jobs:**
 
 #### CodeQL Analysis
-- Static analysis for Go and JavaScript
+- Static analysis for Go
 - Detects security vulnerabilities
 - Uploads to GitHub Security tab
 

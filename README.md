@@ -303,10 +303,11 @@ The new code does not accept records in the earlier deployments, because they do
 Do not use these parts for new work:
 
 - **`pkg/`** is the library of the releases up to `v1.5.2`, together with packages for later drafts of the specification (`...010`, `...011`). Much of it is marked as deprecated. It does not implement 0.9.0-draft.1.1. The library of `v1.5.2` in it will be deleted.
-- **`examples/`** and **`api/`** belong to that earlier library.
+- **`examples/`** belongs to that earlier library.
 - **`cmd/sage-registry-worker`** is a part of the packages for later drafts and does nothing on its own.
 - **`cmd/sage-verify`** is a health check of the earlier version and not a tool of 0.9.0. Its command `deployment` prints the contract address of its configuration, but a verifier of 0.9.0 does not trust the earlier registries. Do not share its output: it shows the RPC URL as it is, and such a URL often holds an access key.
-- **`sdk/`** has clients in Python, TypeScript, Rust and Java. They are experimental and do not work with the Go code: they do not implement the HTTP signatures or the handshake of SAGE. Do not rely on them for security.
+
+There are no clients in other languages here. To write one, start from [rs-sage-core](https://github.com/SAGE-X-project/rs-sage-core), which has a C interface and a WebAssembly build.
 
 ## Build and test
 
@@ -341,4 +342,4 @@ GNU Lesser General Public License v3.0, see [LICENSE](LICENSE) and [NOTICE](NOTI
 - If you distribute it, you must provide the source code of SAGE, allow the library to be relinked and keep the LGPL-3.0 notices. [INSTALL.md](INSTALL.md) has instructions.
 - You do not need to publish the source code of an application that uses SAGE.
 
-The contracts in [sage-contracts](https://github.com/SAGE-X-project/sage-contracts) have the MIT License. The clients in `sdk/` follow the license of this repository (LGPL-3.0) while they live in it. When they move to repositories of their own, they take the license of the Rust core that they bind to.
+The contracts in [sage-contracts](https://github.com/SAGE-X-project/sage-contracts) have the MIT License.

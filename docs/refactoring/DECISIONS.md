@@ -57,6 +57,8 @@ Answers to the five open questions in `REFACTORING_DESIGN.md` section 7, grounde
 
 ## Decision 4. Multi-language SDKs: mark experimental, stop claiming interop
 
+Replaced by Decision 11.
+
 **Evidence.** Python, Rust and Java clients call `/debug/kem-pub`, `/debug/server-did`, `/debug/register-agent`, `/health` and `/v1/a2a:sendMessage`; no Go code in this repository or in any organisation repository serves those routes (`api/openapi.yaml` describes them, nothing implements them). None of the four implements RFC 9421; their "HPKE" is an ad-hoc X25519+AES-GCM construction and the Java variant uses the raw shared secret as the key, so they do not even interoperate with each other. TypeScript ships all-zero session keys at version 1.0.0 and has no tests. None is built or tested in CI. Meanwhile the Go consumers (`sage-a2a-go`) are the SDK that is actually used.
 
 **Proposal.** In v1.6.0: (a) add an "Experimental, not interoperable with the Go core" banner to each SDK README and to the "Multi-Language Bindings" section of the root README, removing the RFC 9421 / HPKE / blockchain claims; (b) set TypeScript to 0.x; (c) add the cheap CI jobs (`pytest`, `cargo test`, `mvn test`, `vitest --passWithNoTests`) so the code at least stays buildable; (d) keep the code in place. Do not implement interop until the missing server exists: the right sequence is Go reference server implementing `api/openapi.yaml` (or A2A over `sage-a2a-go`) first, then one SDK (Python, the most complete) against it, then the rest or deletion.
@@ -172,3 +174,18 @@ Release shape: v1.6.0 = Phase 0 defect fixes + deprecations + SDK banners + lib 
 5. **Attack demonstration** (F-09): the eavesdrop, replace and replay scenario over the shipped path.
 
 **Why this order.** Refactoring before the text is frozen would be redone; splitting repositories before the code settles would move code that is about to change; the gateway path and the demonstration are the first things that must not be rewritten, so they come after the pieces they depend on are stable.
+
+---
+
+## Decision 11 (2027-01-01). The language clients and the API description are deleted
+
+**Decision of the owner.** `sdk/` (Python, TypeScript, Rust, Java) and `api/` leave the repository in v1.6.0.
+
+**Reason.** The clients and `api/openapi.yaml` are written for an HTTP server with routes such as `/v1/a2a:sendMessage` and `/debug/register-agent`, which this repository does not have. They do not follow 0.9.0-draft.1.1, whose peers talk through `core/wire` and `core/httpwire`.
+
+**What this replaces.**
+
+- Decision 4, which kept the clients as experimental and built them in the CI. The server for `api/openapi.yaml` that it puts first falls away with the description.
+- In Decision 8 item 4, the words "with the language SDKs later": the clients of this repository do not move to repositories of their own. The rest of item 4 is not part of this decision.
+
+**What takes their place.** A client in another language starts from `rs-sage-core`, which has a C interface and a WebAssembly build (BACKLOG F-04). The deleted code stays in the history of git; the last release with it is v1.5.2.

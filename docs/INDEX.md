@@ -60,10 +60,6 @@ Wire protocols and their cryptographic design.
 
 | Document | Title | Freshness |
 |---|---|---|
-| [`api/README.md`](../api/README.md) | SAGE API Specification (SAGE HTTP API OpenAPI spec) | STALE |
-| [`api/examples/authentication.md`](../api/examples/authentication.md) | SAGE Authentication Example (HPKE authentication over HTTP) | STALE |
-| [`api/examples/sessions.md`](../api/examples/sessions.md) | SAGE Session Management Example (Session lifecycle and PostgreSQL session store) | MIXED |
-| [`api/examples/signatures.md`](../api/examples/signatures.md) | SAGE HTTP Signatures Example (RFC 9421) (RFC 9421 HTTP message signatures) | MIXED |
 | [`docs/core/README.md`](core/README.md) | Core Package Documentation (core package doc index) | CURRENT |
 | [`docs/core/rfc-9421-test.md`](core/rfc-9421-test.md) | RFC-9421 HTTP Message Signatures - 테스트 계획 및 상태 (RFC 9421 test plan/status (26 cases)) | MIXED |
 | [`docs/core/rfc9421-en.md`](core/rfc9421-en.md) | RFC-9421 HTTP Message Signatures (RFC 9421 package (HTTPVerifier, MessageBuilder, registry)) | MIXED |
@@ -183,17 +179,6 @@ Deployment configuration, containers, load and benchmark tooling.
 | [`tools/benchmark/README.md`](../tools/benchmark/README.md) | Crypto benchmarks only (Performance benchmark suite) | MIXED |
 | [`tools/loadtest/README.md`](../tools/loadtest/README.md) | SAGE Load Testing (k6 load testing suite) | MIXED |
 | [`tools/scripts/README_VERSION.md`](../tools/scripts/README_VERSION.md) | Version Update Script (update-version.sh release helper) | MIXED |
-
-## Language clients (experimental)
-
-Not interoperable with the Go core; see DECISIONS.md, Decision 4.
-
-| Document | Title | Freshness |
-|---|---|---|
-| [`sdk/java/sage-client/README.md`](../sdk/java/sage-client/README.md) | SAGE Java Client (Java client SDK) | MIXED |
-| [`sdk/python/README.md`](../sdk/python/README.md) | SAGE Python Client (Python client SDK) | MIXED |
-| [`sdk/rust/sage-client/README.md`](../sdk/rust/sage-client/README.md) | SAGE Rust Client (Rust client SDK) | MIXED |
-| [`sdk/typescript/README.md`](../sdk/typescript/README.md) | SAGE TypeScript SDK (TypeScript SDK) | MIXED |
 
 ## Refactoring programme
 

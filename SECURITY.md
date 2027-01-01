@@ -26,8 +26,6 @@ Include the affected component (Go package, CLI, contract, workflow), the versio
 - The smart contracts, which are now in [sage-contracts](https://github.com/SAGE-X-project/sage-contracts). Please report problems in them with the form above too
 - CI workflows and release artifacts
 
-The multi-language SDKs under `sdk/` are experimental and not covered by this policy until they are released separately.
-
 ## Handling
 
 Reports are triaged by the maintainers, fixed on a private branch, released as a patch version if the affected code has a release, and published as a GitHub Security Advisory with a CVE where applicable. Credit is given to reporters unless they ask otherwise.
