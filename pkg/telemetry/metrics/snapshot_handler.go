@@ -24,9 +24,7 @@ import (
 	"time"
 )
 
-// SnapshotHandler serves the global MetricsCollector snapshot as JSON. It is
-// the handler pkg/health used to serve at /metrics; install it with
-// health.Server.SetMetricsHandler(metrics.SnapshotHandler()), or use
+// SnapshotHandler serves the global MetricsCollector snapshot as JSON. Use
 // Handler() for the Prometheus exposition format.
 func SnapshotHandler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

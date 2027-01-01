@@ -60,11 +60,6 @@ Thank you for your interest in contributing to SAGE (Secure Agent Guarantee Engi
 # Go dependencies
 go mod download
 
-# Smart contract dependencies
-cd contracts/ethereum
-npm install
-cd ../..
-
 # Verify installation
 make test
 ```
@@ -96,33 +91,6 @@ Workspace settings (`.vscode/settings.json`):
 - Enable Go modules integration
 - Configure golangci-lint as external tool
 - Set up file watchers for automatic formatting
-
-### Environment Variables
-
-Create `.env.local` for local development:
-```bash
-# Blockchain RPC endpoints
-ETHEREUM_RPC_URL=http://localhost:8545
-SOLANA_RPC_URL=http://localhost:8899
-
-# Redis (optional for local testing)
-REDIS_URL=redis://localhost:6379
-
-# Logging
-LOG_LEVEL=debug
-LOG_FORMAT=json
-```
-
-### Local Blockchain Networks
-
-```bash
-# Start Hardhat local Ethereum node
-cd contracts/ethereum
-npx hardhat node
-
-# Start Solana test validator (separate terminal)
-solana-test-validator
-```
 
 ## Branch Strategy
 
@@ -277,7 +245,8 @@ Signed-off-by: Your Name <your.email@example.com>
 1. **Run all tests locally:**
    ```bash
    make test
-   make test-integration
+   (cd core && go test ./...)
+   adapters/scripts/each-module.sh go test ./...
    ```
 
 2. **Run linters:**
@@ -493,10 +462,9 @@ Follow [Solidity Style Guide](https://docs.soliditylang.org/en/latest/style-guid
    - Use table-driven tests for multiple scenarios
    - Mock external dependencies
 
-2. **Integration Tests** (`tests/integration/`)
-   - Test component interactions
-   - Use test containers for dependencies (Redis, blockchain nodes)
-   - Verify end-to-end workflows
+2. **Integration Tests** (`adapters/registry/ethereum/chaintest/`)
+   - Test the Ethereum adapter and the command-line tools together
+   - Use a chain in the test process, without a node or a container
 
 3. **Benchmark Tests** (`*_bench_test.go`)
    - Measure performance of critical operations
@@ -517,7 +485,7 @@ go test -coverprofile=coverage.out ./...
 go tool cover -html=coverage.out
 
 # Integration tests
-make test-integration
+(cd adapters/registry/ethereum/chaintest && go test .)
 
 # Benchmarks
 make bench
@@ -695,7 +663,7 @@ When releasing a new version, update these files:
 ### Release Checklist
 
 **Preparation:**
-1. Ensure all tests pass: `make test && make test-integration`
+1. Ensure all tests pass: the commands of "Build and test" in [README.md](README.md#build-and-test), and `make test`
 2. Run security scans: `make security-scan`
 3. Update `CHANGELOG.md` with release notes
 4. Update version in all relevant files (see above)

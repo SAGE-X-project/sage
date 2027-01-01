@@ -1,6 +1,6 @@
 # SAGE Deployment Configurations
 
-> **Status note (2026-09-12).** The Go snippets below name `config.LoadFromFile`, `LoadFromEnv` and `cfg.Validate()`; the package exposes `config.Load(opts ...LoaderOptions)` (see `internal/config/loader.go`) and `config.ValidateConfiguration(cfg)` (`validator.go`). Network presets (chain id, RPC, registry address) now come from `pkg/agent/crypto/chain.Presets`.
+> **Status note (2027-01-01).** No program of this repository reads the YAML files in `config/`: the Go package for them was removed. The Go snippets below are from `v1.5.2`.
 
 This directory contains deployment configurations, infrastructure setup, and environment management for SAGE.
 

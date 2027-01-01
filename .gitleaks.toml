@@ -16,7 +16,6 @@ description = "Public test material and documentation examples"
 regexTarget = "match"
 paths = [
   '''(^|/)[^/]+_test\.go$''',
-  '''^tests/''',
   '''^docs/''',
   '''^examples/''',
   '''^contracts/[^/]*\.md$''',

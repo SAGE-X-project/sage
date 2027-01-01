@@ -586,9 +586,6 @@ test_accounts.json
 
 # Test reports and coverage
 reports/
-tools/benchmark/results/
-tools/loadtest/analysis/
-tools/loadtest/reports/
 *.out
 
 # Python build artifacts
@@ -642,6 +639,10 @@ testdata/
 # fixtures, contract bytecode)
 !core/**/testdata/
 !adapters/**/testdata/
+# Key files that earlier versions of sage-crypto wrote, for the test of the
+# import. The second line is for *.key and *.pem, which are ignored above.
+!internal/cli/testdata/
+!internal/cli/testdata/old-key-files/*
 gosec-check.json
 
 # Regenerated code-graph artifacts (see docs/refactoring/README.md)

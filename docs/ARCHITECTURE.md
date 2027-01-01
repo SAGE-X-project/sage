@@ -564,8 +564,6 @@ docker run -d \
 
 ### Benchmarks
 
-(See `tools/benchmark/README.md` for detailed benchmarks)
-
 **Key Operations:**
 - HPKE Derive: ~60-80 μs
 - HPKE Roundtrip: ~120-160 μs
@@ -638,8 +636,6 @@ Structured logging with contextual fields:
 ## Related Documentation
 
 - [Development Guide](BUILD.md) - Building and testing SAGE
-- [Testing Guide](TESTING.md) - Integration and E2E testing
-- [Benchmark Guide](../tools/benchmark/README.md) - Performance benchmarks
 - [Coding Guidelines](CODING_GUIDELINES.md) - Code quality standards
 - [CI/CD Documentation](CI-CD.md) - Continuous integration workflows
 - [API Documentation](API.md) - HTTP and gRPC API reference

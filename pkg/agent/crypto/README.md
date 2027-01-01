@@ -634,21 +634,6 @@ go test ./pkg/agent/crypto/keys -run TestSecp256k1
 go test -fuzz=FuzzSignVerify -fuzztime=1m ./pkg/agent/crypto
 ```
 
-### Benchmark Tests
-
-```bash
-# Run crypto benchmarks
-go test -bench=. -benchmem ./tools/benchmark -run=^$ -bench="Key|Sign|Verif"
-
-# Expected results:
-# - Ed25519 key generation: ~50-100 μs
-# - Ed25519 signing: ~40-80 μs
-# - Ed25519 verification: ~100-200 μs
-# - Secp256k1 key generation: ~100-200 μs
-# - Secp256k1 signing: ~60-120 μs
-# - Secp256k1 verification: ~150-300 μs
-```
-
 ## Security Considerations
 
 ### Key Storage

@@ -1,75 +1,24 @@
-# SAGE Examples
+# Examples
 
-This directory contains examples demonstrating how to use SAGE (Secure Agent Guarantee Engine) in various scenarios.
+The programs here belong to the packages for SAGE 0.10 (`...010`). Each one is a
+small adapter that [sage-inspector](https://github.com/SAGE-X-project/sage-inspector)
+runs: it makes one check of those packages available to another process on the
+same machine. None of them decides alone whether a record or a registry is to be
+trusted.
 
-## Available Examples
+| Program | What it makes available |
+|---|---|
+| [`registry-envelope010`](registry-envelope010/main.go) | the check of the JSON envelope of a record |
+| [`registry-media010`](registry-media010/main.go) | the check of the media type of a record |
+| [`registry-record-shape010`](registry-record-shape010/main.go) | the checks of the structure of a record |
+| [`registry-record-proofs010`](registry-record-proofs010/main.go) | the checks of the proofs in a record |
+| [`registry-web-http-record010`](registry-web-http-record010/main.go) | an authenticated read of a record over HTTP, with limits |
+| [`registry-web-tls-origin010`](registry-web-tls-origin010/main.go) | an authenticated TLS handshake, with limits |
+| [`registry-web-origin-policy010`](registry-web-origin-policy010/main.go) | the decisions about a request and its response |
+| [`registry-web-transition010`](registry-web-transition010/main.go) | the checks of the life cycle of a web registry |
+| [`registry-web-admin-mtls010`](registry-web-admin-mtls010/main.go) | one write to a registry over mutual TLS |
+| [`registry-web-public-journal010`](registry-web-public-journal010/main.go) | an HTTPS answer to one request from the write journal of a registry |
+| [`registry-web-public-binding010`](registry-web-public-binding010/main.go) | the comparison of one journal with what an HTTPS origin serves |
 
-### 1. [mcp-integration/](./mcp-integration/) - MCP Tool Integration
-Shows how to add SAGE security to MCP (Model Context Protocol) tools:
-- **basic-tool/** - Complete calculator tool with SAGE
-- **simple/** - Minimal integration guide (just 3 lines!)
-- **client/** - AI agent client library
-- **vulnerable-vs-secure/** - Security demonstration
-- **multi-agent/** - Agent-to-agent communication
-
-### 2. [a2a-integration/](./a2a-integration/) - A2A Protocol Integration
-Working examples of secure multi-key agent communication using A2A protocol:
-- **01-register-agent/** - Register multi-key agents (ECDSA, Ed25519, X25519)
-- **02-generate-card/** - Generate and export A2A Agent Cards
-- **03-exchange-cards/** - Exchange and verify cards between agents
-- **04-secure-message/** - Establish secure channels with HPKE encryption
-
-### 3. policy-enforcement/ (Coming Soon)
-Capability-based access control examples
-
-### 4. blockchain-integration/ (Coming Soon)
-DID registration and resolution examples
-
-## Quick Start
-
-### For MCP Tool Developers
-```bash
-cd mcp-integration/simple
-go run example_tool.go
-# Your tool is now SAGE-secured!
-```
-
-### For AI Agent Developers
-```bash
-cd mcp-integration/client
-go run .
-# Make secure calls to SAGE-protected tools
-```
-
-### For A2A Protocol Integration
-```bash
-# Start local blockchain
-cd contracts/ethereum && npx hardhat node
-
-# Deploy registry (in another terminal)
-npx hardhat run scripts/deploy-v4-local.js --network localhost
-
-# Run A2A examples
-cd examples/a2a-integration/01-register-agent
-go run main.go
-```
-
-### Security Demo
-```bash
-cd mcp-integration/vulnerable-vs-secure
-# Follow the README to see attacks and defenses
-```
-
-## Key Concepts
-
-1. **DIDs (Decentralized Identifiers)**: Every agent has a blockchain-verified identity
-2. **RFC-9421 Signatures**: All messages are cryptographically signed
-3. **Capability Checking**: Agents can only perform allowed operations
-4. **Zero Trust**: No implicit trust between components
-
-## Learn More
-
-- [SAGE Documentation](../docs/)
-- [DID Module](../docs/did/)
-- [RFC-9421 Implementation](../docs/core/rfc9421-en.md)
-- [Architecture Overview](../docs/architecture/)
+For SAGE 0.9.0, start with the code in the [README](../README.md) of the
+repository and with the [guide to the tools](../docs/cli/cli-guide-en.md).

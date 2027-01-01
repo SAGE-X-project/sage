@@ -84,6 +84,7 @@ Package-level READMEs under pkg/ and internal/.
 | [`docs/crypto/crypto-ko.md`](crypto/crypto-ko.md) | SAGE Crypto Package (암호화 패키지 및 sage-crypto CLI) | MIXED |
 | [`docs/did/did-en.md`](did/did-en.md) | SAGE DID Package (DID package and sage-did CLI) | MIXED |
 | [`docs/did/did-ko.md`](did/did-ko.md) | SAGE DID Package (DID 패키지 및 sage-did CLI) | MIXED |
+| [`internal/cli/testdata/old-key-files/README.md`](../internal/cli/testdata/old-key-files/README.md) | Key files of earlier versions |  |
 | [`internal/qualification/nativelimits/README.md`](../internal/qualification/nativelimits/README.md) | Native resource primitive observations |  |
 | [`internal/registryworker/README.md`](../internal/registryworker/README.md) | Owning Registry worker candidate |  |
 | [`pkg/agent/crypto/README.md`](../pkg/agent/crypto/README.md) | SAGE Cryptographic Operations (Crypto key management package) | MIXED |
@@ -101,13 +102,12 @@ Package-level READMEs under pkg/ and internal/.
 
 ## Command-line tools
 
-sage-crypto, sage-did and sage-verify.
+sage-crypto and sage-did.
 
 | Binary | Purpose |
 |---|---|
 | `sage-crypto` (`cmd/sage-crypto`) | an encrypted store for the keys of agents: generate, import (hex, JWK, PEM), show, list, delete |
 | `sage-did` (`cmd/sage-did`) | agents in the registry: commit, register, activate, update, close, keys, cards, and what a verifier accepts |
-| `sage-verify` (`cmd/sage-verify`) | health, blockchain and system checks; `deployment` prints the configuration and deployment record for a network and tests the RPC and registry code |
 
 Guides:
 
@@ -128,23 +128,11 @@ Contract-facing guides; the contracts themselves live in github.com/SAGE-X-proje
 
 ## Examples
 
-Runnable demonstrations. Their READMEs state what each demo checks and what it does not.
+Programs for the packages of 0.10.
 
 | Document | Title | Freshness |
 |---|---|---|
-| [`examples/README.md`](../examples/README.md) | SAGE Examples (Examples directory index) | MIXED |
-| [`examples/a2a-integration/01-register-agent/README.md`](../examples/a2a-integration/01-register-agent/README.md) | Example 01: Multi-Key Agent Registration (Multi-key agent registration example) | MIXED |
-| [`examples/a2a-integration/02-generate-card/README.md`](../examples/a2a-integration/02-generate-card/README.md) | Example 02: A2A Agent Card Generation (A2A agent card generation example) | MIXED |
-| [`examples/a2a-integration/03-exchange-cards/README.md`](../examples/a2a-integration/03-exchange-cards/README.md) | Example 03: A2A Card Exchange and Verification (A2A card exchange and cross-verification example) | MIXED |
-| [`examples/a2a-integration/04-secure-message/README.md`](../examples/a2a-integration/04-secure-message/README.md) | Example 04: Secure Message Exchange (Encrypted/signed A2A message example) | STALE |
-| [`examples/a2a-integration/README.md`](../examples/a2a-integration/README.md) | A2A Integration Examples (A2A multi-key example set overview) | STALE |
-| [`examples/agent-initialization/README.md`](../examples/agent-initialization/README.md) | SAGE Agent Initialization Examples (Agent initialization with key management) | MIXED |
-| [`examples/mcp-integration/QUICKSTART.md`](../examples/mcp-integration/QUICKSTART.md) | Quick Start Guide - MCP + SAGE Integration (MCP demo fast path) | MIXED |
-| [`examples/mcp-integration/README.md`](../examples/mcp-integration/README.md) | MCP + SAGE Integration Examples (MCP tool security examples overview) | MIXED |
-| [`examples/mcp-integration/basic-demo/README.md`](../examples/mcp-integration/basic-demo/README.md) | Basic SAGE + MCP Demo (Calculator MCP tool with RFC 9421-verified agents) | MIXED |
-| [`examples/mcp-integration/simple-standalone/README.md`](../examples/mcp-integration/simple-standalone/README.md) | Simple Standalone SAGE Integration Example (Insecure vs SAGE-gated weather endpoints) | MIXED |
-| [`examples/mcp-integration/vulnerable-vs-secure/README.md`](../examples/mcp-integration/vulnerable-vs-secure/README.md) | Vulnerable vs Secure AI Chat Example (Attack demo vs header-gated server) | MIXED |
-| [`examples/simple-agent-init/README.md`](../examples/simple-agent-init/README.md) | Simple Agent Initialization (Minimal agent initialization example) | CURRENT |
+| [`examples/README.md`](../examples/README.md) | Examples (Examples directory index) | MIXED |
 
 ## Testing
 
@@ -155,29 +143,23 @@ Test guides and specification verification records.
 | [`docs/test/FUZZING.md`](test/FUZZING.md) | SAGE Fuzzing Guide (Go and Foundry fuzzing) | MIXED |
 | [`docs/test/GO_TEST_COMMANDS.md`](test/GO_TEST_COMMANDS.md) | Go 테스트 명령어 모음 (Go test and CLI command reference for spec verification) | MIXED |
 | [`docs/test/SPECIFICATION_VERIFICATION_MATRIX.md`](test/SPECIFICATION_VERIFICATION_MATRIX.md) | SAGE 명세서 검증 매트릭스 (Specification verification matrix (83 items) TOC) | MIXED |
-| [`docs/test/TESTING.md`](test/TESTING.md) | SAGE Testing Guide (Test environment and execution guide) | MIXED |
-| [`docs/test/TESTING_GUIDE.md`](test/TESTING_GUIDE.md) | SAGE Testing Guide (Running tests without skips (env setup)) | STALE |
 | [`docs/test/sections/SECTION_1_RFC9421.md`](test/sections/SECTION_1_RFC9421.md) | SECTION_1_RFC9421 (RFC 9421 test items 1.x verification record) | CURRENT |
 | [`docs/test/sections/SECTION_2_CRYPTO.md`](test/sections/SECTION_2_CRYPTO.md) | SECTION_2_CRYPTO (Key management test items 2.x record) | CURRENT |
-| [`docs/test/sections/SECTION_3_DID.md`](test/sections/SECTION_3_DID.md) | 방법 1: 통합 테스트 스크립트 사용 (권장) (DID test items 3.x verification record) | STALE |
-| [`docs/test/sections/SECTION_4_BLOCKCHAIN.md`](test/sections/SECTION_4_BLOCKCHAIN.md) | Hardhat 노드 시작 (Blockchain test items 4.x verification record) | CURRENT |
+| [`docs/test/sections/SECTION_3_DID.md`](test/sections/SECTION_3_DID.md) | (1) Hardhat 로컬 노드 실행 (DID test items 3.x verification record) | STALE |
 | [`docs/test/sections/SECTION_5_MESSAGE.md`](test/sections/SECTION_5_MESSAGE.md) | Sequence 검증 (Message nonce/order/dedupe test items 5.x record) | CURRENT |
 | [`docs/test/sections/SECTION_6_CLI.md`](test/sections/SECTION_6_CLI.md) | SECTION_6_CLI (CLI test items 6.x verification record) | MIXED |
 | [`docs/test/sections/SECTION_7_SESSION.md`](test/sections/SECTION_7_SESSION.md) | SECTION_7_SESSION (Session test items 7.x verification record) | CURRENT |
 | [`docs/test/sections/SECTION_8_HPKE.md`](test/sections/SECTION_8_HPKE.md) | SECTION_8_HPKE (HPKE test items 8.x verification record) | CURRENT |
-| [`docs/test/sections/SECTION_9_HEALTH.md`](test/sections/SECTION_9_HEALTH.md) | 1. Hardhat 노드 시작 (별도 터미널) (Health-check test items 9.x record and overall run summary) | CURRENT |
 
 ## Operations
 
-Deployment configuration, containers, load and benchmark tooling.
+Deployment configuration and containers.
 
 | Document | Title | Freshness |
 |---|---|---|
 | [`deployments/README.md`](../deployments/README.md) | SAGE Deployment Configurations (Deployment configuration, Docker, migrations) | STALE |
 | [`deployments/docker/README.md`](../deployments/docker/README.md) | SAGE Docker Deployment (Docker deployment of SAGE) | MIXED |
 | [`docs/DATABASE.md`](DATABASE.md) | SAGE Database Documentation (PostgreSQL storage (pkg/storage) schema and operations) | MIXED |
-| [`tools/benchmark/README.md`](../tools/benchmark/README.md) | Crypto benchmarks only (Performance benchmark suite) | MIXED |
-| [`tools/loadtest/README.md`](../tools/loadtest/README.md) | SAGE Load Testing (k6 load testing suite) | MIXED |
 | [`tools/scripts/README_VERSION.md`](../tools/scripts/README_VERSION.md) | Version Update Script (update-version.sh release helper) | MIXED |
 
 ## Refactoring programme

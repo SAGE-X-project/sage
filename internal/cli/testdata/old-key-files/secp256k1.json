@@ -1,0 +1,23 @@
+{
+  "key_id": "4a0cfdf64e7a7d44",
+  "key_type": "Secp256k1",
+  "private_key": {
+    "kty": "EC",
+    "crv": "secp256k1",
+    "x": "OSTRV97lUHz8vY_PGgwdJe0TzKUla1FS8VLmhx3GCCY",
+    "y": "aIPW5bBUkjSO0FZ4MoWR5ht25ImYE16E_ifAeEowMDU",
+    "d": "Scvi9-cmgM7jtpsM_2DJZYSPFF2C8YyBz7WhMiGfo5M",
+    "kid": "4a0cfdf64e7a7d44",
+    "use": "sig",
+    "alg": "ES256K"
+  },
+  "public_key": {
+    "kty": "EC",
+    "crv": "secp256k1",
+    "x": "OSTRV97lUHz8vY_PGgwdJe0TzKUla1FS8VLmhx3GCCY",
+    "y": "aIPW5bBUkjSO0FZ4MoWR5ht25ImYE16E_ifAeEowMDU",
+    "kid": "4a0cfdf64e7a7d44",
+    "use": "sig",
+    "alg": "ES256K"
+  }
+}

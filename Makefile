@@ -3,9 +3,6 @@
 # Variables
 CRYPTO_BINARY=sage-crypto
 DID_BINARY=sage-did
-VERIFY_BINARY=sage-verify
-TEST_CLIENT_BINARY=test-client
-TEST_SERVER_BINARY=test-server
 BUILD_DIR=build
 BIN_DIR=$(BUILD_DIR)/bin
 CMD_DIR=cmd
@@ -49,26 +46,17 @@ PLATFORMS=linux darwin windows
 ARCHITECTURES=amd64 arm64
 DIST_DIR=$(BUILD_DIR)/dist
 
-# Example binaries
-EXAMPLE_BASIC_DEMO=basic-demo
-EXAMPLE_BASIC_TOOL=basic-tool
-EXAMPLE_CLIENT=sage-client
-EXAMPLE_SIMPLE=simple-standalone
-EXAMPLE_SECURE_CHAT=secure-chat
-EXAMPLE_VULNERABLE_CHAT=vulnerable-chat
-EXAMPLE_ATTACKER=attacker
-
 # Default target
 .PHONY: all
 all: build
 
 # Build all binaries
 .PHONY: build
-build: build-binaries build-examples
+build: build-binaries
 
 # Build core binaries
 .PHONY: build-binaries
-build-binaries: build-crypto build-did build-verify
+build-binaries: build-crypto build-did
 
 # Build all binaries for all platforms
 .PHONY: build-all-platforms
@@ -100,10 +88,6 @@ build-platform:
 		-ldflags "$(LDFLAGS) $(BUILD_LDFLAGS)" \
 		-o $(DIST_DIR)/$(GOOS)-$(GOARCH)/$(DID_BINARY)$(if $(filter windows,$(GOOS)),.exe,) \
 		./$(CMD_DIR)/$(DID_BINARY)
-	@GOTOOLCHAIN=$(GOTOOLCHAIN) CGO_ENABLED=0 GOOS=$(GOOS) GOARCH=$(GOARCH) $(GO) build $(GOFLAGS) -trimpath \
-		-ldflags "$(LDFLAGS) $(BUILD_LDFLAGS)" \
-		-o $(DIST_DIR)/$(GOOS)-$(GOARCH)/$(VERIFY_BINARY)$(if $(filter windows,$(GOOS)),.exe,) \
-		./$(CMD_DIR)/$(VERIFY_BINARY)
 	@echo "Build complete: $(DIST_DIR)/$(GOOS)-$(GOARCH)/"
 
 # Make cannot know whether a tool in $(BIN_DIR) is up to date, so it asks Go every
@@ -143,144 +127,6 @@ $(BIN_DIR)/$(DID_BINARY): FORCE
 	$(GO) build $(GOFLAGS) -ldflags "$(LDFLAGS) $(MAIN_BUILD_LDFLAGS)" -o $(BIN_DIR)/$(DID_BINARY) ./$(CMD_DIR)/$(DID_BINARY)
 	@echo "Build complete: $(BIN_DIR)/$(DID_BINARY)"
 
-# Build sage-verify binary
-.PHONY: build-verify
-build-verify: $(BIN_DIR)/$(VERIFY_BINARY)
-
-$(BIN_DIR)/$(VERIFY_BINARY): FORCE
-	@echo "Building $(VERIFY_BINARY)..."
-	@echo "Version: $(VERSION) | Commit: $(GIT_COMMIT) | Branch: $(GIT_BRANCH)"
-	@mkdir -p $(BIN_DIR)
-	$(GO) build $(GOFLAGS) -ldflags "$(LDFLAGS) $(MAIN_BUILD_LDFLAGS)" -o $(BIN_DIR)/$(VERIFY_BINARY) ./$(CMD_DIR)/$(VERIFY_BINARY)
-	@echo "Build complete: $(BIN_DIR)/$(VERIFY_BINARY)"
-
-# Build test utilities (deprecated - moved to tests/handshake/)
-# .PHONY: build-test-utils
-# build-test-utils: $(BIN_DIR)/$(TEST_CLIENT_BINARY) $(BIN_DIR)/$(TEST_SERVER_BINARY)
-
-# $(BIN_DIR)/$(TEST_CLIENT_BINARY):
-# 	@echo "Building $(TEST_CLIENT_BINARY)..."
-# 	@mkdir -p $(BIN_DIR)
-# 	$(GO) build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BIN_DIR)/$(TEST_CLIENT_BINARY) ./$(CMD_DIR)/$(TEST_CLIENT_BINARY)
-# 	@echo "Build complete: $(BIN_DIR)/$(TEST_CLIENT_BINARY)"
-
-# $(BIN_DIR)/$(TEST_SERVER_BINARY):
-# 	@echo "Building $(TEST_SERVER_BINARY)..."
-# 	@mkdir -p $(BIN_DIR)
-# 	$(GO) build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BIN_DIR)/$(TEST_SERVER_BINARY) ./$(CMD_DIR)/$(TEST_SERVER_BINARY)
-# 	@echo "Build complete: $(BIN_DIR)/$(TEST_SERVER_BINARY)"
-
-# Build all examples
-.PHONY: build-examples
-build-examples: build-example-basic-demo build-example-basic-tool build-example-client \
-	build-example-simple build-example-secure-chat build-example-vulnerable-chat build-example-attacker
-
-# Build basic-demo example
-.PHONY: build-example-basic-demo
-build-example-basic-demo: $(BIN_DIR)/$(EXAMPLE_BASIC_DEMO)
-
-$(BIN_DIR)/$(EXAMPLE_BASIC_DEMO):
-	@echo "Building example: $(EXAMPLE_BASIC_DEMO)..."
-	@mkdir -p $(BIN_DIR)
-	$(GO) build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BIN_DIR)/$(EXAMPLE_BASIC_DEMO) ./$(EXAMPLES_DIR)/mcp-integration/$(EXAMPLE_BASIC_DEMO)
-	@echo "Build complete: $(BIN_DIR)/$(EXAMPLE_BASIC_DEMO)"
-
-# Build basic-tool example
-.PHONY: build-example-basic-tool
-build-example-basic-tool: $(BIN_DIR)/$(EXAMPLE_BASIC_TOOL)
-
-$(BIN_DIR)/$(EXAMPLE_BASIC_TOOL):
-	@echo "Building example: $(EXAMPLE_BASIC_TOOL)..."
-	@mkdir -p $(BIN_DIR)
-	$(GO) build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BIN_DIR)/$(EXAMPLE_BASIC_TOOL) ./$(EXAMPLES_DIR)/mcp-integration/$(EXAMPLE_BASIC_TOOL)
-	@echo "Build complete: $(BIN_DIR)/$(EXAMPLE_BASIC_TOOL)"
-
-# Build sage-client example
-.PHONY: build-example-client
-build-example-client: $(BIN_DIR)/$(EXAMPLE_CLIENT)
-
-$(BIN_DIR)/$(EXAMPLE_CLIENT):
-	@echo "Building example: $(EXAMPLE_CLIENT)..."
-	@mkdir -p $(BIN_DIR)
-	$(GO) build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BIN_DIR)/$(EXAMPLE_CLIENT) ./$(EXAMPLES_DIR)/mcp-integration/client
-	@echo "Build complete: $(BIN_DIR)/$(EXAMPLE_CLIENT)"
-
-# Build simple-standalone example
-.PHONY: build-example-simple
-build-example-simple: $(BIN_DIR)/$(EXAMPLE_SIMPLE)
-
-$(BIN_DIR)/$(EXAMPLE_SIMPLE):
-	@echo "Building example: $(EXAMPLE_SIMPLE)..."
-	@mkdir -p $(BIN_DIR)
-	$(GO) build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BIN_DIR)/$(EXAMPLE_SIMPLE) ./$(EXAMPLES_DIR)/mcp-integration/$(EXAMPLE_SIMPLE)
-	@echo "Build complete: $(BIN_DIR)/$(EXAMPLE_SIMPLE)"
-
-# Build secure-chat example
-.PHONY: build-example-secure-chat
-build-example-secure-chat: $(BIN_DIR)/$(EXAMPLE_SECURE_CHAT)
-
-$(BIN_DIR)/$(EXAMPLE_SECURE_CHAT):
-	@echo "Building example: $(EXAMPLE_SECURE_CHAT)..."
-	@mkdir -p $(BIN_DIR)
-	$(GO) build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BIN_DIR)/$(EXAMPLE_SECURE_CHAT) ./$(EXAMPLES_DIR)/mcp-integration/vulnerable-vs-secure/$(EXAMPLE_SECURE_CHAT)
-	@echo "Build complete: $(BIN_DIR)/$(EXAMPLE_SECURE_CHAT)"
-
-# Build vulnerable-chat example
-.PHONY: build-example-vulnerable-chat
-build-example-vulnerable-chat: $(BIN_DIR)/$(EXAMPLE_VULNERABLE_CHAT)
-
-$(BIN_DIR)/$(EXAMPLE_VULNERABLE_CHAT):
-	@echo "Building example: $(EXAMPLE_VULNERABLE_CHAT)..."
-	@mkdir -p $(BIN_DIR)
-	$(GO) build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BIN_DIR)/$(EXAMPLE_VULNERABLE_CHAT) ./$(EXAMPLES_DIR)/mcp-integration/vulnerable-vs-secure/$(EXAMPLE_VULNERABLE_CHAT)
-	@echo "Build complete: $(BIN_DIR)/$(EXAMPLE_VULNERABLE_CHAT)"
-
-# Build attacker example
-.PHONY: build-example-attacker
-build-example-attacker: $(BIN_DIR)/$(EXAMPLE_ATTACKER)
-
-$(BIN_DIR)/$(EXAMPLE_ATTACKER):
-	@echo "Building example: $(EXAMPLE_ATTACKER)..."
-	@mkdir -p $(BIN_DIR)
-	$(GO) build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BIN_DIR)/$(EXAMPLE_ATTACKER) ./$(EXAMPLES_DIR)/mcp-integration/vulnerable-vs-secure/$(EXAMPLE_ATTACKER)
-	@echo "Build complete: $(BIN_DIR)/$(EXAMPLE_ATTACKER)"
-
-# Run examples
-.PHONY: run-example-basic-demo
-run-example-basic-demo: build-example-basic-demo
-	@echo "Running $(EXAMPLE_BASIC_DEMO)..."
-	$(BIN_DIR)/$(EXAMPLE_BASIC_DEMO)
-
-.PHONY: run-example-basic-tool
-run-example-basic-tool: build-example-basic-tool
-	@echo "Running $(EXAMPLE_BASIC_TOOL)..."
-	$(BIN_DIR)/$(EXAMPLE_BASIC_TOOL)
-
-.PHONY: run-example-client
-run-example-client: build-example-client
-	@echo "Running $(EXAMPLE_CLIENT)..."
-	$(BIN_DIR)/$(EXAMPLE_CLIENT)
-
-.PHONY: run-example-simple
-run-example-simple: build-example-simple
-	@echo "Running $(EXAMPLE_SIMPLE)..."
-	$(BIN_DIR)/$(EXAMPLE_SIMPLE)
-
-.PHONY: run-example-secure-chat
-run-example-secure-chat: build-example-secure-chat
-	@echo "Running $(EXAMPLE_SECURE_CHAT)..."
-	$(BIN_DIR)/$(EXAMPLE_SECURE_CHAT)
-
-.PHONY: run-example-vulnerable-chat
-run-example-vulnerable-chat: build-example-vulnerable-chat
-	@echo "Running $(EXAMPLE_VULNERABLE_CHAT)..."
-	$(BIN_DIR)/$(EXAMPLE_VULNERABLE_CHAT)
-
-.PHONY: run-example-attacker
-run-example-attacker: build-example-attacker
-	@echo "Running $(EXAMPLE_ATTACKER)..."
-	$(BIN_DIR)/$(EXAMPLE_ATTACKER)
-
 # Run tests
 .PHONY: test
 test:
@@ -293,174 +139,17 @@ test-crypto:
 	@echo "Running crypto package tests..."
 	$(GO) test -v ./pkg/agent/crypto/...
 
-# Run Phase 1 complete test suite
-# NOTE: Original test_phase1.sh script has been deprecated.
-# This target now runs standard tests for all agent packages.
-.PHONY: test-phase1
-test-phase1:
-	@echo "Running Phase 1 complete test suite..."
-	@echo "Note: test_phase1.sh script not found - running standard tests instead"
-	$(GO) test -v ./pkg/agent/...
-
-# Run quick tests for Phase 1 components
-# NOTE: Original run_tests.sh script has been deprecated.
-# This target now runs standard tests for core components.
-.PHONY: test-quick
-test-quick:
-	@echo "Running quick tests for Phase 1 components..."
-	@echo "Note: run_tests.sh script not found - running standard tests instead"
-	$(GO) test -v ./pkg/agent/crypto/... ./pkg/agent/did/... ./pkg/agent/core/...
-
-# Run enhanced provider tests
-.PHONY: test-provider
-test-provider:
-	@echo "Testing Enhanced Provider..."
-	$(GO) test -v ./pkg/agent/crypto/chain/ethereum -count=1
-
-# Run logger tests
-.PHONY: test-logger
-test-logger:
-	@echo "Testing Logger..."
-	$(GO) test -v ./internal/logger -count=1
-
-# Run health checker tests
-.PHONY: test-health
-test-health:
-	@echo "Testing Health Checker..."
-	$(GO) test -v ./pkg/health -count=1
-
-# Run integration tests
-.PHONY: test-integration
-test-integration:
-	@echo "Running integration tests..."
-	@echo "Starting test environment..."
-	@bash ./tools/scripts/setup_test_env.sh start
-	@echo "Running tests..."
-	@set -e; \
-	trap 'echo "Stopping test environment..."; bash ./tools/scripts/setup_test_env.sh stop' EXIT; \
-	$(GO) test -v ./tests/integration/... -tags=integration -count=1
-
-# Run integration tests without setup (assumes environment is ready)
-.PHONY: test-integration-only
-test-integration-only:
-	@echo "Running integration tests (environment should be ready)..."
-	$(GO) test -v ./tests/integration/... -tags=integration -count=1
-
-# Run E2E tests (requires external services like Sepolia)
-.PHONY: test-e2e
-test-e2e:
-	@echo "Running E2E tests..."
-	@echo "Note: Requires SEPOLIA_RPC_URL and SEPOLIA_PRIVATE_KEY environment variables"
-	$(GO) test -v -tags=e2e ./tests/integration/... -timeout 10m
-
-# Run E2E tests on Sepolia testnet
-.PHONY: test-e2e-sepolia
-test-e2e-sepolia:
-	@echo "Running Sepolia E2E tests..."
-	$(GO) test -v -tags=e2e ./tests/integration/... -run Sepolia -timeout 10m
-
-# Run E2E tests without external blockchain (local only)
-.PHONY: test-e2e-local
-test-e2e-local:
-	@echo "Running local E2E tests (RFC 9421, key management, cross-chain)..."
-	$(GO) test -v -tags=e2e ./tests/integration/... -run "RFC9421|KeyType|CrossChain|KeyRotation|MultiChain|Performance" -timeout 5m
-
-# Run E2E tests with coverage
-.PHONY: test-e2e-coverage
-test-e2e-coverage:
-	@echo "Running E2E tests with coverage..."
-	@mkdir -p $(REPORTS_DIR)
-	$(GO) test -v -tags=e2e -coverprofile=$(REPORTS_DIR)/e2e-coverage.out ./tests/integration/... -timeout 10m
-	$(GO) tool cover -html=$(REPORTS_DIR)/e2e-coverage.out -o $(REPORTS_DIR)/e2e-coverage.html
-	@echo "Coverage report: $(REPORTS_DIR)/e2e-coverage.html"
-
-# DEPRECATED: Handshake and HPKE test scripts have been removed/integrated into standard tests
-# Use 'make test-integration' or 'make test' instead
-# .PHONY: test-handshake
-# test-handshake:
-# 	@echo "Running handshake scenario..."
-# 	@bash ./tests/integration/session/handshake/run_handshake.sh
-#
-# .PHONY: test-hpke
-# test-hpke:
-# 	@echo "Running HPKE based handshake scenario..."
-# 	@bash ./tests/integration/session/hpke/run_hpke_handshake.sh
-
-# Start local blockchain for testing
-.PHONY: blockchain-start
-blockchain-start:
-	@echo "Starting local blockchain..."
-	@bash ./tools/scripts/setup_test_env.sh start
-
-# Stop local blockchain
-.PHONY: blockchain-stop
-blockchain-stop:
-	@echo "Stopping local blockchain..."
-	@bash ./tools/scripts/setup_test_env.sh stop
-
-# Check blockchain status
-.PHONY: blockchain-status
-blockchain-status:
-	@bash ./tools/scripts/setup_test_env.sh status
-
 # Run benchmarks
 .PHONY: bench
 bench:
 	@echo "Running benchmarks..."
 	$(GO) test -bench=. -benchmem ./...
 
-# Run comprehensive benchmarks using script
-.PHONY: bench-full
-bench-full:
-	@echo "Running comprehensive benchmarks..."
-	@bash ./tools/scripts/run-benchmarks.sh
-
-# Run integration benchmarks
-.PHONY: bench-integration
-bench-integration:
-	@echo "Running integration benchmarks..."
-	$(GO) test -bench=. -benchmem ./tests/integration/... -tags=integration
-
 # Run fuzz tests
 .PHONY: fuzz
 fuzz:
 	@echo "Running fuzz tests..."
 	@bash ./tools/scripts/run-fuzz.sh
-
-# Run load tests
-.PHONY: loadtest
-loadtest:
-	@echo "Running load tests..."
-	@bash ./tools/scripts/run-loadtest.sh
-
-# Verify all features (comprehensive feature verification)
-.PHONY: verify-features
-verify-features:
-	@echo "Running comprehensive feature verification..."
-	@bash ./tools/scripts/verify_all_features.sh -v
-
-# Run full test suite (all tests + verification)
-.PHONY: test-full
-test-full:
-	@echo "Running full test suite..."
-	@bash ./tools/scripts/full-test.sh
-
-# Additional verification targets
-.PHONY: verify-makefile
-verify-makefile:
-	@echo "Verifying Makefile consistency..."
-	@bash ./tools/scripts/verify_makefile.sh
-
-.PHONY: verify-rfc9421-ed25519
-verify-rfc9421-ed25519:
-	@echo "Verifying RFC 9421 Ed25519 implementation..."
-	@bash ./tools/scripts/verify_rfc9421_ed25519.sh
-
-# Cleanup test environment
-.PHONY: test-cleanup
-test-cleanup:
-	@echo "Cleaning up test environment..."
-	@bash ./tools/scripts/cleanup_test_env.sh
 
 # Database management targets
 .PHONY: db-backup
@@ -506,32 +195,24 @@ clean:
 	@rm -rf $(BUILD_DIR)
 	@rm -rf $(DIST_DIR)
 	@rm -f $(BINARY_NAME)
-	@rm -f sage-crypto sage-did sage-verify
+	@rm -f sage-crypto sage-did
 	@rm -f test_output.tmp
 	@rm -f coverage.out coverage.html
 	@rm -f *.test
 	@rm -rf test-storage
 	@rm -f test-*.jwk test-*.pem test-message.txt
 	@rm -f test_accounts.json
-	@rm -f .blockchain.pid
 	@find . -name "*.test" -type f -delete
 	@find . -name "*.out" -type f -delete
 	@find . -name "*.log" -type f -delete
 	@find . -type d -name "__debug_bin*" -exec rm -rf {} + 2>/dev/null || true
 	@echo "Cleaning test artifacts..."
-	@rm -rf integration/tests/integration/
-	@rm -rf integration/tests/session/
 	@rm -rf testdata/
-	@echo "Cleaning loadtest results..."
-	@rm -rf tools/loadtest/analysis/*
-	@rm -rf tools/loadtest/reports/*
 	@echo "Cleaning user data and reports..."
 	@rm -rf keys/
 	@rm -rf logs/
 	@rm -rf reports/
 	@rm -rf testutil/
-	@rm -rf handshake/
-	@rm -rf integration/
 	@echo "Clean complete"
 
 # Clean everything including reports
@@ -721,86 +402,34 @@ help:
 	@echo "========================================"
 	@echo ""
 	@echo "Quick Start:"
-	@echo "  make                    - Build all binaries and examples (default)"
+	@echo "  make                    - Build all binaries (default)"
 	@echo "  make build-all-platforms - Build for Linux, macOS, Windows (x86/ARM)"
 	@echo "  make release            - Full release build with packages"
 	@echo ""
 	@echo "Build targets:"
-	@echo "  make build              - Build all binaries and examples"
+	@echo "  make build              - Build all binaries"
 	@echo "  make build-binaries     - Build all CLI binaries"
 	@echo "  make build-crypto       - Build sage-crypto binary only"
 	@echo "  make build-did          - Build sage-did binary only"
-	@echo "  make build-verify       - Build sage-verify binary only"
 	@echo ""
 	@echo "Cross-platform build targets:"
 	@echo "  make build-all-platforms         - Build binaries for all platforms"
 	@echo "  make build-platform GOOS=linux GOARCH=amd64  - Build for specific platform"
-	@echo ""
-	@echo "Library build targets:"
-	@echo ""
 	@echo ""
 	@echo "Release targets:"
 	@echo "  make package            - Create release packages (tar.gz)"
 	@echo "  make checksums          - Generate SHA256 checksums"
 	@echo "  make release            - Full release build (all platforms + packages)"
 	@echo ""
-	@echo "Example build targets:"
-	@echo "  make build-examples              - Build all examples"
-	@echo "  make build-example-basic-demo    - Build basic-demo example"
-	@echo "  make build-example-basic-tool    - Build basic-tool example"
-	@echo "  make build-example-client        - Build sage-client example"
-	@echo "  make build-example-simple        - Build simple-standalone example"
-	@echo "  make build-example-secure-chat   - Build secure-chat example"
-	@echo "  make build-example-vulnerable-chat - Build vulnerable-chat example"
-	@echo "  make build-example-attacker      - Build attacker example"
-	@echo ""
-	@echo "Run example targets:"
-	@echo "  make run-example-basic-demo      - Run basic-demo example"
-	@echo "  make run-example-basic-tool      - Run basic-tool example"
-	@echo "  make run-example-client          - Run sage-client example"
-	@echo "  make run-example-simple          - Run simple-standalone example"
-	@echo "  make run-example-secure-chat     - Run secure-chat example"
-	@echo "  make run-example-vulnerable-chat - Run vulnerable-chat example"
-	@echo "  make run-example-attacker        - Run attacker example"
-	@echo ""
 	@echo "Test targets:"
 	@echo "  make test          - Run all tests"
 	@echo "  make test-crypto   - Run crypto package tests only"
-	@echo "  make test-phase1   - Run Phase 1 complete test suite"
-	@echo "  make test-quick    - Run quick tests for Phase 1 components"
-	@echo "  make test-provider - Run enhanced provider tests"
-	@echo "  make test-logger   - Run logger tests"
-	@echo "  make test-health   - Run health checker tests"
-	@echo ""
-	@echo "Integration test targets:"
-	@echo "  make test-integration      - Run integration tests with setup"
-	@echo "  make test-integration-only - Run integration tests (no setup)"
-	@echo "  make blockchain-start      - Start local blockchain"
-	@echo "  make blockchain-stop       - Stop local blockchain"
-	@echo "  make blockchain-status     - Check blockchain status"
-	@echo ""
-	@echo "E2E test targets:"
-	@echo "  make test-e2e              - Run all E2E tests"
-	@echo "  make test-e2e-sepolia      - Run Sepolia E2E tests only"
-	@echo "  make test-e2e-local        - Run local E2E tests (no blockchain)"
-	@echo "  make test-e2e-coverage     - Run E2E tests with coverage report"
 	@echo ""
 	@echo "Benchmark targets:"
 	@echo "  make bench            - Run all benchmarks"
-	@echo "  make bench-integration - Run integration benchmarks"
-	@echo ""
-	@echo "Random Test targets:"
-	@echo ""
-	@echo "Verification targets:"
-	@echo "  make verify-features         - Run comprehensive feature verification"
-	@echo "  make test-full               - Run full test suite with all checks"
-	@echo "  make verify-makefile         - Verify Makefile consistency"
-	@echo "  make verify-rfc9421-ed25519  - Verify RFC 9421 Ed25519 implementation"
 	@echo ""
 	@echo "Advanced test targets:"
 	@echo "  make fuzz         - Run fuzz tests"
-	@echo "  make loadtest     - Run load tests"
-	@echo "  make bench-full   - Run comprehensive benchmarks"
 	@echo ""
 	@echo "Database management targets:"
 	@echo "  make db-backup       - Backup database"
@@ -817,7 +446,6 @@ help:
 	@echo "  make clean          - Remove build artifacts"
 	@echo "  make clean-all      - Remove all build artifacts and reports"
 	@echo "  make clean-reports  - Remove test reports only"
-	@echo "  make test-cleanup   - Cleanup test environment"
 	@echo "  make install        - Install binaries to GOPATH/bin"
 	@echo "  make lint           - Run linter"
 	@echo "  make lint-ci        - Run CI lint checks (same as GitHub Actions)"

@@ -46,15 +46,6 @@ builds:
     goos: *goos
     goarch: *goarch
     ignore: *ignore
-  - id: sage-verify
-    main: ./cmd/sage-verify
-    binary: sage-verify
-    flags: [-trimpath]
-    mod_timestamp: "{{ .CommitTimestamp }}"
-    ldflags: *ldflags
-    goos: *goos
-    goarch: *goarch
-    ignore: *ignore
 
 archives:
   - id: binaries

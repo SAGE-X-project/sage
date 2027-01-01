@@ -41,7 +41,7 @@ release-candidate combination; "main" rows are removed once tagged.
 
 1. **Spec first.** A protocol change lands in `sage-spec` (text and vectors) before any implementation; implementations then bump their spec ref in the same PR that makes them pass. A spec major bump is the only event that forces a coordinated release of every repository.
 2. **Contracts tag, then repin.** `sage` never pins a contracts commit that is not on `sage-contracts` main; once `v1.5.0` exists, `.contracts-version` holds tags only and `make bindings-check` fails on drift.
-3. **Go core: minor releases, deprecations for two minors.** Exported symbols are removed two minor releases after the release that marked them `Deprecated:` (the 1.6.0 changelog lists the current set). Breaking changes that cannot be shimmed go into a major release with a `/v2` module path, which is not planned.
+3. **Go core: minor releases, deprecations for two minors.** Exported symbols are removed two minor releases after the release that marked them `Deprecated:` (the 1.6.0 changelog lists the current set). Breaking changes that cannot be shimmed go into a major release with a `/v2` module path, which is not planned. Exception: the code of v1.5.x is removed in v1.6.0 (`../DECISIONS.md`, Decision 12).
 4. **Rust core: `0.x` until F-03b.** `rs-sage-core` reaches `1.0.0` when a CI job exchanges an HPKE handshake and RFC 9421 messages with the Go core. Until then minor bumps may change the API; the C header (`include/sage_crypto.h`) is regenerated and drift-checked in CI, and a changed C signature is a minor bump.
 5. **Gateway and inspector track the Go core.** They release after each `sage` tag they need, pin it in `go.mod`, and their release notes name it. They never use `replace` directives.
 6. **Release order for a coordinated change:** `sage-spec` → `sage-contracts` → `sage` → `rs-sage-core` → `sage-gateway` / `sage-inspector` → SDKs. Each step's CI must be green on the pinned upstream versions before the next step tags.
@@ -57,4 +57,4 @@ release-candidate combination; "main" rows are removed once tagged.
 | Move the matrix in §3 to the `sage-spec` README once it has a second row | sage-spec | later |
 | Tag `sage` `v1.6.0` | sage | Phase 3 is complete (2026-09-12); tag after the G-01 to G-05 wire-format fixes so that v1.6.0 already speaks the 1.0.0 protocol |
 | Do not tag `sage-spec` `v1.0.0` until BACKLOG G-01 to G-05 are in the text and the vectors | sage-spec | decided 2026-09-13 |
-| Deprecated code (including `handshake`) is removed in `v1.8.0`, not earlier | sage | decided 2026-09-13; BACKLOG D-06 aligned |
+| The code of v1.5.x is removed in `v1.6.0` | sage | decided 2027-01-01 (`../DECISIONS.md`, Decision 12); it replaces the decision of 2026-09-13 for v1.8.0 |

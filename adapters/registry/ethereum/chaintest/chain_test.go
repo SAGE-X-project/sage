@@ -287,6 +287,14 @@ func registration(d did.DID, keys ...crypto.Signer) ethereum.Registration {
 	}
 }
 
+// wake adds blocks that are dated now. A Registrar refuses a chain whose blocks
+// are more than two minutes old, and a slow machine can need that long between
+// newChain and the first command, to build the tools and to make their keys.
+func (c *chain) wake() {
+	c.block()
+	c.block()
+}
+
 // pass adds blocks, so that the one that a Registrar reads is d later.
 func (c *chain) pass(d time.Duration) {
 	c.t.Helper()

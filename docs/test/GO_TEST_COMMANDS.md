@@ -150,59 +150,7 @@ go test -v github.com/sage-x-project/sage/pkg/agent/did/...
 
 ## 4. 블록체인 통합 테스트
 
-### 4.1 블록체인 프로바이더 설정 테스트
-
-```bash
-go test -v ./tests -run TestBlockchainProviderConfiguration
-```
-
-### 4.2 블록체인 체인 ID 테스트
-
-```bash
-go test -v ./tests -run TestBlockchainChainID
-```
-
-### 4.3 트랜잭션 서명 테스트
-
-```bash
-go test -v ./tests -run TestTransactionSigning
-```
-
-### 4.4 트랜잭션 전송 및 확인 테스트
-
-```bash
-go test -v ./tests -run TestTransactionSendAndConfirm
-```
-
-### 4.5 가스 추정 테스트
-
-```bash
-go test -v ./tests -run TestGasEstimation
-```
-
-### 4.6 컨트랙트 배포 테스트
-
-```bash
-go test -v ./tests -run TestContractDeployment
-```
-
-### 4.7 컨트랙트 상호작용 테스트
-
-```bash
-go test -v ./tests -run TestContractInteraction
-```
-
-### 4.8 컨트랙트 이벤트 테스트
-
-```bash
-go test -v ./tests -run TestContractEvents
-```
-
-### 4.9 전체 블록체인 테스트
-
-```bash
-go test -v ./tests -run TestBlockchain
-```
+이 테스트는 v1.6.0에서 없어졌다. 지금 체인에 대고 도는 테스트는 `adapters/registry/ethereum/chaintest`에 있다.
 
 ---
 
@@ -442,18 +390,6 @@ go test -v ./...
 go test -cover ./...
 ```
 
-### 9.4 헬스 체크 테스트
-
-```bash
-go test -v github.com/sage-x-project/sage/pkg/health
-```
-
-### 9.5 통합 테스트
-
-```bash
-go test -v ./tests/integration
-```
-
 ---
 
 ## 테스트 실행 팁
@@ -517,17 +453,15 @@ go test -v github.com/sage-x-project/sage/pkg/agent/session
 go test -v github.com/sage-x-project/sage/pkg/agent/hpke
 ```
 
-### 4단계: DID 및 블록체인 통합 테스트
+### 4단계: DID 테스트
 
 ```bash
 go test -v github.com/sage-x-project/sage/pkg/agent/did/...
-go test -v ./tests -run TestBlockchain
 ```
 
-### 5단계: 전체 통합 테스트
+### 5단계: 전체 테스트
 
 ```bash
-go test -v ./tests/integration
 go test -cover ./...
 ```
 

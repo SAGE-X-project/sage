@@ -303,9 +303,8 @@ The new code does not accept records in the earlier deployments, because they do
 Do not use these parts for new work:
 
 - **`pkg/`** is the library of the releases up to `v1.5.2`, together with packages for later drafts of the specification (`...010`, `...011`). Much of it is marked as deprecated. It does not implement 0.9.0-draft.1.1. The library of `v1.5.2` in it will be deleted.
-- **`examples/`** belongs to that earlier library.
+- **`examples/`** has programs for the packages of 0.10.
 - **`cmd/sage-registry-worker`** is a part of the packages for later drafts and does nothing on its own.
-- **`cmd/sage-verify`** is a health check of the earlier version and not a tool of 0.9.0. Its command `deployment` prints the contract address of its configuration, but a verifier of 0.9.0 does not trust the earlier registries. Do not share its output: it shows the RPC URL as it is, and such a URL often holds an access key.
 
 There are no clients in other languages here. To write one, start from [rs-sage-core](https://github.com/SAGE-X-project/rs-sage-core), which has a C interface and a WebAssembly build.
 

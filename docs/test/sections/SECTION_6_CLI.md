@@ -32,8 +32,6 @@ go test ./cmd/sage-crypto ./cmd/sage-did ./internal/cli
 - 첫 명령은 두 도구의 명령, 키 파일, 암호 입력을 체인 없이 검사한다.
 - 둘째 명령은 시뮬레이션 체인에서 두 도구로 에이전트를 등록하고, 바꾸고, 비활성화한다.
 
-`go test ./tests/integration -run Test_6`은 항목 번호가 같지만 `pkg`의 함수만 부르고 두 도구는 실행하지 않는다.
-
 ### 6.3 sage-crypto 직접 실행하기
 
 임시 디렉터리에 키 저장소를 만들므로 `~/.sage`를 건드리지 않는다.

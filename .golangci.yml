@@ -12,7 +12,7 @@ linters:
   settings:
     # Layer boundaries (docs/refactoring/REFACTORING_DESIGN.md, Phase 0).
     # Allowed import direction: cmd -> internal -> pkg; nothing imports
-    # examples/, tests/ or tools/. Inside pkg the clusters are
+    # examples/ or tools/. Inside pkg the clusters are
     # L0 crypto -> L1 did / session / transport -> L2 hpke / core.
     # Baseline exceptions are listed per rule with the backlog item that removes them.
     depguard:
@@ -30,8 +30,6 @@ linters:
               desc: pkg must not depend on cmd
             - pkg: github.com/sage-x-project/sage/examples
               desc: nothing imports examples
-            - pkg: github.com/sage-x-project/sage/tests
-              desc: nothing imports tests
             - pkg: github.com/sage-x-project/sage/tools
               desc: nothing imports tools
         internal-does-not-know-cmd:
@@ -42,8 +40,6 @@ linters:
               desc: internal must not depend on cmd
             - pkg: github.com/sage-x-project/sage/examples
               desc: nothing imports examples
-            - pkg: github.com/sage-x-project/sage/tests
-              desc: nothing imports tests
             - pkg: github.com/sage-x-project/sage/tools
               desc: nothing imports tools
         cmd-is-thin:
@@ -52,8 +48,6 @@ linters:
           deny:
             - pkg: github.com/sage-x-project/sage/examples
               desc: nothing imports examples
-            - pkg: github.com/sage-x-project/sage/tests
-              desc: nothing imports tests
             - pkg: github.com/sage-x-project/sage/tools
               desc: nothing imports tools
         l0-crypto-is-a-leaf:

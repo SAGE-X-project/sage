@@ -64,38 +64,16 @@ go test -coverprofile=coverage.out ./...
 **Jobs:**
 
 #### Integration Tests
-- Automated test environment setup
-- Services:
-  - Ethereum local node (Hardhat)
-  - Redis for session cache
-- Test execution:
-  - Integration tests with coverage
-  - Handshake tests
-  - HPKE tests
-- Uploads integration coverage reports
-
-#### End-to-End Tests
-
-> Not present: the `test/e2e` suite described below was never added and its CI job has been removed; see `tests/integration` for the closest coverage.
-
-
-> Not present: the `test/e2e` suite this section described was never added and its disabled CI job has been removed. Integration coverage lives in `tests/integration` (Hardhat node) and `tests/blockchain_verification_test.go`.
-
-- Full Docker-based test environment
-- Uses automated setup scripts:
-  - `tools/scripts/setup_test_env.sh`
-  - `tools/scripts/cleanup_test_env.sh`
-- Tests complete user workflows
-- Uploads logs on failure
+- Builds `sage-did` and `sage-crypto` from the commit and runs them, and the
+  Ethereum adapter, against a chain in the test process that has the registry
+  contract
+- Fails when `TestTools` or `TestLifeOfAnAgent` does not run
+- Needs no node and no other service
 
 **Example:**
 ```bash
 # Local equivalent
-./tools/scripts/setup_test_env.sh
-make test-integration
-make test-handshake
-make test-hpke
-./tools/scripts/cleanup_test_env.sh -v
+(cd adapters/registry/ethereum/chaintest && go test -count=1 -v .)
 ```
 
 ### 3. Docker Workflow (`.github/workflows/docker.yml`)

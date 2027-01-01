@@ -168,6 +168,7 @@ func TestTools(t *testing.T) {
 
 	w.write("capabilities.json", `{"capabilities": ["sum\u009b"], "endpoints": [{"type": "docs", "uri": "https://docs.example"}]}`)
 	commit := []string{"commit", d, "--name", "agent", "--endpoint", "https://agent.example", "--capabilities", filepath.Join(w.home, "capabilities.json")}
+	c.wake()
 	w.fails("nothing was sent", "sage-did", commit...)
 	commit = append(commit, "--yes")
 	w.fails("over the limit", "sage-did", append(commit, "--max-fee", "0.000001")...)
@@ -301,6 +302,7 @@ func TestToolsWithOneNodeThatRefuses(t *testing.T) {
 	w.importAccount(d)
 	w.run("sage-crypto", "generate", d)
 	commit := []string{"commit", d, "--name", "agent", "--endpoint", "https://agent.example", "--no-kem", "--yes", "--network"}
+	c.wake()
 	w.fails("Reveal too soon", "sage-did", append(commit, lying)...)
 	w.run("sage-did", append(commit, honest)...)
 	c.pass(2 * time.Minute)

@@ -20,9 +20,6 @@ package cli
 
 import (
 	"bytes"
-	"crypto/ecdh"
-	"crypto/ecdsa"
-	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -37,127 +34,94 @@ import (
 
 	"github.com/sage-x-project/sage/adapters/keystore/file"
 	"github.com/sage-x-project/sage/core/secret"
-	legacy "github.com/sage-x-project/sage/pkg/agent/crypto"
-	"github.com/sage-x-project/sage/pkg/agent/crypto/formats"
-	"github.com/sage-x-project/sage/pkg/agent/crypto/keys"
-	"github.com/sage-x-project/sage/pkg/agent/crypto/storage"
 )
 
-func TestDecodeKey(t *testing.T) {
-	ed, err := keys.GenerateEd25519KeyPair()
-	if err != nil {
-		t.Fatal(err)
-	}
-	k1, err := keys.GenerateSecp256k1KeyPair()
-	if err != nil {
-		t.Fatal(err)
-	}
-	x, err := keys.GenerateX25519KeyPair()
-	if err != nil {
-		t.Fatal(err)
-	}
-	p256, err := keys.GenerateP256KeyPair()
-	if err != nil {
-		t.Fatal(err)
-	}
-	export := func(p legacy.KeyPair, format string) []byte {
-		t.Helper()
-		e, f := formats.NewJWKExporter(), legacy.KeyFormatJWK
-		if format == "pem" {
-			e, f = formats.NewPEMExporter(), legacy.KeyFormatPEM
-		}
-		raw, err := e.Export(p, f)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return raw
-	}
-	// The files of the earlier versions of the tool.
-	wrapped, err := json.Marshal(map[string]any{"private_key": json.RawMessage(export(ed, "jwk")), "public_key": json.RawMessage(publicJWK(t, ed)), "key_id": ed.ID(), "key_type": ed.Type()})
-	if err != nil {
-		t.Fatal(err)
-	}
-	both := func(p legacy.KeyPair) []byte {
-		t.Helper()
-		public, err := formats.NewPEMExporter().ExportPublic(p, legacy.KeyFormatPEM)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return slices.Concat([]byte("# Key ID: "+p.ID()+"\n# Key Type: "+string(p.Type())+"\n"), export(p, "pem"), public)
-	}
-	dir := t.TempDir()
-	old, err := storage.NewFileKeyStorage(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := old.Store("old", k1); err != nil {
-		t.Fatal(err)
-	}
-	stored, err := os.ReadFile(filepath.Join(dir, "old.key"))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	for name, c := range map[string]struct {
-		data   []byte
-		format string
-		pair   legacy.KeyPair
-		want   file.KeyType
-		role   file.Role
-	}{
-		"ed25519 jwk":       {export(ed, "jwk"), "jwk", ed, file.KeyTypeEd25519, file.RoleSigning},
-		"ed25519 pem":       {export(ed, "pem"), "pem", ed, file.KeyTypeEd25519, file.RoleSigning},
-		"secp256k1 jwk":     {export(k1, "jwk"), "jwk", k1, file.KeyTypeSecp256k1, file.RoleSigning},
-		"secp256k1 pem":     {export(k1, "pem"), "pem", k1, file.KeyTypeSecp256k1, file.RoleSigning},
-		"x25519 jwk":        {export(x, "jwk"), "jwk", x, file.KeyTypeX25519, file.RoleKEM},
-		"generate output":   {wrapped, "jwk", ed, file.KeyTypeEd25519, file.RoleSigning},
-		"generate pem":      {both(ed), "pem", ed, file.KeyTypeEd25519, file.RoleSigning},
-		"generate pem, k1":  {both(k1), "pem", k1, file.KeyTypeSecp256k1, file.RoleSigning},
-		"generate storage":  {stored, "jwk", k1, file.KeyTypeSecp256k1, file.RoleSigning},
-		"p-256 as ethereum": {export(p256, "jwk"), "jwk", nil, file.KeyTypeSecp256k1, 0},
-		"wrong type":        {export(ed, "jwk"), "jwk", nil, file.KeyTypeX25519, 0},
-		"public only":       {publicJWK(t, ed), "jwk", nil, file.KeyTypeEd25519, 0},
-		"nothing":           {nil, "jwk", nil, file.KeyTypeEd25519, 0},
-		"no pem":            {[]byte("hello"), "pem", nil, file.KeyTypeEd25519, 0},
-	} {
-		t.Run(name, func(t *testing.T) {
-			key, err := DecodeKey(c.data, c.format, c.want)
-			if c.pair == nil {
-				refusedWithoutQuotes(t, c.data, err)
-				return
-			}
-			if err != nil {
-				t.Fatal(err)
-			}
-			if got, want := storedPublicKey(t, key, c.want, c.role), oldPublicKey(t, c.pair); got != want {
-				t.Errorf("public key %s, want %s", got, want)
-			}
-		})
-	}
-}
-
-func publicJWK(t *testing.T, p legacy.KeyPair) []byte {
+// oldKeyFile returns a file that SAGE v1.5.2 wrote. The README next to
+// the files says how they were made.
+func oldKeyFile(t *testing.T, name string) []byte {
 	t.Helper()
-	raw, err := formats.NewJWKExporter().ExportPublic(p, legacy.KeyFormatJWK)
+	raw, err := os.ReadFile(filepath.Join("testdata", "old-key-files", name))
 	if err != nil {
 		t.Fatal(err)
 	}
 	return raw
 }
 
-func oldPublicKey(t *testing.T, p legacy.KeyPair) string {
+// member returns one member of a JSON object as it stands in data.
+func member(t *testing.T, data []byte, name string) []byte {
 	t.Helper()
-	switch k := p.PublicKey().(type) {
-	case ed25519.PublicKey:
-		return hex.EncodeToString(k)
-	case *ecdsa.PublicKey:
-		//nolint:staticcheck // PublicKey.Bytes has no secp256k1
-		return "04" + hex.EncodeToString(k.X.FillBytes(make([]byte, 32))) + hex.EncodeToString(k.Y.FillBytes(make([]byte, 32)))
-	case *ecdh.PublicKey:
-		return hex.EncodeToString(k.Bytes())
+	var members map[string]json.RawMessage
+	if err := json.Unmarshal(data, &members); err != nil {
+		t.Fatal(err)
 	}
-	t.Fatalf("no public key for %T", p.PublicKey())
-	return ""
+	if len(members[name]) == 0 {
+		t.Fatalf("the file has no %s", name)
+	}
+	return members[name]
+}
+
+func TestDecodeKey(t *testing.T) {
+	edJSON, edPEM := oldKeyFile(t, "ed25519.json"), oldKeyFile(t, "ed25519.pem")
+	k1JSON, k1PEM := oldKeyFile(t, "secp256k1.json"), oldKeyFile(t, "secp256k1.pem")
+	// The private key alone, without the comments and the public key.
+	private := func(data []byte) []byte {
+		t.Helper()
+		block, _ := pem.Decode(data)
+		if block == nil {
+			t.Fatal("the file has no PEM block")
+		}
+		return pem.EncodeToMemory(block)
+	}
+	// The public keys of the files, as OpenSSL calculates them from the private
+	// ones.
+	const (
+		edInJSON    = "c99756145a0c82174c590d803ef22742d307e3d7cf58514c26cc769dc4aa0844"
+		edInPEM     = "229f854bfaf7c5ee0acfa57f7bec307bae197c4f8f45c580829923bfe90a23df"
+		edInStorage = "2a7dc7374325fde72b5ed7bafd640d641231501384e29c3077d51a35338ebe0e"
+		k1InJSON    = "043924d157dee5507cfcbd8fcf1a0c1d25ed13cca5256b5152f152e6871dc608266883d6e5b05492348ed05678328591e61b76e48998135e84fe27c0784a303035"
+		k1InPEM     = "04a5029cc1592d869ee8722e058ff61634dd5033fdfcfcdc84557d09abaca197af2ec86ffe807f0a5a774c0748b12aa6847fe3e36ca18ec96d44fd39e2770e7fb1"
+		k1InStorage = "045f60e38d7b83aa649eb46bd25a9a9ecdb717334a43947a6e25d905da452c0ddb3861ea1f8f09d691071982690908445b4a8a468e6cf19c8e809779bbfac22bba"
+		xInJWK      = "50850f5f94bd494bbda9fecb5cb4285476a32cc6b453b5a9046e929d508b5061"
+	)
+
+	for name, c := range map[string]struct {
+		data   []byte
+		format string
+		public string // "" if the file is refused
+		want   file.KeyType
+		role   file.Role
+	}{
+		"ed25519 jwk":          {member(t, edJSON, "private_key"), "jwk", edInJSON, file.KeyTypeEd25519, file.RoleSigning},
+		"ed25519 pem":          {private(edPEM), "pem", edInPEM, file.KeyTypeEd25519, file.RoleSigning},
+		"secp256k1 jwk":        {member(t, k1JSON, "private_key"), "jwk", k1InJSON, file.KeyTypeSecp256k1, file.RoleSigning},
+		"secp256k1 pem":        {private(k1PEM), "pem", k1InPEM, file.KeyTypeSecp256k1, file.RoleSigning},
+		"x25519 jwk":           {oldKeyFile(t, "x25519.jwk"), "jwk", xInJWK, file.KeyTypeX25519, file.RoleKEM},
+		"generate output":      {edJSON, "jwk", edInJSON, file.KeyTypeEd25519, file.RoleSigning},
+		"generate output, k1":  {k1JSON, "jwk", k1InJSON, file.KeyTypeSecp256k1, file.RoleSigning},
+		"generate pem":         {edPEM, "pem", edInPEM, file.KeyTypeEd25519, file.RoleSigning},
+		"generate pem, k1":     {k1PEM, "pem", k1InPEM, file.KeyTypeSecp256k1, file.RoleSigning},
+		"generate storage":     {oldKeyFile(t, "ed25519.key"), "jwk", edInStorage, file.KeyTypeEd25519, file.RoleSigning},
+		"generate storage, k1": {oldKeyFile(t, "secp256k1.key"), "jwk", k1InStorage, file.KeyTypeSecp256k1, file.RoleSigning},
+		"p-256 as ethereum":    {oldKeyFile(t, "p256.jwk"), "jwk", "", file.KeyTypeSecp256k1, 0},
+		"wrong type":           {member(t, edJSON, "private_key"), "jwk", "", file.KeyTypeX25519, 0},
+		"public only":          {member(t, edJSON, "public_key"), "jwk", "", file.KeyTypeEd25519, 0},
+		"nothing":              {nil, "jwk", "", file.KeyTypeEd25519, 0},
+		"no pem":               {[]byte("hello"), "pem", "", file.KeyTypeEd25519, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			key, err := DecodeKey(c.data, c.format, c.want)
+			if c.public == "" {
+				refusedWithoutQuotes(t, c.data, err)
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := storedPublicKey(t, key, c.want, c.role); got != c.public {
+				t.Errorf("public key %s, want %s", got, c.public)
+			}
+		})
+	}
 }
 
 // storedPublicKey puts key into a new store and returns the public key that
