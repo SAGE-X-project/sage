@@ -4,8 +4,8 @@ go 1.26.0
 
 require (
 	github.com/ethereum/go-ethereum v1.17.12
-	github.com/sage-x-project/sage/adapters/registry/ethereum v0.0.0
-	github.com/sage-x-project/sage/core v0.0.0-20270101003956-3a65bad378c6
+	github.com/sage-x-project/sage/adapters/registry/ethereum v0.9.0-draft.1.1
+	github.com/sage-x-project/sage/core v0.9.0-draft.1.1
 )
 
 require (

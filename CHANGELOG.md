@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+`core` and the modules under `adapters/` have their first release, `v0.9.0-draft.1.1`. This list is about the root module `v1.6.0` and about them.
+
 **Breaking:** this release removes the library of v1.5.x. A program that imports one of the removed packages does not build after the upgrade. It can stay on `v1.5.2` or move to the replacement that [Removed](#removed) names; [a table](docs/LEGACY_010_DEPRECATION.md) goes by function and also names the APIs for 0.10. Support of 1.5.x ends with this release ([SECURITY.md](SECURITY.md)). Entries in the other lists that name a removed package describe a change made before it was removed.
 
 ### Added

@@ -24,7 +24,8 @@ SAGE is not a server or an agent framework. It does not decide what a sender may
 
 This code implements version **0.9.0-draft.1.1** of the [SAGE specification](https://github.com/SAGE-X-project/sage-spec/tree/main/v1). It is a draft:
 
-- There is no release of it yet, and the API can still change.
+- The modules `core` and `adapters/...` have the first release of it, `v0.9.0-draft.1.1`. The API can still change.
+- The root module, which has the command-line tools, has no release of it yet.
 - There is no deployment of its registry contract yet.
 - We do not claim an independent security audit.
 
@@ -57,13 +58,13 @@ CI fails when `core` or an adapter imports anything else ([core](core/scripts/ch
 
 ## Quick start
 
-You need Go 1.26 or later. The version of a module will be the one of the specification, `v0.9.0-draft.1.1`, with a tag that begins with the directory of the module, such as `core/v0.9.0-draft.1.1`. There are no such tags yet, so take the branch `main`; your `go.mod` then names the commit that you got. You need the last command only for WebSocket:
+You need Go 1.26 or later. The version of a module is the one of the specification, `v0.9.0-draft.1.1`. Its tag begins with the directory of the module, such as `core/v0.9.0-draft.1.1`. You need the last command only for WebSocket:
 
 ```bash
-go get github.com/sage-x-project/sage/core@main
-go get github.com/sage-x-project/sage/adapters/keystore/file@main
-go get github.com/sage-x-project/sage/adapters/registry/ethereum@main
-go get github.com/sage-x-project/sage/adapters/websocket@main
+go get github.com/sage-x-project/sage/core@v0.9.0-draft.1.1
+go get github.com/sage-x-project/sage/adapters/keystore/file@v0.9.0-draft.1.1
+go get github.com/sage-x-project/sage/adapters/registry/ethereum@v0.9.0-draft.1.1
+go get github.com/sage-x-project/sage/adapters/websocket@v0.9.0-draft.1.1
 ```
 
 For the root module, `@latest` is `v1.5.2`, the earlier code, until `v1.6.0` is released.
@@ -288,7 +289,7 @@ make build-crypto build-did
 ./build/bin/sage-did --help
 ```
 
-`sage-vectors` checks this implementation against the test vectors of the specification. The releases up to `v1.5.2` and older builds of `main` have earlier tools with the same names and other commands. Until the first release of 0.9.0, `--version` prints `1.5.2` for both. Before you make a key, look for the command `import` in `sage-crypto --help`, which only the new tool has. The guide goes through every task: [English](docs/cli/cli-guide-en.md), [Korean](docs/cli/cli-guide-ko.md).
+`sage-vectors` checks this implementation against the test vectors of the specification. The releases up to `v1.5.2` and older builds of `main` have earlier tools with the same names and other commands. Until `v1.6.0` is released, `--version` prints `1.5.2` for both. Before you make a key, look for the command `import` in `sage-crypto --help`, which only the new tool has. The guide goes through every task: [English](docs/cli/cli-guide-en.md), [Korean](docs/cli/cli-guide-ko.md).
 
 ## Networks
 

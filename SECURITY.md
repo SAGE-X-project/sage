@@ -6,9 +6,10 @@
 |---|---|
 | 1.5.x (latest release: `v1.5.2`) | Until `v1.6.0` is released, which does not have its code. Until then we answer reports, but `v1.5.2` stays the last release of 1.5.x and does not have the fixes that the [changelog](CHANGELOG.md) lists after it. [Removed](CHANGELOG.md#removed) names what takes the place of each package |
 | < 1.5 | No |
-| 0.9.0-draft.1.1, the modules `core/` and `adapters/` and their tools `sage-crypto` and `sage-did` | Not released yet. Please report problems. Fixes go to `main` only |
+| 0.9.0-draft.1.1, the modules `core/` and `adapters/` (first release: `v0.9.0-draft.1.1`) | Yes. A fix gets a new release, such as `v0.9.0-draft.1.1.1`, and only the newest one is supported |
+| The tools `sage-crypto` and `sage-did` of 0.9.0-draft.1.1 | Not released yet. Please report problems. Fixes go to `main` only |
 
-0.9.0 is the version of the [specification](https://github.com/SAGE-X-project/sage-spec/tree/main/v1) that the new code implements. In spite of the lower number this code is newer than 1.5.x. It is a draft and has no release or version tag. The packages under `pkg/` and the programs under `examples/` belong to later drafts of the specification. They have no release either, but please report problems in them too.
+0.9.0 is the version of the [specification](https://github.com/SAGE-X-project/sage-spec/tree/main/v1) that the new code implements. In spite of the lower number this code is newer than 1.5.x. It is a draft. The packages under `pkg/` and the programs under `examples/` belong to later drafts of the specification. They have no release, but please report problems in them too.
 
 ## Reporting a vulnerability
 
